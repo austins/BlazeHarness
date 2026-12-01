@@ -86,7 +86,7 @@ else
             }
         }
         <textarea class="composer-input" rows="1" @ref="_input" @bind="_text" @bind:event="oninput"
-                  role="combobox" aria-autocomplete="list" aria-expanded="@(hasSuggestions ? "true" : "false")"
+                  aria-autocomplete="list"
                   aria-controls="@(hasSuggestions ? _suggestionsId : null)"
                   placeholder="@Placeholder" aria-label="@WebStrings.ComposerMessageLabel"></textarea>
         <div class="composer-bar">

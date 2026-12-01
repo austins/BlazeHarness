@@ -164,6 +164,24 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
     }
 
     [Fact]
+    public async Task Find_LiteralQueryAfterUnicodeText_HighlightsTheOriginalMatches()
+    {
+        // Arrange
+        await LaunchAsync();
+        await SendAsync("İaxb A.b a.b");
+        await Expect(Page.Locator("[data-role=user]")).ToContainTextAsync("İaxb A.b a.b");
+        await Page.Keyboard.PressAsync("Control+f");
+
+        // Act
+        await Page.GetByPlaceholder("Find in this chat").FillAsync("a.b");
+
+        // Assert
+        await Page.WaitForFunctionAsync("() => CSS.highlights.get('bh-find')?.size > 0");
+        var matches = await Page.EvaluateAsync<string[]>("() => Array.from(CSS.highlights.get('bh-find'), range => range.toString())");
+        matches.Should().Equal("A.b", "a.b");
+    }
+
+    [Fact]
     public async Task AttachFilesButton_Click_OpensTheFileChooser()
     {
         // Arrange
@@ -209,12 +227,16 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         Factory.Services.GetRequiredService<SkillCatalog>().Refresh();
         await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
-        var input = Page.GetByPlaceholder("Message the model");
+        var input = Page.GetByRole(AriaRole.Textbox, new() { Name = "Message", Exact = true });
         var list = Page.Locator(".composer-suggestions");
         await input.PressSequentiallyAsync("/ex");
         await Expect(list).ToHaveAttributeAsync("data-for", "/ex");
+        await input.PressAsync("ArrowDown");
+        await Expect(input).ToHaveAttributeAsync("aria-activedescendant", "skill-suggestion-example-skill");
+        await Expect(list.GetByRole(AriaRole.Option)).ToHaveAttributeAsync("aria-selected", "true");
         await input.PressAsync("Escape");
         await Expect(list).ToBeHiddenAsync();
+        await Expect(input).Not.ToHaveAttributeAsync("aria-activedescendant", "skill-suggestion-example-skill");
 
         // Records whether the list ever shows while it still holds the suggestions for other text.
         await Page.EvaluateAsync(

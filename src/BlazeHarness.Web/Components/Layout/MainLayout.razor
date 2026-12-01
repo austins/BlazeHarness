@@ -5,19 +5,19 @@
 @inject NavigationManager Navigation
 @inject SettingsDialogState SettingsState
 
-<button type="button" class="skip-link" data-bh-action="skipToChat">@WebStrings.MainLayoutSkipToChat</button>
+<button type="button" class="skip-link" data-bh-action="skipToChat" @ref="_skipLink">@WebStrings.MainLayoutSkipToChat</button>
 
-<div class="app" data-circuit="@(_connected ? "ready" : "pending")">
-    <Sidebar Collapsed="_collapsed" />
+<div class="app" data-circuit="@(_connected ? "ready" : "pending")" @ref="_app">
+    <Sidebar Collapsed="_collapsed" OnClose="CloseSidebar" />
     <div class="resizer resizer-sidebar" data-resizer="sidebar" role="separator" aria-orientation="vertical" tabindex="0" aria-label="@WebStrings.MainLayoutResizeSidebar"></div>
     @if (!_collapsed)
     {
-        <button type="button" class="sidebar-backdrop" aria-label="@WebStrings.MainLayoutCloseSidebar" tabindex="-1" @onclick="() => _collapsed = true"></button>
+        <button type="button" class="sidebar-backdrop" aria-label="@WebStrings.MainLayoutCloseSidebar" tabindex="-1" @onclick="CloseSidebar"></button>
     }
 
     <div class="app-shell">
         <header class="topbar">
-            <button type="button" class="btn btn-ghost btn-icon" aria-label="@(_collapsed ? WebStrings.MainLayoutShowSidebar : WebStrings.MainLayoutHideSidebar)" aria-expanded="@(_collapsed ? "false" : "true")" @onclick="() => _collapsed = !_collapsed"><Icon Name="menu" /></button>
+            <button type="button" class="btn btn-ghost btn-icon sidebar-toggle" aria-label="@(_collapsed ? WebStrings.MainLayoutShowSidebar : WebStrings.MainLayoutHideSidebar)" aria-expanded="@(_collapsed ? "false" : "true")" aria-controls="app-sidebar" @onclick="() => _collapsed = !_collapsed"><Icon Name="menu" /></button>
             <span class="title">@AppConstants.AppName</span>
             <SidePanelToggle />
         </header>
@@ -38,6 +38,10 @@
 
 @code {
     private bool _collapsed;
+    private ElementReference _app;
+    private ElementReference _skipLink;
+
+    private void CloseSidebar() => _collapsed = true;
 
     /// <summary>
     /// Whether the interactive circuit is connected.
@@ -62,7 +66,7 @@
         if (firstRender)
         {
             _connected = true;
-            _collapsed = await UiScripts.IsNarrowAsync();
+            _collapsed = await UiScripts.InitializeSidebarAsync(_app, _skipLink);
             StateHasChanged();
         }
     }

@@ -38,4 +38,24 @@ public sealed class ProvidersSettingsTests(BrowserFixture browser) : TestBase(br
         await Expect(saveBar).ToHaveCountAsync(0);
         await Expect(name).ToHaveValueAsync(ProviderName);
     }
+
+    [Fact]
+    public async Task Save_InvalidProviderAndModelFields_DescribeEachErrorOnItsField()
+    {
+        // Arrange
+        await LaunchAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Settings" }).ClickAsync();
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Providers" }).ClickAsync();
+        var name = Page.GetByLabel("Name", new() { Exact = true });
+        var context = Page.Locator("#m-ctx-0");
+        await name.FillAsync(string.Empty);
+        await context.FillAsync("-1");
+
+        // Act
+        await Page.GetByRole(AriaRole.Button, new() { Name = "Save provider" }).ClickAsync();
+
+        // Assert
+        await Expect(name).ToHaveAccessibleDescriptionAsync("A name is required.");
+        await Expect(context).ToHaveAccessibleDescriptionAsync("The context window must be a positive number of tokens.");
+    }
 }

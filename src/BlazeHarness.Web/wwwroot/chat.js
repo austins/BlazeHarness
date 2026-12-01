@@ -69,15 +69,14 @@ window.bhChat = {
             return;
         }
 
-        const needle = query.toLowerCase();
+        const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
         const ranges = [];
         const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-            const text = node.nodeValue.toLowerCase();
-            for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
+            for (const match of node.nodeValue.matchAll(pattern)) {
                 const range = new Range();
-                range.setStart(node, at);
-                range.setEnd(node, at + needle.length);
+                range.setStart(node, match.index);
+                range.setEnd(node, match.index + match[0].length);
                 ranges.push(range);
             }
         }
@@ -266,7 +265,6 @@ window.bhChat = {
             if (revealPending && current?.hidden && input.value.endsWith(current.dataset.for ?? "")) {
                 revealPending = false;
                 current.hidden = false;
-                input.setAttribute("aria-expanded", "true");
             }
         };
         new MutationObserver(reveal).observe(form, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-for"] });
@@ -310,7 +308,6 @@ window.bhChat = {
                     e.stopPropagation();
                     list().hidden = true;
                     revealPending = false;
-                    input.setAttribute("aria-expanded", "false");
                     highlight(-1);
                     return;
                 }

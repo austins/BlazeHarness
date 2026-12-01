@@ -16,8 +16,11 @@
 @inject ILogger<Sidebar> Logger
 @inject TimeProvider Time
 
-<nav class="sidebar" data-collapsed="@Collapsed.ToString().ToLowerInvariant()" aria-label="@WebStrings.SidebarNavigationLabel">
-    <div class="sidebar-brand"><img class="logo" src="favicon.svg" alt="" aria-hidden="true" /> @AppConstants.AppName</div>
+<nav id="app-sidebar" class="sidebar" data-collapsed="@Collapsed.ToString().ToLowerInvariant()" aria-label="@WebStrings.SidebarNavigationLabel">
+    <div class="sidebar-brand">
+        <img class="logo" src="favicon.svg" alt="" aria-hidden="true" /> @AppConstants.AppName
+        <button type="button" class="btn btn-ghost btn-icon sidebar-close" aria-label="@WebStrings.MainLayoutCloseSidebar" @onclick="OnClose"><Icon Name="close" /></button>
+    </div>
 
     <NavLink class="btn btn-primary" href="" Match="NavLinkMatch.All" data-shortcut="new-chat" title="@WebStrings.SidebarNewChatTooltip"><Icon Name="plus" /> @WebStrings.SidebarNewChat</NavLink>
 
@@ -243,6 +246,12 @@
     /// </summary>
     [Parameter]
     public bool Collapsed { get; set; }
+
+    /// <summary>
+    /// Gets or sets the callback for closing the narrow-screen drawer.
+    /// </summary>
+    [Parameter]
+    public EventCallback OnClose { get; set; }
 
     [CascadingParameter]
     private ClientMachine? Client { get; set; }

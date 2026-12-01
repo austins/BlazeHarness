@@ -5,6 +5,30 @@ namespace BlazeHarness.Web.Tests.E2E.Components.Layout;
 public sealed class SidebarTests(BrowserFixture browser) : TestBase(browser)
 {
     [Fact]
+    public async Task Drawer_OpenedAtNarrowWidth_KeepsFocusOutsideChatUntilEscape()
+    {
+        await Page.SetViewportSizeAsync(390, 844);
+        await LaunchAsync();
+        var toggle = Page.Locator(".sidebar-toggle");
+        var close = Page.GetByRole(AriaRole.Navigation).GetByRole(AriaRole.Button, new() { Name = "Close sidebar" });
+        var background = Page.Locator(".app-shell");
+
+        await toggle.FocusAsync();
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(background).ToHaveJSPropertyAsync("inert", true);
+        await Expect(close).ToBeFocusedAsync();
+        await Page.Keyboard.PressAsync("Tab");
+        await Expect(Page.Locator(".sidebar").GetByRole(AriaRole.Link, new() { Name = "New chat", Exact = true })).ToBeFocusedAsync();
+
+        await Page.Keyboard.PressAsync("Escape");
+
+        await Expect(toggle).ToBeFocusedAsync();
+        await Expect(toggle).ToHaveAttributeAsync("aria-expanded", "false");
+        await Expect(background).ToHaveJSPropertyAsync("inert", false);
+    }
+
+    [Fact]
     public async Task Backdrop_NarrowScreenDrawerOpen_ShowsAndClickClosesTheDrawer()
     {
         // Arrange

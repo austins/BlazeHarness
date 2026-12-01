@@ -2578,6 +2578,9 @@
   <data name="SecretInputRemoveStored" xml:space="preserve">
     <value>Удалить сохранённый ключ</value>
   </data>
+  <data name="ReconnectModalLabel" xml:space="preserve">
+    <value>Состояние подключения</value>
+  </data>
   <data name="ReconnectModalRejoining" xml:space="preserve">
     <value>Переподключение к серверу...</value>
   </data>

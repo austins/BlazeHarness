@@ -16,6 +16,15 @@ internal sealed class UiScripts(IJSRuntime js) : ScriptInterop(js)
     public ValueTask<bool> IsNarrowAsync() => InvokeAsync("bhUi.isNarrow", false);
 
     /// <summary>
+    /// Set up focus and keyboard handling for the narrow sidebar drawer.
+    /// </summary>
+    /// <param name="app">The layout containing the sidebar and main content.</param>
+    /// <param name="skipLink">The skip-to-chat control outside the layout.</param>
+    /// <returns>True when the window is narrow; otherwise false.</returns>
+    public ValueTask<bool> InitializeSidebarAsync(ElementReference app, ElementReference skipLink) =>
+        InvokeAsync("bhUi.initializeSidebar", false, app, skipLink);
+
+    /// <summary>
     /// Focus a text box and select its text.
     /// </summary>
     /// <param name="input">The text box.</param>

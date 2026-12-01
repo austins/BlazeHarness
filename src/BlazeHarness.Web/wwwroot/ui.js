@@ -3,6 +3,50 @@ const openers = [];
 const settingsAfterCultureChangeKey = "bh-settings-after-culture-change";
 let rightButtonDown = false;
 let pendingContextMenu = null;
+// Keep in sync with the narrow-sidebar breakpoint in app.css.
+const narrowSidebar = window.matchMedia("(max-width: 48rem)");
+
+let disposeSidebar;
+const initializeSidebar = (app, skipLink) => {
+    disposeSidebar?.();
+    const sidebar = app.querySelector("#app-sidebar");
+    const appShell = app.querySelector(".app-shell");
+    const sidebarToggle = appShell.querySelector(".sidebar-toggle");
+    const sidebarClose = sidebar.querySelector(".sidebar-close");
+    let drawerOpen = false;
+    const syncDrawer = () => {
+        const open = narrowSidebar.matches && sidebar.dataset.collapsed === "false"
+            && app.dataset.circuit === "ready";
+        if (open === drawerOpen) {
+            return;
+        }
+
+        drawerOpen = open;
+        appShell.inert = open;
+        skipLink.inert = open;
+        if (!document.querySelector("dialog:modal")) {
+            (open ? sidebarClose : sidebarToggle).focus();
+        }
+    };
+
+    const observer = new MutationObserver(syncDrawer);
+    observer.observe(sidebar, { attributes: true, attributeFilter: ["data-collapsed"] });
+    observer.observe(app, { attributes: true, attributeFilter: ["data-circuit"] });
+    const events = new AbortController();
+    narrowSidebar.addEventListener("change", syncDrawer, { signal: events.signal });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing
+            && drawerOpen && app.isConnected && !document.querySelector("dialog:modal, :popover-open")) {
+            event.preventDefault();
+            sidebarClose.click();
+        }
+    }, { signal: events.signal });
+    disposeSidebar = () => {
+        observer.disconnect();
+        events.abort();
+    };
+    return narrowSidebar.matches;
+};
 
 document.addEventListener("pointerdown", (event) => {
     rightButtonDown = (event.buttons & 2) !== 0;
@@ -29,8 +73,8 @@ window.addEventListener("keydown", (e) => {
 }, true);
 
 window.bhUi = {
-    // Keep in sync with the @media (max-width: 48rem) breakpoint in app.css.
-    isNarrow: () => window.matchMedia("(max-width: 48rem)").matches,
+    isNarrow: () => narrowSidebar.matches,
+    initializeSidebar,
     focusSelect: (input) => {
         if (input) {
             input.focus();

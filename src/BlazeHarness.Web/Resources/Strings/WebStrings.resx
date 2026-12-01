@@ -742,7 +742,7 @@
   </data>
   <data name="MainLayoutCloseSidebar" xml:space="preserve">
     <value>Close sidebar</value>
-    <comment>Accessible label (aria-label) of the backdrop button that closes the sidebar on narrow screens; not shown on screen.</comment>
+    <comment>Accessible label of the buttons that close the sidebar on narrow screens; not shown on screen.</comment>
   </data>
   <data name="MainLayoutSkipToChat" xml:space="preserve">
     <value>Skip to chat</value>
@@ -2663,6 +2663,10 @@
   <data name="SecretInputRemoveStored" xml:space="preserve">
     <value>Remove stored key</value>
     <comment>Button in the secret field that deletes the API key saved in the OS keychain or key file.</comment>
+  </data>
+  <data name="ReconnectModalLabel" xml:space="preserve">
+    <value>Connection status</value>
+    <comment>Accessible name of the dialog shown when the app loses its connection or the session is paused.</comment>
   </data>
   <data name="ReconnectModalRejoining" xml:space="preserve">
     <value>Rejoining the server...</value>

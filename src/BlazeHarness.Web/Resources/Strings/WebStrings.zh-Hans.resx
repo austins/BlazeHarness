@@ -2578,6 +2578,9 @@
   <data name="SecretInputRemoveStored" xml:space="preserve">
     <value>移除已保存的密钥</value>
   </data>
+  <data name="ReconnectModalLabel" xml:space="preserve">
+    <value>连接状态</value>
+  </data>
   <data name="ReconnectModalRejoining" xml:space="preserve">
     <value>正在重新连接服务器…</value>
   </data>
