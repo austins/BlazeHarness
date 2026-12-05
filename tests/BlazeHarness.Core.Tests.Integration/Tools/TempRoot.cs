@@ -16,9 +16,13 @@ internal sealed class TempRoot : IDisposable
         Context = new ToolContext(_temp.Root);
     }
 
+    public static bool CanMakeFifo => !OperatingSystem.IsWindows();
+
     public ToolContext Context { get; }
 
     public string Root => Context.Root;
+
+    public static ToolArguments Args(object arguments) => ToolArguments.Parse(JsonSerializer.Serialize(arguments));
 
     public string Write(string relative, string content)
     {
@@ -36,8 +40,6 @@ internal sealed class TempRoot : IDisposable
         return path;
     }
 
-    public static bool CanMakeFifo => !OperatingSystem.IsWindows();
-
     public string MakeFifo(string relative)
     {
         var path = Path.Combine(Root, relative);
@@ -48,8 +50,6 @@ internal sealed class TempRoot : IDisposable
     }
 
     public string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
-
-    public static ToolArguments Args(object arguments) => ToolArguments.Parse(JsonSerializer.Serialize(arguments));
 
     public void Dispose()
     {

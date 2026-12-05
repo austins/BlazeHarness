@@ -210,6 +210,7 @@ internal static class RuleMatcher
         }
 
         builder.Append('$');
+
         // Linear-time matching, so a crafted command can't make a rule like *a*b*c* take exponential time.
         var options = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant | RegexOptions.Singleline | (OperatingSystem.IsWindows() && pathStyle ? RegexOptions.IgnoreCase : RegexOptions.None);
         return new Regex(builder.ToString(), options, RegexTimeout);

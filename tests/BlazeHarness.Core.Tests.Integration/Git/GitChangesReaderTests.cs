@@ -9,6 +9,8 @@ public sealed class GitChangesReaderTests : IDisposable
 {
     private const string Reason = "git is not installed.";
 
+    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+
     private readonly TempFolder _folder = new("bh-git-");
     private readonly GitChangesReader _sut = new(TimeProvider.System);
 
@@ -480,8 +482,6 @@ public sealed class GitChangesReaderTests : IDisposable
         // Assert
         image.Should().BeNull();
     }
-
-    private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
 
     private static GitChangedFile Changed(string path, GitChangeKind kind = GitChangeKind.Untracked)
         => new(path, kind, false, true, null, null, false, string.Empty);

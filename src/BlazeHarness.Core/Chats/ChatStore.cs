@@ -58,6 +58,11 @@ public sealed partial class ChatStore : IDisposable
     public event EventHandler<ChatStoreChangedEventArgs>? Changed;
 
     /// <summary>
+    /// Gets the app's folders.
+    /// </summary>
+    public AppPaths Paths => _paths;
+
+    /// <summary>
     /// Get chats, newest activity first.
     /// </summary>
     /// <param name="titleFilter">Keep only chats whose title contains this text, ignoring case; null or blank keeps all.</param>
@@ -83,11 +88,6 @@ public sealed partial class ChatStore : IDisposable
     {
         return _index.GetValueOrDefault(id);
     }
-
-    /// <summary>
-    /// Gets the app's folders.
-    /// </summary>
-    public AppPaths Paths => _paths;
 
     /// <summary>
     /// Get the folder a chat's confined shell commands keep their home and temporary files in.

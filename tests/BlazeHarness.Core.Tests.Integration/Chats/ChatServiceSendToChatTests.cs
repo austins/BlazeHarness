@@ -445,13 +445,6 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         resolved.Plan!.SameScope.Should().BeFalse();
     }
 
-    private ChatService CreateService(IChatClient client, ITitleGenerator? titles = null)
-    {
-        var service = new ChatService(_store, (_, _) => Task.FromResult(client), NullLoggerFactory.Instance, TimeProvider.System, titles: titles, providers: _providers);
-        _extra.Add(service);
-        return service;
-    }
-
     private static string ChatReferenceOf(string id) => "chat:" + id;
 
     private static SendToChatPlan Plan(string destinationId) => new(destinationId, "Story 2", null, SameScope: true, "Build the parser.");
@@ -463,6 +456,13 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         {
             await Task.Delay(20, timeout.Token);
         }
+    }
+
+    private ChatService CreateService(IChatClient client, ITitleGenerator? titles = null)
+    {
+        var service = new ChatService(_store, (_, _) => Task.FromResult(client), NullLoggerFactory.Instance, TimeProvider.System, titles: titles, providers: _providers);
+        _extra.Add(service);
+        return service;
     }
 
     private async Task<(ChatInfo Source, ChatInfo Destination)> TwoChatsAsync()

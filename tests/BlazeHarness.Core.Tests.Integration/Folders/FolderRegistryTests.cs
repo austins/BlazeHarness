@@ -325,6 +325,8 @@ public sealed class FolderRegistryTests : IDisposable
         _sut.List().Should().ContainSingle().Which.Name.Should().Be("old");
     }
 
+    private static void CreateLink(string link, string target) => Directory.CreateSymbolicLink(link, target);
+
     private FolderRegistry Create() => new(_paths, NullLoggerFactory.Instance, _time);
 
     private string MakeFolder(string name)
@@ -333,6 +335,4 @@ public sealed class FolderRegistryTests : IDisposable
         Directory.CreateDirectory(path);
         return path;
     }
-
-    private static void CreateLink(string link, string target) => Directory.CreateSymbolicLink(link, target);
 }

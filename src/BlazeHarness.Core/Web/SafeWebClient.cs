@@ -199,7 +199,13 @@ internal sealed class SafeWebClient : IDisposable
         var type = response.Content.Headers.ContentType;
         var media = type?.MediaType;
         var success = response.IsSuccessStatusCode;
-        var limit = success ? (string.Equals(media, "application/pdf", StringComparison.OrdinalIgnoreCase) || OfficeMediaTypes.IsOffice(media) ? MaxDocumentBytes : MaxPageBytes) : MaxErrorBodyBytes;
+        var isDocument = string.Equals(media, "application/pdf", StringComparison.OrdinalIgnoreCase) || OfficeMediaTypes.IsOffice(media);
+        var limit = MaxErrorBodyBytes;
+        if (success)
+        {
+            limit = isDocument ? MaxDocumentBytes : MaxPageBytes;
+        }
+
         using var memory = new MemoryStream();
         var buffer = ArrayPool<byte>.Shared.Rent(32 * 1024);
         var truncated = false;

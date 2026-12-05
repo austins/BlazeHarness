@@ -27,6 +27,10 @@ internal static class ImageFiles
     /// </summary>
     public const int MaxViewableBytes = 5 * 1024 * 1024;
 
+    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private static ReadOnlySpan<byte> JpegSignature => [0xFF, 0xD8, 0xFF];
+
     /// <summary>
     /// Recognize PNG, JPEG, GIF and WebP, the formats the common vision APIs take.
     /// </summary>
@@ -103,8 +107,4 @@ internal static class ImageFiles
         _ when string.Equals(mediaType, "image/webp", StringComparison.OrdinalIgnoreCase) => ".webp",
         _ => ".png",
     };
-
-    private static ReadOnlySpan<byte> PngSignature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-
-    private static ReadOnlySpan<byte> JpegSignature => [0xFF, 0xD8, 0xFF];
 }

@@ -41,6 +41,26 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
         return await RunCoreAsync(workingDirectory, [.. safeArguments, .. arguments], timeout ?? DefaultTimeout, cancellationToken);
     }
 
+    private static async Task<(string Text, bool Truncated)> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    {
+        using var kept = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        var truncated = false;
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            var room = MaxOutputBytes - (int)kept.Length;
+            if (room > 0)
+            {
+                await kept.WriteAsync(buffer.AsMemory(0, Math.Min(read, room)), cancellationToken);
+            }
+
+            truncated |= read > room;
+        }
+
+        return (Encoding.UTF8.GetString(kept.GetBuffer(), 0, (int)kept.Length), truncated);
+    }
+
     private async Task<GitResult> RunCoreAsync(string workingDirectory, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken cancellationToken)
     {
         // Only a fully qualified entry of the path counts, so a program in the repository can't pose as git.
@@ -112,25 +132,5 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
                 }
             }
         }
-    }
-
-    private static async Task<(string Text, bool Truncated)> ReadAsync(Stream stream, CancellationToken cancellationToken)
-    {
-        using var kept = new MemoryStream();
-        var buffer = new byte[16 * 1024];
-        var truncated = false;
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            var room = MaxOutputBytes - (int)kept.Length;
-            if (room > 0)
-            {
-                await kept.WriteAsync(buffer.AsMemory(0, Math.Min(read, room)), cancellationToken);
-            }
-
-            truncated |= read > room;
-        }
-
-        return (Encoding.UTF8.GetString(kept.GetBuffer(), 0, (int)kept.Length), truncated);
     }
 }

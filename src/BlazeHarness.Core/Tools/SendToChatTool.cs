@@ -93,22 +93,6 @@ internal sealed class SendToChatTool : ISendToChatTool
             : ToolResult.Error(resolution.Error ?? "That chat can't be used.");
     }
 
-    private SendToChatResolution Resolve(ToolArguments read)
-    {
-        try
-        {
-            var chat = read.RequiredString(ChatArgument);
-            var message = read.RequiredString(MessageArgument);
-            return Check(chat, message) is { } problem
-                ? new SendToChatResolution(null, problem)
-                : _resolve(chat, read.OptionalString(FolderArgument), message);
-        }
-        catch (ToolArgumentException ex)
-        {
-            return new SendToChatResolution(null, ex.Message);
-        }
-    }
-
     private static string? Check(string chat, string message)
     {
         if (string.IsNullOrWhiteSpace(chat))
@@ -124,5 +108,21 @@ internal sealed class SendToChatTool : ISendToChatTool
         return message.Length > SendToChatPlan.MaxMessageLength
             ? $"The message is {message.Length} characters; shorten it to at most {SendToChatPlan.MaxMessageLength} so the user can read all of it."
             : null;
+    }
+
+    private SendToChatResolution Resolve(ToolArguments read)
+    {
+        try
+        {
+            var chat = read.RequiredString(ChatArgument);
+            var message = read.RequiredString(MessageArgument);
+            return Check(chat, message) is { } problem
+                ? new SendToChatResolution(null, problem)
+                : _resolve(chat, read.OptionalString(FolderArgument), message);
+        }
+        catch (ToolArgumentException ex)
+        {
+            return new SendToChatResolution(null, ex.Message);
+        }
     }
 }

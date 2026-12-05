@@ -574,13 +574,6 @@ public sealed class McpManagerTests : IAsyncLifetime
         }
     }
 
-    private async Task<IMcpConnection> CancelsWhileConnecting(CancellationToken ct)
-    {
-        await _cancel.CancelAsync();
-        ct.ThrowIfCancellationRequested();
-        return null!;
-    }
-
     private static async Task<IMcpConnection> NeverAnswers(TaskCompletionSource started, CancellationToken ct)
     {
         started.SetResult();
@@ -598,5 +591,12 @@ public sealed class McpManagerTests : IAsyncLifetime
         connection.Closed.Returns(closed);
         connection.ListToolsAsync(Arg.Any<CancellationToken>()).Returns(tools);
         return connection;
+    }
+
+    private async Task<IMcpConnection> CancelsWhileConnecting(CancellationToken ct)
+    {
+        await _cancel.CancelAsync();
+        ct.ThrowIfCancellationRequested();
+        return null!;
     }
 }

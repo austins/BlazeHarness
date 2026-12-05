@@ -13,6 +13,31 @@ namespace BlazeHarness.Core.Agent;
 
 public sealed partial class Chat
 {
+    private static void EnsureToolsFit(ChatTarget target, string prompt, long toolTokens)
+    {
+        var limit = ContextBudget.Limit(target.Model);
+        if (toolTokens == 0 || limit <= 0)
+        {
+            return;
+        }
+
+        var fixedTokens = TokenEstimate.Of(prompt) + toolTokens;
+        if (fixedTokens > limit)
+        {
+            throw new InvalidOperationException(
+                $"The instructions and tool definitions alone take about {fixedTokens:N0} tokens, more than the {limit:N0} this model can use before compacting. " +
+                "Turn off some MCP servers for this chat, or untick \"Always load all of its tools\" in the MCP settings so the model finds tools by search instead.");
+        }
+    }
+
+    private static void SetStatus(ChatEntry entry, string callId, ToolCallStatus status)
+    {
+        if (entry.ToolCalls.FirstOrDefault(c => c.CallId == callId) is { } call)
+        {
+            call.Status = status;
+        }
+    }
+
     private async Task<bool> ReplyAsync(ChatTarget target, IReadOnlyList<ChatEvent> leading, CancellationToken cancellation)
     {
         var startedAt = _time.GetUtcNow();
@@ -77,23 +102,6 @@ public sealed partial class Chat
         return reply.Entry.Status == EntryStatus.Done;
     }
 
-    private static void EnsureToolsFit(ChatTarget target, string prompt, long toolTokens)
-    {
-        var limit = ContextBudget.Limit(target.Model);
-        if (toolTokens == 0 || limit <= 0)
-        {
-            return;
-        }
-
-        var fixedTokens = TokenEstimate.Of(prompt) + toolTokens;
-        if (fixedTokens > limit)
-        {
-            throw new InvalidOperationException(
-                $"The instructions and tool definitions alone take about {fixedTokens:N0} tokens, more than the {limit:N0} this model can use before compacting. " +
-                "Turn off some MCP servers for this chat, or untick \"Always load all of its tools\" in the MCP settings so the model finds tools by search instead.");
-        }
-    }
-
     private async Task<ToolSet?> TurnToolsAsync(ToolSet? tools, CancellationToken cancellation)
     {
         if (tools is null)
@@ -126,7 +134,7 @@ public sealed partial class Chat
             .. skills.MentionedIn(message.Text).Select(name => new FunctionCallContent(
                 Guid.NewGuid().ToString("N")[..9],
                 LoadSkillTool.ToolName,
-                new Dictionary<string, object?> { ["name"] = name }))
+                new Dictionary<string, object?> { ["name"] = name })),
         ];
     }
 
@@ -223,14 +231,6 @@ public sealed partial class Chat
                 break;
             default:
                 break;
-        }
-    }
-
-    private static void SetStatus(ChatEntry entry, string callId, ToolCallStatus status)
-    {
-        if (entry.ToolCalls.FirstOrDefault(c => c.CallId == callId) is { } call)
-        {
-            call.Status = status;
         }
     }
 

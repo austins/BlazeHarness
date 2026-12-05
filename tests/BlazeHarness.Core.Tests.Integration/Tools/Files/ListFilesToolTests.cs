@@ -194,7 +194,7 @@ public sealed class ListFilesToolTests : IDisposable
         result.Should().Be(ToolResult.Ok("[Nothing matches the pattern.]"));
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
-
     private static string[] Lines(ToolResult result) => result.Output.Split('\n');
+
+    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
 }

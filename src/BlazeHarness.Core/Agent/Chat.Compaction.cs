@@ -46,6 +46,8 @@ public sealed partial class Chat
         }
     }
 
+    private bool UsesExtractiveCompaction => CompactionModeSource?.Invoke() == CompactionMode.Extractive;
+
     /// <summary>
     /// Get how full the context is for a model.
     /// </summary>
@@ -152,8 +154,6 @@ public sealed partial class Chat
         }
     }
 
-    private bool UsesExtractiveCompaction => CompactionModeSource?.Invoke() == CompactionMode.Extractive;
-
     private string SystemPromptText(ToolSetup setup)
     {
         return string.Join(Environment.NewLine, new[] { setup.BasePrompt, UserInstructions.ToPrompt(CustomInstructionsSource?.Invoke()), Project?.ToPrompt(), setup.Tools is null ? null : Skills?.ToPrompt() }.Where(p => !string.IsNullOrWhiteSpace(p)));
@@ -162,7 +162,12 @@ public sealed partial class Chat
     private long ToolTokens(ToolSet? current)
     {
         var last = Interlocked.Read(ref _toolTokens);
-        return last > 0 ? last : current is { } tools ? TokenEstimate.OfTools(tools.Tools) : 0;
+        if (last > 0)
+        {
+            return last;
+        }
+
+        return current is { } tools ? TokenEstimate.OfTools(tools.Tools) : 0;
     }
 
     private ConversationContext CreateContext(IChatClient client, ChatTarget target, int leadingMessages, long toolTokens)

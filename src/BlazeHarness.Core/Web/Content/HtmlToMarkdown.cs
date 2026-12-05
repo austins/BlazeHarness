@@ -131,6 +131,68 @@ internal sealed partial class HtmlToMarkdown
         return name is null ? string.Empty : name[9..];
     }
 
+    private static void Flush(StringBuilder run, List<string> blocks)
+    {
+        if (run.Length == 0)
+        {
+            return;
+        }
+
+        var text = string.Join("\n", run.ToString().Split('\n').Select(line => Collapse(line).Trim())).Trim();
+        run.Clear();
+        if (text.Length > 0)
+        {
+            blocks.Add(text);
+        }
+    }
+
+    private static IEnumerable<HtmlNode> RowsOf(HtmlNode table)
+    {
+        foreach (var child in table.ChildNodes)
+        {
+            if (child.Name == "tr")
+            {
+                yield return child;
+            }
+            else if (child.Name is "thead" or "tbody" or "tfoot")
+            {
+                foreach (var row in child.ChildNodes.Where(n => n.Name == "tr"))
+                {
+                    yield return row;
+                }
+            }
+        }
+    }
+
+    private static string IndentListLine(string line, bool first, string marker, string indent)
+    {
+        if (first)
+        {
+            return marker + line;
+        }
+
+        return line.Length == 0 ? line : indent + line;
+    }
+
+    private static string Wrap(string text, string marker)
+    {
+        var inner = text.Trim();
+        if (inner.Length == 0)
+        {
+            return text;
+        }
+
+        var lead = text.Length - text.TrimStart().Length > 0 ? " " : string.Empty;
+        var trail = text.Length - text.TrimEnd().Length > 0 ? " " : string.Empty;
+        return lead + marker + inner + marker + trail;
+    }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRun();
+
+    [GeneratedRegex(@"display\s*:\s*none|visibility\s*:\s*hidden", RegexOptions.IgnoreCase)]
+    private static partial Regex HiddenStyle();
+
     private List<string> BlocksOf(HtmlNode parent, int depth)
     {
         List<string> blocks = [];
@@ -158,21 +220,6 @@ internal sealed partial class HtmlToMarkdown
 
         Flush(run, blocks);
         return blocks;
-    }
-
-    private static void Flush(StringBuilder run, List<string> blocks)
-    {
-        if (run.Length == 0)
-        {
-            return;
-        }
-
-        var text = string.Join("\n", run.ToString().Split('\n').Select(line => Collapse(line).Trim())).Trim();
-        run.Clear();
-        if (text.Length > 0)
-        {
-            blocks.Add(text);
-        }
     }
 
     private List<string> BlockElement(HtmlNode node, int depth)
@@ -230,29 +277,11 @@ internal sealed partial class HtmlToMarkdown
 
             var marker = ordered ? number++ + ". " : "- ";
             var indent = new string(' ', marker.Length);
-            var text = string.Join("\n", string.Join("\n", parts).Split('\n').Select((l, i) => i == 0 ? marker + l : (l.Length == 0 ? l : indent + l)));
+            var text = string.Join("\n", string.Join("\n", parts).Split('\n').Select((l, i) => IndentListLine(l, i == 0, marker, indent)));
             lines.Add(text);
         }
 
         return string.Join("\n", lines);
-    }
-
-    private static IEnumerable<HtmlNode> RowsOf(HtmlNode table)
-    {
-        foreach (var child in table.ChildNodes)
-        {
-            if (child.Name == "tr")
-            {
-                yield return child;
-            }
-            else if (child.Name is "thead" or "tbody" or "tfoot")
-            {
-                foreach (var row in child.ChildNodes.Where(n => n.Name == "tr"))
-                {
-                    yield return row;
-                }
-            }
-        }
     }
 
     private string? TableOf(HtmlNode table, int depth)
@@ -317,14 +346,24 @@ internal sealed partial class HtmlToMarkdown
             case "a":
                 var label = InlineChildren(node, depth).Trim();
                 var target = LinkTarget(node.GetAttributeValue("href", string.Empty));
-                return label.Length == 0 ? string.Empty : target is null ? label : $"[{label}]({target})";
+                if (label.Length == 0)
+                {
+                    return string.Empty;
+                }
+
+                return target is null ? label : $"[{label}]({target})";
             case "strong" or "b":
                 return Wrap(InlineChildren(node, depth), "**");
             case "em" or "i":
                 return Wrap(InlineChildren(node, depth), "*");
             case "code" or "kbd" or "samp" or "tt":
                 var codeText = Collapse(WebUtility.HtmlDecode(node.InnerText)).Trim();
-                return codeText.Length == 0 ? string.Empty : codeText.Contains('`', StringComparison.Ordinal) ? $"`` {codeText} ``" : $"`{codeText}`";
+                if (codeText.Length == 0)
+                {
+                    return string.Empty;
+                }
+
+                return codeText.Contains('`', StringComparison.Ordinal) ? $"`` {codeText} ``" : $"`{codeText}`";
             default:
                 var children = InlineChildren(node, depth);
                 return Blocks.Contains(node.Name) ? " " + children + " " : children;
@@ -342,19 +381,6 @@ internal sealed partial class HtmlToMarkdown
         return builder.ToString();
     }
 
-    private static string Wrap(string text, string marker)
-    {
-        var inner = text.Trim();
-        if (inner.Length == 0)
-        {
-            return text;
-        }
-
-        var lead = text.Length - text.TrimStart().Length > 0 ? " " : string.Empty;
-        var trail = text.Length - text.TrimEnd().Length > 0 ? " " : string.Empty;
-        return lead + marker + inner + marker + trail;
-    }
-
     private string? LinkTarget(string href)
     {
         if (string.IsNullOrWhiteSpace(href) || href.StartsWith('#', StringComparison.Ordinal))
@@ -369,10 +395,4 @@ internal sealed partial class HtmlToMarkdown
 
         return target.AbsoluteUri.Replace(" ", "%20", StringComparison.Ordinal).Replace(")", "%29", StringComparison.Ordinal);
     }
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex WhitespaceRun();
-
-    [GeneratedRegex(@"display\s*:\s*none|visibility\s*:\s*hidden", RegexOptions.IgnoreCase)]
-    private static partial Regex HiddenStyle();
 }

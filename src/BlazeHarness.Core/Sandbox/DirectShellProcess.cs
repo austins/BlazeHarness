@@ -47,6 +47,7 @@ internal sealed class DirectShellProcess : IShellProcess
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+
         // The shell cannot start user code until it belongs to the job.
         var bootstrap = (launch.Shell.IsPowerShell ? "$null = [Console]::ReadLine()\n" : "IFS= read -r _\n") + launch.Command;
         foreach (var argument in launch.Shell.ArgumentsFor(bootstrap))

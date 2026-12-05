@@ -29,17 +29,6 @@ public sealed record PendingFile(Guid Id, string Name, string ContentType, ReadO
     public bool IsImage => ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Open the content for reading, without copying it when it is backed by an array.
-    /// </summary>
-    /// <returns>A read-only stream over the content.</returns>
-    public Stream OpenRead()
-    {
-        return MemoryMarshal.TryGetArray(Content, out var segment)
-            ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)
-            : new MemoryStream(Content.ToArray(), writable: false);
-    }
-
-    /// <summary>
     /// Read a file the browser handed over.
     /// </summary>
     /// <param name="file">The picked file, which may not be larger than <see cref="ChatAttachments.MaxFileBytes"/>.</param>
@@ -54,5 +43,16 @@ public sealed record PendingFile(Guid Id, string Name, string ContentType, ReadO
         using var buffer = new MemoryStream();
         await stream.CopyToAsync(buffer);
         return new PendingFile(Guid.NewGuid(), file.Name, file.ContentType, buffer.ToArray());
+    }
+
+    /// <summary>
+    /// Open the content for reading, without copying it when it is backed by an array.
+    /// </summary>
+    /// <returns>A read-only stream over the content.</returns>
+    public Stream OpenRead()
+    {
+        return MemoryMarshal.TryGetArray(Content, out var segment)
+            ? new MemoryStream(segment.Array!, segment.Offset, segment.Count, writable: false)
+            : new MemoryStream(Content.ToArray(), writable: false);
     }
 }

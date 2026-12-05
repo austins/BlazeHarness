@@ -24,6 +24,8 @@ public sealed class ChatAttachmentTests : IDisposable
         _attachments = new ChatAttachments(_temp.Root);
     }
 
+    public static bool IsWindows => OperatingSystem.IsWindows();
+
     public void Dispose()
     {
         _temp.Dispose();
@@ -272,8 +274,6 @@ public sealed class ChatAttachmentTests : IDisposable
         status.Should().NotBeNull();
         sut.Entries.Should().HaveCount(2);
     }
-
-    public static bool IsWindows => OperatingSystem.IsWindows();
 
     private static ITool ImageTool()
     {

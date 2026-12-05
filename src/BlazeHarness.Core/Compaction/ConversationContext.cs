@@ -255,6 +255,35 @@ public sealed class ConversationContext
         return new ContextCompacted(summary, cut, before, after);
     }
 
+    private static Dictionary<string, string> CallNames(IList<ChatMessage> messages, int count)
+    {
+        Dictionary<string, string> names = new(StringComparer.Ordinal);
+        for (var i = 0; i < count; i++)
+        {
+            foreach (var call in messages[i].Contents.OfType<FunctionCallContent>())
+            {
+                names[call.CallId] = call.Name;
+            }
+        }
+
+        return names;
+    }
+
+    /// <summary>
+    /// Determine whether a cut can start at a message that has a chat entry and is not a tool result.
+    /// </summary>
+    /// <remarks>Tool results must stay with their calls.</remarks>
+    /// <param name="message">The message to inspect.</param>
+    private static bool IsCuttable(ChatMessage message)
+    {
+        if (message.Role == ChatRole.Tool)
+        {
+            return false;
+        }
+
+        return !StepMessage.Is(message);
+    }
+
     private IList<ChatMessage> BuildView(IList<ChatMessage> messages, int stubbedBefore)
     {
         ArgumentNullException.ThrowIfNull(messages);
@@ -337,35 +366,6 @@ public sealed class ConversationContext
         }
 
         return copy ?? messages;
-    }
-
-    private static Dictionary<string, string> CallNames(IList<ChatMessage> messages, int count)
-    {
-        Dictionary<string, string> names = new(StringComparer.Ordinal);
-        for (var i = 0; i < count; i++)
-        {
-            foreach (var call in messages[i].Contents.OfType<FunctionCallContent>())
-            {
-                names[call.CallId] = call.Name;
-            }
-        }
-
-        return names;
-    }
-
-    /// <summary>
-    /// Determine whether a cut can start at a message that has a chat entry and is not a tool result.
-    /// </summary>
-    /// <remarks>Tool results must stay with their calls.</remarks>
-    /// <param name="message">The message to inspect.</param>
-    private static bool IsCuttable(ChatMessage message)
-    {
-        if (message.Role == ChatRole.Tool)
-        {
-            return false;
-        }
-
-        return !StepMessage.Is(message);
     }
 
     /// <summary>

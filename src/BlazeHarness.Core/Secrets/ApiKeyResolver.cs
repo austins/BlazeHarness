@@ -13,27 +13,6 @@ public sealed partial class ApiKeyResolver(ISecretStore store, Func<string, stri
     private readonly Func<string, string?> _environment = environment ?? Environment.GetEnvironmentVariable;
 
     /// <summary>
-    /// Look up the API key for a provider.
-    /// </summary>
-    /// <remarks>
-    /// A <see cref="ProviderConfig.ApiKeyRef"/> that is not a valid <c>${NAME}</c> reference resolves to no key,
-    /// rather than being treated as the key itself.
-    /// </remarks>
-    /// <param name="provider">The provider to find the key for.</param>
-    /// <param name="cancellationToken">A token to cancel the lookup.</param>
-    /// <returns>The key, or null when none is configured (for keyless local servers).</returns>
-    public async Task<string?> ResolveAsync(ProviderConfig provider, CancellationToken cancellationToken = default)
-    {
-        if (!string.IsNullOrWhiteSpace(provider.ApiKeyRef))
-        {
-            var match = EnvReference().Match(provider.ApiKeyRef);
-            return match.Success ? _environment(match.Groups[1].Value) : null;
-        }
-
-        return await store.GetAsync(SecretStoreFactory.KeyFor(provider), cancellationToken);
-    }
-
-    /// <summary>
     /// Check whether a key reference has the <c>${ENV_VAR}</c> form.
     /// </summary>
     /// <param name="reference">The reference to check.</param>
@@ -54,6 +33,27 @@ public sealed partial class ApiKeyResolver(ISecretStore store, Func<string, stri
         var match = EnvReference().Match(reference);
         name = match.Success ? match.Groups[1].Value : string.Empty;
         return match.Success;
+    }
+
+    /// <summary>
+    /// Look up the API key for a provider.
+    /// </summary>
+    /// <remarks>
+    /// A <see cref="ProviderConfig.ApiKeyRef"/> that is not a valid <c>${NAME}</c> reference resolves to no key,
+    /// rather than being treated as the key itself.
+    /// </remarks>
+    /// <param name="provider">The provider to find the key for.</param>
+    /// <param name="cancellationToken">A token to cancel the lookup.</param>
+    /// <returns>The key, or null when none is configured (for keyless local servers).</returns>
+    public async Task<string?> ResolveAsync(ProviderConfig provider, CancellationToken cancellationToken = default)
+    {
+        if (!string.IsNullOrWhiteSpace(provider.ApiKeyRef))
+        {
+            var match = EnvReference().Match(provider.ApiKeyRef);
+            return match.Success ? _environment(match.Groups[1].Value) : null;
+        }
+
+        return await store.GetAsync(SecretStoreFactory.KeyFor(provider), cancellationToken);
     }
 
     [GeneratedRegex(@"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")]

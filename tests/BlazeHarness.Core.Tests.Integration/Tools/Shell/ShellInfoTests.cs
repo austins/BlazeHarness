@@ -12,9 +12,9 @@ public sealed class ShellInfoTests : IDisposable
         Directory.CreateDirectory(_temp.Root);
     }
 
-    public void Dispose() => _temp.Dispose();
-
     public static bool IsWindows => OperatingSystem.IsWindows();
+
+    public void Dispose() => _temp.Dispose();
 
     [Fact]
     public void Detect_WindowsWithPwshAndPowerShell_PrefersPwsh()

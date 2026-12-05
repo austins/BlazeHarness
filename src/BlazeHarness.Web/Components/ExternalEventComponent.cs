@@ -43,6 +43,8 @@ public abstract class ExternalEventComponent : ComponentBase
     /// <param name="e">The event data.</param>
     protected void RenderOnEvent(object? sender, EventArgs e) => RunOnRenderer(StateHasChanged);
 
+    private static bool IsTeardown(Exception ex) => ex is OperationCanceledException or ObjectDisposedException or JSDisconnectedException;
+
     /// <summary>
     /// Run <paramref name="work"/> and handle every exception, so the returned task never faults and discarding it hides nothing.
     /// </summary>
@@ -68,6 +70,4 @@ public abstract class ExternalEventComponent : ComponentBase
             // The circuit or page is gone, so there is nothing to render to.
         }
     }
-
-    private static bool IsTeardown(Exception ex) => ex is OperationCanceledException or ObjectDisposedException or JSDisconnectedException;
 }

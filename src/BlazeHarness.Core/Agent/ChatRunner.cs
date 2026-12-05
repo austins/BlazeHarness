@@ -887,14 +887,6 @@ internal static class ChatRunner
     }
 
     /// <summary>
-    /// What a call that runs commands reports to while it runs.
-    /// </summary>
-    /// <param name="Hosts">What asks the user about a host the command wants to reach, or null when nothing can.</param>
-    /// <param name="Progress">What shows the lines the command prints, or null when nothing does.</param>
-    /// <param name="CallId">The provider's identifier for the call.</param>
-    private sealed record CommandCall(IHostApprover? Hosts, IToolProgress? Progress, string CallId);
-
-    /// <summary>
     /// Work out how a call would change its file, for the user to see before it runs.
     /// </summary>
     /// <remarks>
@@ -945,6 +937,14 @@ internal static class ChatRunner
     {
         return call.Arguments is null ? "{}" : JsonSerializer.Serialize(call.Arguments, CompactJson);
     }
+
+    /// <summary>
+    /// What a call that runs commands reports to while it runs.
+    /// </summary>
+    /// <param name="Hosts">What asks the user about a host the command wants to reach, or null when nothing can.</param>
+    /// <param name="Progress">What shows the lines the command prints, or null when nothing does.</param>
+    /// <param name="CallId">The provider's identifier for the call.</param>
+    private sealed record CommandCall(IHostApprover? Hosts, IToolProgress? Progress, string CallId);
 
     private sealed class QuestionBudget
     {

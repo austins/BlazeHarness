@@ -143,13 +143,6 @@ internal sealed class FindToolsTool : ITool
         return ToolResult.Ok(output.ToString());
     }
 
-    private async Task<string> OverviewAsync(CancellationToken cancellationToken)
-    {
-        var listings = await Task.WhenAll(_servers.Select(s => _manager.ListAsync(s, connect: false, cancellationToken)));
-        var servers = listings.Select(l => l.Known ? string.Create(CultureInfo.InvariantCulture, $"{l.Server} ({l.Tools.Count} {(l.Tools.Count == 1 ? "tool" : "tools")})") : l.Server);
-        return $"Servers with tools to find: {string.Join(", ", servers)}. Search with a query, or name a server to list its tools.";
-    }
-
     private static void AppendInventory(StringBuilder output, List<McpToolListing> tools, int offset, int limit, bool paged)
     {
         var page = tools.Skip(offset).Take(limit).ToList();
@@ -180,5 +173,22 @@ internal sealed class FindToolsTool : ITool
                 ? string.Create(CultureInfo.InvariantCulture, $"Showing {offset + 1}-{end} of {tools.Count}. For the next page, call find_tools with this server and offset {end}.")
                 : string.Create(CultureInfo.InvariantCulture, $"…and {tools.Count - end} more. Search with a query, or name a server to list its tools."));
         }
+    }
+
+    private async Task<string> OverviewAsync(CancellationToken cancellationToken)
+    {
+        var listings = await Task.WhenAll(_servers.Select(s => _manager.ListAsync(s, connect: false, cancellationToken)));
+        var servers = listings.Select(
+            l =>
+            {
+                if (!l.Known)
+                {
+                    return l.Server;
+                }
+
+                var noun = l.Tools.Count == 1 ? "tool" : "tools";
+                return string.Create(CultureInfo.InvariantCulture, $"{l.Server} ({l.Tools.Count} {noun})");
+            });
+        return $"Servers with tools to find: {string.Join(", ", servers)}. Search with a query, or name a server to list its tools.";
     }
 }

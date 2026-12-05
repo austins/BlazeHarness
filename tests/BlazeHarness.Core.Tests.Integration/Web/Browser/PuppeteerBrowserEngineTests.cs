@@ -24,6 +24,11 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         _ = Task.Run(ServeAsync, _stop.Token);
     }
 
+    /// <summary>
+    /// Gets a script expression that fetches an unapproved origin at once and resolves to whether the fetch got through.
+    /// </summary>
+    private string WorkerFetch => $"fetch('http://localhost:{_port}/worker-hit', {{ mode: 'no-cors' }}).then(() => 'loaded', () => 'blocked')";
+
     public void Dispose()
     {
         _stop.Cancel();
@@ -555,11 +560,6 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
 
     private Uri Url(string path) => new($"http://127.0.0.1:{_port}{path}");
 
-    /// <summary>
-    /// Gets a script expression that fetches an unapproved origin at once and resolves to whether the fetch got through.
-    /// </summary>
-    private string WorkerFetch => $"fetch('http://localhost:{_port}/worker-hit', {{ mode: 'no-cors' }}).then(() => 'loaded', () => 'blocked')";
-
     private async Task ServeAsync()
     {
         while (!_stop.IsCancellationRequested)
@@ -583,33 +583,33 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
                     body = Html("Demo page", "<h1>Welcome</h1><button>Save</button><a href=\"/docs\">Docs</a>");
                     break;
                 case "/form":
-                    body = Html(
-                        "Form",
+                    var formMarkup =
                         "<label for=\"n\">Name</label><input id=\"n\">" +
                         "<label for=\"c\">Color</label><select id=\"c\"><option value=\"r\">Red</option><option value=\"g\">Green</option></select>" +
                         "<button onclick=\"document.getElementById('out').textContent = 'Hello ' + document.getElementById('n').value + ' ' + document.getElementById('c').value\">Greet</button>" +
-                        "<p id=\"out\">nothing yet</p><a href=\"/file\">Get file</a>");
+                        "<p id=\"out\">nothing yet</p><a href=\"/file\">Get file</a>";
+                    body = Html("Form", formMarkup);
                     break;
                 case "/click":
-                    body = Html(
-                        "Click",
+                    var clickMarkup =
                         "<style>body{margin:0}#target{width:1280px;height:800px;display:block}</style>" +
                         "<div id=\"log\"></div><button id=\"target\" onclick=\"log.append('clicked ')\">Target</button>" +
-                        "<script>document.addEventListener('keydown', event => log.append(event.key === 'Enter' ? 'enter ' : 'typed ' + event.key + ' '));</script>");
+                        "<script>document.addEventListener('keydown', event => log.append(event.key === 'Enter' ? 'enter ' : 'typed ' + event.key + ' '));</script>";
+                    body = Html("Click", clickMarkup);
                     break;
                 case "/hover":
-                    body = Html(
-                        "Hover",
+                    var hoverMarkup =
                         "<style>body{margin:0}#target{width:1280px;height:800px}</style>" +
                         "<div id=\"target\">Target</div><p id=\"out\">waiting</p>" +
-                        "<script>target.addEventListener('mouseover', () => out.textContent = 'hovered');</script>");
+                        "<script>target.addEventListener('mouseover', () => out.textContent = 'hovered');</script>";
+                    body = Html("Hover", hoverMarkup);
                     break;
                 case "/scroll":
-                    body = Html(
-                        "Scroll",
+                    var scrollMarkup =
                         "<style>body{margin:0}#y{position:fixed;top:0}#tall{height:5000px}</style>" +
                         "<div id=\"y\">scrolled 0</div><div id=\"tall\"></div>" +
-                        "<script>addEventListener('scroll', () => y.textContent = 'scrolled ' + Math.round(scrollY));</script>");
+                        "<script>addEventListener('scroll', () => y.textContent = 'scrolled ' + Math.round(scrollY));</script>";
+                    body = Html("Scroll", scrollMarkup);
                     break;
                 case "/delayed":
                     body = Html("Delayed", "<div id=\"out\">loading</div><script>setTimeout(() => out.textContent = 'Finally ready', 400);</script>");

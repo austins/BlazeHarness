@@ -97,6 +97,26 @@ internal sealed class ShellJobsTool : ITool
             : await OutputAsync(job, arguments.OptionalInt("wait_seconds", 0, MaxWaitSeconds) ?? 0, cancellationToken);
     }
 
+    private static string Report(BackgroundShell job) => $"{job.Output}[{job.Id}: {job.Describe()}]";
+
+    private static string Status(BackgroundShellInfo job)
+    {
+        return job.Status switch
+        {
+            BackgroundShellStatus.Running => "running",
+            BackgroundShellStatus.Stopped => "stopped",
+            BackgroundShellStatus.TimedOut => "stopped at its time limit",
+            _ => string.Create(CultureInfo.InvariantCulture, $"exited with code {job.ExitCode}"),
+        };
+    }
+
+    private static string FirstLine(string command)
+    {
+        var text = command.Trim();
+        var newline = text.IndexOf('\n', StringComparison.Ordinal);
+        return newline < 0 ? text : text[..newline].TrimEnd() + " …";
+    }
+
     private string List()
     {
         var jobs = _background.Jobs;
@@ -147,29 +167,9 @@ internal sealed class ShellJobsTool : ITool
         return ToolResult.Ok($"Stopped {job.Id}.\n{Report(job)}");
     }
 
-    private static string Report(BackgroundShell job) => $"{job.Output}[{job.Id}: {job.Describe()}]";
-
-    private static string Status(BackgroundShellInfo job)
-    {
-        return job.Status switch
-        {
-            BackgroundShellStatus.Running => "running",
-            BackgroundShellStatus.Stopped => "stopped",
-            BackgroundShellStatus.TimedOut => "stopped at its time limit",
-            _ => string.Create(CultureInfo.InvariantCulture, $"exited with code {job.ExitCode}"),
-        };
-    }
-
     private string Ports(BackgroundShellInfo info)
     {
         var ports = info.Status == BackgroundShellStatus.Running && _background.Find(info.Id) is { } job ? job.Ports : [];
         return ports.Count == 0 ? string.Empty : "  ports " + ShellTool.DescribePorts(ports);
-    }
-
-    private static string FirstLine(string command)
-    {
-        var text = command.Trim();
-        var newline = text.IndexOf('\n', StringComparison.Ordinal);
-        return newline < 0 ? text : text[..newline].TrimEnd() + " …";
     }
 }

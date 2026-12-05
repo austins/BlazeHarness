@@ -44,6 +44,7 @@ internal static class SearchWords
 
         stopWords ??= EnglishStopWords;
         List<string> words = [];
+
         // Each unit is a letter or digit with the marks that follow it.
         List<string> current = [];
         var currentIsPaired = false;

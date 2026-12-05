@@ -215,14 +215,6 @@ public sealed class LocalAccessMiddlewareTests
         context.Response.StatusCode.Should().Be(403);
     }
 
-    private LocalAccessMiddleware CreateAllInterfaces() => new(
-        _ =>
-        {
-            _nextCalled = true;
-            return Task.CompletedTask;
-        },
-        new AccessPolicy(AllowAnyHost: true) { MachineName = "mypc" });
-
     private static DefaultHttpContext CreateContext(
         string host,
         string? origin = null,
@@ -242,4 +234,12 @@ public sealed class LocalAccessMiddlewareTests
 
         return context;
     }
+
+    private LocalAccessMiddleware CreateAllInterfaces() => new(
+        _ =>
+        {
+            _nextCalled = true;
+            return Task.CompletedTask;
+        },
+        new AccessPolicy(AllowAnyHost: true) { MachineName = "mypc" });
 }

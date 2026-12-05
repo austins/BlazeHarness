@@ -131,6 +131,13 @@ public sealed partial class ChatService
         return ToolResult.Error($"{where} could not take the message right now. Try again, or tell the user.");
     }
 
+    private static bool SameFolder(string? a, string? b)
+    {
+        return a is null ? b is null : b is not null && FolderPaths.Comparer.Equals(a, b);
+    }
+
+    private static SendToChatResolution Refuse(string error) => new(null, error);
+
     private SendToChatTool? SendToChatFor(string id, Chat chat)
     {
         return _providers is null
@@ -212,17 +219,23 @@ public sealed partial class ChatService
 
     private PermissionSettings EffectivePermissions(PermissionSettings settings)
     {
-        return _defaults is { AllowBypass: false }
-            ? new PermissionSettings(
-                settings.Access == AccessLevel.Unrestricted ? AccessLevel.WriteInFolder : settings.Access,
-                settings.Approvals == ApprovalMode.NeverAsk ? ApprovalMode.AutoApprove : settings.Approvals)
-            : settings;
-    }
+        if (_defaults is not { AllowBypass: false })
+        {
+            return settings;
+        }
 
-    private static bool SameFolder(string? a, string? b)
-    {
-        return a is null ? b is null : b is not null && FolderPaths.Comparer.Equals(a, b);
-    }
+        var access = settings.Access;
+        if (access == AccessLevel.Unrestricted)
+        {
+            access = AccessLevel.WriteInFolder;
+        }
 
-    private static SendToChatResolution Refuse(string error) => new(null, error);
+        var approvals = settings.Approvals;
+        if (approvals == ApprovalMode.NeverAsk)
+        {
+            approvals = ApprovalMode.AutoApprove;
+        }
+
+        return new PermissionSettings(access, approvals);
+    }
 }

@@ -27,6 +27,15 @@ internal sealed partial class ContentExtractor
         _office = office;
     }
 
+    private enum Kind
+    {
+        Pdf,
+        Office,
+        Html,
+        Text,
+        Other,
+    }
+
     /// <summary>
     /// Read a body.
     /// </summary>
@@ -94,7 +103,12 @@ internal sealed partial class ContentExtractor
         }
 
         // No content type at all: sniff for a page, and otherwise treat readable bytes as text.
-        return type.Length == 0 && LooksLikeText(body) ? (LooksLikeHtml(body) ? Kind.Html : Kind.Text) : Kind.Other;
+        if (type.Length != 0 || !LooksLikeText(body))
+        {
+            return Kind.Other;
+        }
+
+        return LooksLikeHtml(body) ? Kind.Html : Kind.Text;
     }
 
     private static bool LooksLikeHtml(byte[] body)
@@ -160,13 +174,4 @@ internal sealed partial class ContentExtractor
 
     [GeneratedRegex(@"charset\s*=\s*[""']?([A-Za-z0-9_\-:.]+)", RegexOptions.IgnoreCase, matchTimeoutMilliseconds: 1000)]
     private static partial Regex MetaCharset();
-
-    private enum Kind
-    {
-        Pdf,
-        Office,
-        Html,
-        Text,
-        Other,
-    }
 }

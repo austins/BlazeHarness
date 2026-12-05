@@ -54,6 +54,7 @@ public sealed class DirectShellProcessTests : IDisposable
         using var process = await _sandbox.StartAsync(Launch("nohup sleep 300 & echo $!; echo done"), ct);
         using var stdoutReader = new StreamReader(process.Output);
         var pid = int.Parse((await stdoutReader.ReadLineAsync(ct).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
+
         // Act
         var exit = await process.WaitAsync(ct).Bounded();
         var remaining = await stdoutReader.ReadToEndAsync(ct).Bounded();
@@ -73,6 +74,7 @@ public sealed class DirectShellProcessTests : IDisposable
         using var process = await _sandbox.StartAsync(Launch(Command) with { Shell = ShellInfo.DetectCurrent()! }, ct);
         using var reader = new StreamReader(process.Output);
         var pid = int.Parse((await reader.ReadLineAsync(ct).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
+
         // Act
         var exit = await process.WaitAsync(ct).Bounded();
         var remaining = await reader.ReadToEndAsync(ct).Bounded();
@@ -196,11 +198,6 @@ public sealed class DirectShellProcessTests : IDisposable
         exception.Which.Message.Should().Contain(exception.Which.InnerException!.Message);
     }
 
-    private ShellLaunch Launch(string command)
-    {
-        return new ShellLaunch(Sh, command, _temp.Root, ShellMode.Unconfined, _temp.Root, TestTimeouts.Default);
-    }
-
     private static async Task AssertChildExitedAsync(int pid, CancellationToken cancellationToken)
     {
         Process child;
@@ -219,5 +216,10 @@ public sealed class DirectShellProcessTests : IDisposable
             await child.WaitForExitAsync(cancellationToken).Bounded();
             child.HasExited.Should().BeTrue();
         }
+    }
+
+    private ShellLaunch Launch(string command)
+    {
+        return new ShellLaunch(Sh, command, _temp.Root, ShellMode.Unconfined, _temp.Root, TestTimeouts.Default);
     }
 }

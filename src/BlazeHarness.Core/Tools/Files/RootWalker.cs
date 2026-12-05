@@ -35,7 +35,7 @@ internal static class RootWalker
         return WalkFolder(context, start, recursive, rules, cancellationToken);
     }
 
-    private static IEnumerable<string> FoldersFromRootTo(string root, string start)
+    private static List<string> FoldersFromRootTo(string root, string start)
     {
         var chain = new List<string>();
         for (var current = start; current is not null && RootedPath.IsInside(root, current); current = Path.GetDirectoryName(current))

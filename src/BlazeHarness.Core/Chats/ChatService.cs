@@ -172,6 +172,20 @@ public sealed partial class ChatService : IDisposable
     public ChatStore Store => _store;
 
     /// <summary>
+    /// Read the project instructions that apply to a folder.
+    /// </summary>
+    /// <param name="folderPath">The folder, or null for a chat without one.</param>
+    /// <param name="cancellationToken">A token to cancel reading the project instructions.</param>
+    /// <returns>The instructions, or null when there is no folder.</returns>
+    public static async Task<ProjectContext?> LoadProjectAsync(string? folderPath, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return folderPath is null || !Directory.Exists(folderPath)
+            ? null
+            : await ProjectContextLoader.LoadAsync(folderPath, cancellationToken);
+    }
+
+    /// <summary>
     /// Create a new chat and open it.
     /// </summary>
     /// <param name="folderPath">The folder the chat works in, or null for none.</param>
@@ -666,20 +680,6 @@ public sealed partial class ChatService : IDisposable
     }
 
     /// <summary>
-    /// Read the project instructions that apply to a folder.
-    /// </summary>
-    /// <param name="folderPath">The folder, or null for a chat without one.</param>
-    /// <param name="cancellationToken">A token to cancel reading the project instructions.</param>
-    /// <returns>The instructions, or null when there is no folder.</returns>
-    public static async Task<ProjectContext?> LoadProjectAsync(string? folderPath, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return folderPath is null || !Directory.Exists(folderPath)
-            ? null
-            : await ProjectContextLoader.LoadAsync(folderPath, cancellationToken);
-    }
-
-    /// <summary>
     /// Re-read the project instructions of every open chat, for after folders were moved, removed or re-pointed.
     /// </summary>
     /// <param name="cancellationToken">A token to cancel refreshing the chats.</param>
@@ -702,6 +702,37 @@ public sealed partial class ChatService : IDisposable
     {
         return _titling.TryGetValue(id, out var task) ? task : Task.CompletedTask;
     }
+
+    private static Dictionary<string, bool>? WithChoice(IReadOnlyDictionary<string, bool>? choices, string name, bool? enabled)
+    {
+        var chosen = (choices ?? new Dictionary<string, bool>()).Where(pair => !string.Equals(pair.Key, name, StringComparison.Ordinal)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        if (enabled is { } value)
+        {
+            chosen[name] = value;
+        }
+
+        return chosen.Count == 0 ? null : chosen;
+    }
+
+    private static ChatInfo StoreSettings(ChatInfo info, PermissionSettings settings)
+    {
+        return info with
+        {
+            Access = settings.Access == PermissionSettings.Default.Access ? null : settings.Access,
+            Approvals = settings.Approvals == PermissionSettings.Default.Approvals ? null : settings.Approvals,
+        };
+    }
+
+    private static string Placeholder(string text)
+    {
+        var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return words.Length <= PlaceholderLength
+            ? words
+            : TextClip.Start(words, PlaceholderLength).TrimEnd() + "…";
+    }
+
+    private static bool IsIdleCandidate(Chat chat) =>
+        chat.ListenerCount <= 1 && !chat.IsRunning && !chat.NeedsUser && chat.Queued.Count == 0 && chat.BackgroundShells.Jobs.Count == 0;
 
     private async Task ApplyFolderAsync(string id, Chat chat, CancellationToken cancellationToken)
     {
@@ -840,26 +871,6 @@ public sealed partial class ChatService : IDisposable
             CancellationToken.None);
     }
 
-    private static Dictionary<string, bool>? WithChoice(IReadOnlyDictionary<string, bool>? choices, string name, bool? enabled)
-    {
-        var chosen = (choices ?? new Dictionary<string, bool>()).Where(pair => !string.Equals(pair.Key, name, StringComparison.Ordinal)).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
-        if (enabled is { } value)
-        {
-            chosen[name] = value;
-        }
-
-        return chosen.Count == 0 ? null : chosen;
-    }
-
-    private static ChatInfo StoreSettings(ChatInfo info, PermissionSettings settings)
-    {
-        return info with
-        {
-            Access = settings.Access == PermissionSettings.Default.Access ? null : settings.Access,
-            Approvals = settings.Approvals == PermissionSettings.Default.Approvals ? null : settings.Approvals,
-        };
-    }
-
     private PermissionSettings StartingPermissions(bool hasFolder)
     {
         return _defaults?.For(hasFolder) ?? (hasFolder ? PermissionSettings.Default : PermissionSettings.Default with { Access = AccessLevel.ReadOnly });
@@ -935,7 +946,7 @@ public sealed partial class ChatService : IDisposable
         return chat;
     }
 
-    private Task RememberAsync(string id, ChatTarget target, string? firstText, bool replacePlaceholder = false, CancellationToken cancellationToken = default)
+    private Task<ChatInfo?> RememberAsync(string id, ChatTarget target, string? firstText, bool replacePlaceholder = false, CancellationToken cancellationToken = default)
     {
         return _store.UpdateAsync(
             id,
@@ -956,18 +967,7 @@ public sealed partial class ChatService : IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not set up tools for the folder {Folder}; the chat has none.")]
     private partial void LogToolsUnavailable(Exception ex, string folder);
 
-    private static string Placeholder(string text)
-    {
-        var words = string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return words.Length <= PlaceholderLength
-            ? words
-            : TextClip.Start(words, PlaceholderLength).TrimEnd() + "…";
-    }
-
     private void Touch(string id) => _touched[id] = Interlocked.Increment(ref _touchOrder);
-
-    private static bool IsIdleCandidate(Chat chat) =>
-        chat.ListenerCount <= 1 && !chat.IsRunning && !chat.NeedsUser && chat.Queued.Count == 0 && chat.BackgroundShells.Jobs.Count == 0;
 
     private async Task EvictIdleAsync(string keepId)
     {

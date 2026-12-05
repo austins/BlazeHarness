@@ -233,7 +233,14 @@ internal sealed class SearchChatTool : ITool
             {
                 for (var t = 0; t < terms.Count; t++)
                 {
-                    counts[t] += word == terms[t] ? 1 : terms[t].Length >= 3 && word.StartsWith(terms[t], StringComparison.Ordinal) ? PrefixWeight : 0;
+                    if (word == terms[t])
+                    {
+                        counts[t] += 1;
+                    }
+                    else if (terms[t].Length >= 3 && word.StartsWith(terms[t], StringComparison.Ordinal))
+                    {
+                        counts[t] += PrefixWeight;
+                    }
                 }
             }
 

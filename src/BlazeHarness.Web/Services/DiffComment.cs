@@ -13,6 +13,9 @@ namespace BlazeHarness.Web.Services;
 /// <param name="Text">What the user wrote.</param>
 public sealed record DiffComment(string Path, IReadOnlyList<GitDiffLine> Lines, string Text)
 {
+    /// <summary>The most lines a remark quotes; the line numbers point the assistant to the rest.</summary>
+    internal const int MaxQuotedLines = 3;
+
     /// <summary>
     /// Gets a value indicating whether every line was removed, so the line numbers are those of the old version.
     /// </summary>
@@ -33,8 +36,9 @@ public sealed record DiffComment(string Path, IReadOnlyList<GitDiffLine> Lines, 
     /// </summary>
     public int End => Numbers.Last();
 
-    /// <summary>The most lines a remark quotes; the line numbers point the assistant to the rest.</summary>
-    internal const int MaxQuotedLines = 3;
+    private IEnumerable<int> Numbers => IsRemoved
+        ? Lines.Select(l => l.OldNumber ?? 0)
+        : Lines.Where(l => l.Kind != DiffKind.Removed).Select(l => l.NewNumber ?? 0);
 
     /// <summary>
     /// Write the remark as text for the message to the assistant: where it is, the lines it is about and what the user wrote.
@@ -59,8 +63,4 @@ public sealed record DiffComment(string Path, IReadOnlyList<GitDiffLine> Lines, 
         // The blank line ends the quote; Markdown would otherwise fold the next line into it.
         return text.Append("\n\n").Append(Text).ToString();
     }
-
-    private IEnumerable<int> Numbers => IsRemoved
-        ? Lines.Select(l => l.OldNumber ?? 0)
-        : Lines.Where(l => l.Kind != DiffKind.Removed).Select(l => l.NewNumber ?? 0);
 }

@@ -26,11 +26,14 @@ public sealed record ShellInfo(string Name, string Executable, bool IsPowerShell
     {
         if (isWindows)
         {
-            return FindAllOnPath("pwsh.exe", pathVariable).FirstOrDefault(path => !IsPackaged(path)) is { } pwsh
-                ? new ShellInfo("pwsh", pwsh, IsPowerShell: true)
-                : FindOnPath("powershell.exe", pathVariable) is { } legacy
-                    ? new ShellInfo("powershell", legacy, IsPowerShell: true)
-                    : null;
+            if (FindAllOnPath("pwsh.exe", pathVariable).FirstOrDefault(path => !IsPackaged(path)) is { } pwsh)
+            {
+                return new ShellInfo("pwsh", pwsh, IsPowerShell: true);
+            }
+
+            return FindOnPath("powershell.exe", pathVariable) is { } legacy
+                ? new ShellInfo("powershell", legacy, IsPowerShell: true)
+                : null;
         }
 
         if (!string.IsNullOrWhiteSpace(shellVariable) && File.Exists(shellVariable))
@@ -59,6 +62,14 @@ public sealed record ShellInfo(string Name, string Executable, bool IsPowerShell
     }
 
     /// <summary>
+    /// Find an executable in the folders of a <c>PATH</c> value.
+    /// </summary>
+    /// <param name="fileName">The executable's file name, such as <c>git</c>.</param>
+    /// <param name="pathVariable">The <c>PATH</c> value.</param>
+    /// <returns>The full path of the first match, or null.</returns>
+    public static string? FindOnPath(string fileName, string? pathVariable) => FindAllOnPath(fileName, pathVariable).FirstOrDefault();
+
+    /// <summary>
     /// Get the arguments that make the shell run one command and exit.
     /// </summary>
     /// <param name="command">The command text.</param>
@@ -68,14 +79,6 @@ public sealed record ShellInfo(string Name, string Executable, bool IsPowerShell
         ArgumentNullException.ThrowIfNull(command);
         return IsPowerShell ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command] : ["-c", command];
     }
-
-    /// <summary>
-    /// Find an executable in the folders of a <c>PATH</c> value.
-    /// </summary>
-    /// <param name="fileName">The executable's file name, such as <c>git</c>.</param>
-    /// <param name="pathVariable">The <c>PATH</c> value.</param>
-    /// <returns>The full path of the first match, or null.</returns>
-    public static string? FindOnPath(string fileName, string? pathVariable) => FindAllOnPath(fileName, pathVariable).FirstOrDefault();
 
     private static IEnumerable<string> FindAllOnPath(string fileName, string? pathVariable)
     {

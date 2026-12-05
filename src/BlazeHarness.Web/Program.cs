@@ -151,6 +151,7 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 var sandbox = app.Services.GetRequiredService<IShellSandbox>();
+
 // Probing here means the first chat does not wait for it. The probe reports a failure as a status and never throws.
 _ = Task.Run(() => sandbox.Status);
 

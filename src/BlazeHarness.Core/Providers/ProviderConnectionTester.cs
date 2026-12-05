@@ -191,14 +191,18 @@ public static class ProviderConnectionTester
             }
 
             ids.Sort(StringComparer.OrdinalIgnoreCase);
-            return ids.Count == 0
-                ? new ConnectionTestResult(true, ConnectionTestCode.ConnectedNoModels, "Connected, but the server listed no models. Add them manually.", ids)
-                : new ConnectionTestResult(
-                    true,
-                    ConnectionTestCode.Connected,
-                    $"Connected. The server lists {ids.Count} model{(ids.Count == 1 ? string.Empty : "s")}.",
-                    ids,
-                    new Dictionary<string, object?> { ["count"] = ids.Count });
+            if (ids.Count == 0)
+            {
+                return new ConnectionTestResult(true, ConnectionTestCode.ConnectedNoModels, "Connected, but the server listed no models. Add them manually.", ids);
+            }
+
+            var plural = ids.Count == 1 ? string.Empty : "s";
+            return new ConnectionTestResult(
+                true,
+                ConnectionTestCode.Connected,
+                $"Connected. The server lists {ids.Count} model{plural}.",
+                ids,
+                new Dictionary<string, object?> { ["count"] = ids.Count });
         }
         catch (JsonException)
         {

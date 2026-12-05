@@ -288,14 +288,7 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
             {
                 session.TakeProblems();
                 await session.Page.Mouse.MoveAsync(ViewportX(0.5), ViewportY(0.5));
-                await session.Page.Mouse.WheelAsync(0, direction switch
-                {
-                    BrowserScrollDirection.Down => ScrollStep,
-                    BrowserScrollDirection.Up => -ScrollStep,
-                    BrowserScrollDirection.Top => -ScrollToEnd,
-                    BrowserScrollDirection.Bottom => ScrollToEnd,
-                    _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null),
-                });
+                await session.Page.Mouse.WheelAsync(0, ScrollDelta(direction));
                 await SettleAsync(session.Page, cancellationToken);
                 return await ViewAsync(session, null, cancellationToken);
             },
@@ -487,6 +480,60 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
 
     private static string WithoutQuery(string url) => url.Split('?', 2)[0];
 
+    private static void DetachInBackground(ICDPSession client) => _ = DetachQuietlyAsync(client);
+
+    /// <summary>
+    /// Get the URL patterns that cover an approved origin for pages and web sockets.
+    /// </summary>
+    /// <param name="origin">The host and port, as <see cref="BrowserAddressPolicy.OriginOf"/> gives them.</param>
+    /// <returns>A pattern per scheme, plus one without the port for a scheme whose default port it is, since URLs leave that port out.</returns>
+    private static IEnumerable<string> AllowPatterns(string origin)
+    {
+        var colon = origin.LastIndexOf(':', StringComparison.Ordinal);
+        var host = origin[..colon];
+        var port = origin[(colon + 1)..];
+        foreach (var (scheme, defaultPort) in AllowedSchemes)
+        {
+            yield return $"{scheme}://{origin}/*";
+            if (port == defaultPort)
+            {
+                yield return $"{scheme}://{host}/*";
+            }
+        }
+    }
+
+    private static int ScrollDelta(BrowserScrollDirection direction) => direction switch
+    {
+        BrowserScrollDirection.Down => ScrollStep,
+        BrowserScrollDirection.Up => -ScrollStep,
+        BrowserScrollDirection.Top => -ScrollToEnd,
+        BrowserScrollDirection.Bottom => ScrollToEnd,
+        _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null),
+    };
+
+    private static async Task DetachSessionClientsAsync(BrowserSession session)
+    {
+        foreach (var worker in session.TakeWorkerClients())
+        {
+            await DetachQuietlyAsync(worker);
+        }
+
+        await DetachQuietlyAsync(session.Client);
+        await DetachQuietlyAsync(session.BrowserClient);
+    }
+
+    private static async Task DetachQuietlyAsync(ICDPSession client)
+    {
+        try
+        {
+            await client.DetachAsync();
+        }
+        catch (Exception ex) when (ex is PuppeteerException or ObjectDisposedException)
+        {
+            // Already detached when the browser or page closed.
+        }
+    }
+
     private async Task<T> WithPageAsync<T>(string chatId, Func<BrowserSession, Task<T>> action, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrEmpty(chatId);
@@ -515,7 +562,7 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private Task WithPageAsync(string chatId, Func<BrowserSession, Task> action, CancellationToken cancellationToken) =>
+    private Task<bool> WithPageAsync(string chatId, Func<BrowserSession, Task> action, CancellationToken cancellationToken) =>
         WithPageAsync(
             chatId,
             async session =>
@@ -694,8 +741,6 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
 
     private void InterceptWorkerInBackground(BrowserSession session, ITarget target) => _ = InterceptWorkerAsync(session, target);
 
-    private static void DetachInBackground(ICDPSession client) => _ = DetachQuietlyAsync(client);
-
     private void OnWorkerRequestInBackground(BrowserSession session, ICDPSession workerClient, JsonElement data) => _ = OnWorkerRequestAsync(session, workerClient, data);
 
     private async Task InterceptWorkerAsync(BrowserSession session, ITarget target)
@@ -778,11 +823,14 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
             return $"Blocked a request to {origin}: the browser only loads localhost pages, and not {AppConstants.AppName} itself.";
         }
 
-        return !session.IsApproved(origin)
-            ? isNavigation
-                ? $"Blocked a navigation to {origin}: open it with browser_navigate first."
-                : $"Blocked a request to {origin}: open that origin with browser_navigate first."
-            : null;
+        if (session.IsApproved(origin))
+        {
+            return null;
+        }
+
+        return isNavigation
+            ? $"Blocked a navigation to {origin}: open it with browser_navigate first."
+            : $"Blocked a request to {origin}: open that origin with browser_navigate first.";
     }
 
     private async Task<IBrowser> BrowserAsync(CancellationToken cancellationToken)
@@ -928,49 +976,6 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
 
         await browser.RestrictNetworkAsync(new NetworkRestrictions { Allowlist = allowlist });
         _allowlist = allowlist;
-    }
-
-    /// <summary>
-    /// Get the URL patterns that cover an approved origin for pages and web sockets.
-    /// </summary>
-    /// <param name="origin">The host and port, as <see cref="BrowserAddressPolicy.OriginOf"/> gives them.</param>
-    /// <returns>A pattern per scheme, plus one without the port for a scheme whose default port it is, since URLs leave that port out.</returns>
-    private static IEnumerable<string> AllowPatterns(string origin)
-    {
-        var colon = origin.LastIndexOf(':', StringComparison.Ordinal);
-        var host = origin[..colon];
-        var port = origin[(colon + 1)..];
-        foreach (var (scheme, defaultPort) in AllowedSchemes)
-        {
-            yield return $"{scheme}://{origin}/*";
-            if (port == defaultPort)
-            {
-                yield return $"{scheme}://{host}/*";
-            }
-        }
-    }
-
-    private static async Task DetachSessionClientsAsync(BrowserSession session)
-    {
-        foreach (var worker in session.TakeWorkerClients())
-        {
-            await DetachQuietlyAsync(worker);
-        }
-
-        await DetachQuietlyAsync(session.Client);
-        await DetachQuietlyAsync(session.BrowserClient);
-    }
-
-    private static async Task DetachQuietlyAsync(ICDPSession client)
-    {
-        try
-        {
-            await client.DetachAsync();
-        }
-        catch (Exception ex) when (ex is PuppeteerException or ObjectDisposedException)
-        {
-            // Already detached when the browser or page closed.
-        }
     }
 
     private async Task CloseBrowserAsync()

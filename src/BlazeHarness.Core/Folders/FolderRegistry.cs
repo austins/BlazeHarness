@@ -41,6 +41,17 @@ public sealed class FolderRegistry : IDisposable
     public event EventHandler? Changed;
 
     /// <summary>
+    /// Check whether a folder still exists on disk.
+    /// </summary>
+    /// <param name="folder">The folder to check.</param>
+    /// <returns>True when its path is still a folder.</returns>
+    public static bool IsAvailable(FolderInfo folder)
+    {
+        ArgumentNullException.ThrowIfNull(folder);
+        return Directory.Exists(folder.Path);
+    }
+
+    /// <summary>
     /// Get the folders, most recently opened first.
     /// </summary>
     /// <returns>The folders.</returns>
@@ -58,17 +69,6 @@ public sealed class FolderRegistry : IDisposable
     {
         var key = FolderPaths.Normalize(path, _paths.UserHome);
         return key is null ? null : _store.Current.Folders.FirstOrDefault(f => FolderPaths.Comparer.Equals(f.Path, key));
-    }
-
-    /// <summary>
-    /// Check whether a folder still exists on disk.
-    /// </summary>
-    /// <param name="folder">The folder to check.</param>
-    /// <returns>True when its path is still a folder.</returns>
-    public static bool IsAvailable(FolderInfo folder)
-    {
-        ArgumentNullException.ThrowIfNull(folder);
-        return Directory.Exists(folder.Path);
     }
 
     /// <summary>
@@ -223,19 +223,6 @@ public sealed class FolderRegistry : IDisposable
         _store.Dispose();
     }
 
-    /// <summary>
-    /// Determine whether a folder grants tools overly broad or sensitive access.
-    /// </summary>
-    /// <remarks>Root and home expose everything the user owns, and the app's own folder holds provider keys.</remarks>
-    /// <param name="full">The full folder path to check.</param>
-    private bool IsTooBroad(string full)
-    {
-        var real = RootedPath.CanonicalRoot(full);
-        return FolderPaths.Comparer.Equals(real, Path.GetPathRoot(real))
-            || FolderPaths.Comparer.Equals(real, RootedPath.CanonicalRoot(_paths.UserHome))
-            || RootedPath.IsInside(RootedPath.CanonicalRoot(_paths.Home), real);
-    }
-
     private static FolderError CheckFullPath(string full)
     {
         if (!Directory.Exists(full))
@@ -256,5 +243,18 @@ public sealed class FolderRegistry : IDisposable
         {
             return FolderError.NotFound;
         }
+    }
+
+    /// <summary>
+    /// Determine whether a folder grants tools overly broad or sensitive access.
+    /// </summary>
+    /// <remarks>Root and home expose everything the user owns, and the app's own folder holds provider keys.</remarks>
+    /// <param name="full">The full folder path to check.</param>
+    private bool IsTooBroad(string full)
+    {
+        var real = RootedPath.CanonicalRoot(full);
+        return FolderPaths.Comparer.Equals(real, Path.GetPathRoot(real))
+            || FolderPaths.Comparer.Equals(real, RootedPath.CanonicalRoot(_paths.UserHome))
+            || RootedPath.IsInside(RootedPath.CanonicalRoot(_paths.Home), real);
     }
 }

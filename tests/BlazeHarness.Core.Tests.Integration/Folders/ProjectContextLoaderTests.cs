@@ -5,9 +5,9 @@ namespace BlazeHarness.Core.Tests.Integration.Folders;
 
 public sealed class ProjectContextLoaderTests : IDisposable
 {
-    public static bool IsWindows => OperatingSystem.IsWindows();
-
     private readonly TempFolder _temp = new("bh-agents-");
+
+    public static bool IsWindows => OperatingSystem.IsWindows();
 
     public void Dispose()
     {
@@ -187,15 +187,15 @@ public sealed class ProjectContextLoaderTests : IDisposable
         context.Files.Should().BeEmpty();
     }
 
+    private static void Write(string directory, string name, string content)
+    {
+        File.WriteAllText(Path.Combine(directory, name), content);
+    }
+
     private string Dir(string relative)
     {
         var path = Path.Combine(_temp.Root, relative);
         Directory.CreateDirectory(path);
         return path;
-    }
-
-    private static void Write(string directory, string name, string content)
-    {
-        File.WriteAllText(Path.Combine(directory, name), content);
     }
 }

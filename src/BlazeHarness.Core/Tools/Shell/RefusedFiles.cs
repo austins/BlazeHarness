@@ -131,7 +131,7 @@ internal static class RefusedFiles
                     .. new FileSystemEnumerable<(string Path, string Name, bool IsFolder)>(
                         next.Folder,
                         static (ref entry) => (entry.ToFullPath(), entry.FileName.ToString(), entry.IsDirectory && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint)),
-                        Options)
+                        Options),
                 ];
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -189,7 +189,7 @@ internal static class RefusedFiles
         searches[folder] = searches.TryGetValue(folder, out var known) ? known.With(depth, names) : new RefusedFilesSearch(depth, names, pattern);
     }
 
-    private static IEnumerable<KeyValuePair<string, RefusedFilesSearch>> Merged(Dictionary<string, RefusedFilesSearch> searches)
+    private static Dictionary<string, RefusedFilesSearch> Merged(Dictionary<string, RefusedFilesSearch> searches)
     {
         // A search inside a folder that is searched to any depth adds nothing but the names it looks for.
         var deep = searches.Where(pair => pair.Value.Depth == Unbounded).Select(pair => pair.Key).ToList();

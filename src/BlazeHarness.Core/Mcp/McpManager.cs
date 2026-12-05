@@ -79,15 +79,6 @@ public sealed partial class McpManager : IAsyncDisposable
     public event EventHandler? Changed;
 
     /// <summary>
-    /// Get the state of every server in <c>mcp.json</c>, in file order.
-    /// </summary>
-    /// <returns>The servers, including the ones turned off.</returns>
-    public IReadOnlyList<McpServerStatus> Statuses()
-    {
-        return [.. _config.Servers.Select(StatusOf)];
-    }
-
-    /// <summary>
     /// Work out whether a chat has a server turned on: its own choice wins, else the server's global state.
     /// </summary>
     /// <param name="server">The server.</param>
@@ -97,6 +88,15 @@ public sealed partial class McpManager : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(server);
         return overrides is not null && overrides.TryGetValue(server.Name, out var chosen) ? chosen : !server.Disabled;
+    }
+
+    /// <summary>
+    /// Get the state of every server in <c>mcp.json</c>, in file order.
+    /// </summary>
+    /// <returns>The servers, including the ones turned off.</returns>
+    public IReadOnlyList<McpServerStatus> Statuses()
+    {
+        return [.. _config.Servers.Select(StatusOf)];
     }
 
     /// <summary>
@@ -302,9 +302,12 @@ public sealed partial class McpManager : IAsyncDisposable
     private McpServerStatus Describe(McpServerConfig config, Entry? entry)
     {
         var remembered = _toolCache?.Get(config) ?? [];
-        return entry is null || !config.SameAs(entry.Config)
-            ? new McpServerStatus(config, McpServerState.Stopped, null, remembered)
-            : new McpServerStatus(config, entry.State, entry.Error, entry.State == McpServerState.Connected ? entry.Tools : remembered);
+        if (entry is null || !config.SameAs(entry.Config))
+        {
+            return new McpServerStatus(config, McpServerState.Stopped, null, remembered);
+        }
+
+        return new McpServerStatus(config, entry.State, entry.Error, entry.State == McpServerState.Connected ? entry.Tools : remembered);
     }
 
     private McpServerStatus StatusOf(McpServerConfig config)
@@ -450,9 +453,10 @@ public sealed partial class McpManager : IAsyncDisposable
         {
             await DisposeQuietlyAsync(connection);
             LogConnectFailed(ex, config.Name);
-            Fail(entry, ex is OperationCanceledException
+            var failure = ex is OperationCanceledException
                 ? string.Create(CultureInfo.InvariantCulture, $"The server did not answer within {_connectTimeout.TotalSeconds:0} seconds.")
-                : ex.Message);
+                : ex.Message;
+            Fail(entry, failure);
         }
     }
 

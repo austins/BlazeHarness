@@ -11,6 +11,12 @@ namespace BlazeHarness.Core.Tests.Integration.Permissions;
 
 public sealed class PermissionEngineTests : IDisposable
 {
+    /// <summary>
+    /// The shared empty background job registry for permission checks.
+    /// </summary>
+    /// <remarks>Permission checks never start a job, so one registry for the whole class is enough.</remarks>
+    private static readonly BackgroundShells NoJobs = new(TimeProvider.System);
+
     private readonly TempRoot _root = new();
     private readonly TempFolder _temp = new("bh-else-");
     private readonly PermissionEngine _sut = new();
@@ -763,12 +769,6 @@ public sealed class PermissionEngineTests : IDisposable
         // Assert
         decision.Verdict.Should().Be(PermissionVerdict.Allow);
     }
-
-    /// <summary>
-    /// The shared empty background job registry for permission checks.
-    /// </summary>
-    /// <remarks>Permission checks never start a job, so one registry for the whole class is enough.</remarks>
-    private static readonly BackgroundShells NoJobs = new(TimeProvider.System);
 
     private static ShellTool NewShell() => new(
         ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false),

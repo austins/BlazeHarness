@@ -322,6 +322,13 @@ public sealed class BackgroundShellTests : IDisposable
         _jobs.IsReadOnly.Should().BeTrue();
     }
 
+    private static async Task EndAsync(BackgroundShell job)
+    {
+#pragma warning disable VSTHRD003 // The job's own task is the thing the test waits for.
+        await job.Exit;
+#pragma warning restore VSTHRD003
+    }
+
     private async Task<ToolResult> StartInFakeSandboxAsync()
     {
         var sandbox = Substitute.For<IShellSandbox>();
@@ -344,13 +351,6 @@ public sealed class BackgroundShellTests : IDisposable
         var run = RunShellAsync(new { command = "echo up; sleep 300", background = true, timeout_seconds = timeoutSeconds });
         await WaitForOutputAsync(id);
         return await _time.AdvanceUntilAsync(run, Step);
-    }
-
-    private static async Task EndAsync(BackgroundShell job)
-    {
-#pragma warning disable VSTHRD003 // The job's own task is the thing the test waits for.
-        await job.Exit;
-#pragma warning restore VSTHRD003
     }
 
     private async Task WaitForOutputAsync(string id)

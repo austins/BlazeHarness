@@ -161,7 +161,12 @@ public sealed class ChatCompactionTests
         await sut.SendAsync("two", target);
 
         // Assert
-        sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text.Length > 10 ? "long" : e.Text).Should().Equal("long", "marker", "a", "two", "b");
+        sut.Entries.Select(e => e switch
+        {
+            { Compaction: not null } => "marker",
+            { Text.Length: > 10 } => "long",
+            _ => e.Text,
+        }).Should().Equal("long", "marker", "a", "two", "b");
         client.Requests.Should().HaveCount(3);
         client.Requests[2][0].Text.Should().Contain("sum");
         client.Requests[2].Select(m => m.Text).Should().NotContain(t => t.Length > 700 && !t.Contains("sum", StringComparison.Ordinal));
@@ -488,7 +493,7 @@ public sealed class ChatCompactionTests
                 FunctionResultContent result => result.CallId + ":" + result.Result,
                 FunctionCallContent call => call.CallId + "=" + call.Name,
                 _ => string.Empty,
-            })))
+            }))),
         ];
     }
 

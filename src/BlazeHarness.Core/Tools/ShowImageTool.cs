@@ -52,19 +52,6 @@ public sealed class ShowImageTool : ITool
     /// <inheritdoc />
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(30);
 
-    /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, PathArgument);
-
-    /// <inheritdoc />
-    public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(arguments);
-        ArgumentNullException.ThrowIfNull(context);
-
-        var path = arguments.RequiredString(PathArgument);
-        return Task.FromResult(Check(context, path));
-    }
-
     /// <summary>
     /// Find an image in a folder that the chat may show.
     /// </summary>
@@ -106,6 +93,19 @@ public sealed class ShowImageTool : ITool
         mediaType = detected;
         error = string.Empty;
         return true;
+    }
+
+    /// <inheritdoc />
+    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, PathArgument);
+
+    /// <inheritdoc />
+    public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(arguments);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var path = arguments.RequiredString(PathArgument);
+        return Task.FromResult(Check(context, path));
     }
 
     private static ToolResult Check(ToolContext context, string path)

@@ -66,7 +66,12 @@ internal sealed class SandboxPolicy
     /// <returns>The platform.</returns>
     public static SandboxPlatform CurrentPlatform()
     {
-        return OperatingSystem.IsWindows() ? SandboxPlatform.Windows : OperatingSystem.IsMacOS() ? SandboxPlatform.MacOS : SandboxPlatform.Linux;
+        if (OperatingSystem.IsWindows())
+        {
+            return SandboxPlatform.Windows;
+        }
+
+        return OperatingSystem.IsMacOS() ? SandboxPlatform.MacOS : SandboxPlatform.Linux;
     }
 
     /// <summary>

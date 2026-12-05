@@ -208,6 +208,7 @@ public sealed class GitChangesReader
     {
         GitChangeScope.Staged => ["diff", "--cached"],
         GitChangeScope.Unstaged => ["diff"],
+
         // Before the first commit there is nothing to compare with, so only what is staged can be shown.
         _ => hasHead ? ["diff", "HEAD"] : ["diff", "--cached"],
     };

@@ -67,6 +67,7 @@ public sealed class SdkMcpConnectorTests : IDisposable
 
         // Assert
         var thrown = await act.Should().ThrowAsync<McpConnectException>();
+
         // The stderr tail can arrive after the exit is noticed, so only the absence of the value is deterministic.
         thrown.Which.Message.Should().NotContain("topsecret-value");
     }

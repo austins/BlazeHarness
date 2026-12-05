@@ -159,9 +159,12 @@ public sealed class ProviderService
                 }
 
                 // Keep the default model one the default provider still has.
-                return next.DefaultProviderId == provider.Id && provider.Models.All(m => m.Id != next.DefaultModelId)
-                    ? next with { DefaultModelId = provider.Models is [var first, ..] ? first.Id : null }
-                    : next;
+                if (next.DefaultProviderId != provider.Id || provider.Models.Any(m => m.Id == next.DefaultModelId))
+                {
+                    return next;
+                }
+
+                return next with { DefaultModelId = provider.Models is [var first, ..] ? first.Id : null };
             },
             cancellationToken);
 

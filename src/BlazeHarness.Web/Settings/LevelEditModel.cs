@@ -40,12 +40,15 @@ public sealed class LevelEditModel
     /// <returns>The level, or null when the model does not support it.</returns>
     public LevelConfig? ToConfig(SamplingParams? overrides)
     {
-        return Supported
-            ? new LevelConfig
-            {
-                Value = string.IsNullOrWhiteSpace(Value) ? null : Value.Trim(),
-                Overrides = overrides,
-            }
-            : null;
+        if (!Supported)
+        {
+            return null;
+        }
+
+        return new LevelConfig
+        {
+            Value = string.IsNullOrWhiteSpace(Value) ? null : Value.Trim(),
+            Overrides = overrides,
+        };
     }
 }

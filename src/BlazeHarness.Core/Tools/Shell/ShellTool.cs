@@ -246,6 +246,25 @@ internal sealed class ShellTool : ITool
         return forwarded.Count == 0 ? ForwardedNote : $"{ForwardedNote} So far: {DescribePorts(forwarded)}.";
     }
 
+    private static async Task PumpAsync(Stream stream, ShellOutput output)
+    {
+        try
+        {
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var lines = new CappedLineReader(reader, ShellOutput.MaxLineCharacters);
+            while (await lines.ReadLineAsync() is { } line)
+            {
+                output.AppendLine(lines.DroppedCharacters > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{line} [{lines.DroppedCharacters} more characters of this line left out]")
+                    : line);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            // The command ended and closed its streams.
+        }
+    }
+
     private async Task<ToolResult> RunInBackgroundAsync(IShellProcess process, string command, TimeSpan limit, bool sandboxed, SandboxMember? ports, CancellationToken cancellationToken)
     {
         var output = new ShellOutput();
@@ -279,24 +298,5 @@ internal sealed class ShellTool : ITool
 
         var text = string.Create(CultureInfo.InvariantCulture, $"{output}[{job.Id} ended right after it started: {job.Describe()}]");
         return job.ExitCode == 0 ? ToolResult.Ok(text) : ToolResult.Error(text);
-    }
-
-    private static async Task PumpAsync(Stream stream, ShellOutput output)
-    {
-        try
-        {
-            using var reader = new StreamReader(stream, Encoding.UTF8);
-            var lines = new CappedLineReader(reader, ShellOutput.MaxLineCharacters);
-            while (await lines.ReadLineAsync() is { } line)
-            {
-                output.AppendLine(lines.DroppedCharacters > 0
-                    ? string.Create(CultureInfo.InvariantCulture, $"{line} [{lines.DroppedCharacters} more characters of this line left out]")
-                    : line);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
-        {
-            // The command ended and closed its streams.
-        }
     }
 }

@@ -165,15 +165,15 @@ public sealed class FileLoggerProviderTests : IDisposable
         act.Should().NotThrow();
     }
 
+    private static void Write(ILogger logger, LogLevel level, string message, Exception? exception = null)
+    {
+        logger.Log(level, 0, message, exception, (text, _) => text);
+    }
+
     private async Task<string> ReadLogAsync(string name)
     {
         await using var stream = new FileStream(Path.Combine(Logs, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
         using var reader = new StreamReader(stream);
         return await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
-    }
-
-    private static void Write(ILogger logger, LogLevel level, string message, Exception? exception = null)
-    {
-        logger.Log(level, 0, message, exception, (text, _) => text);
     }
 }

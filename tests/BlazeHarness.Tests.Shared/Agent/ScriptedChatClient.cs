@@ -28,20 +28,6 @@ public sealed class ScriptedChatClient : IChatClient
     /// <summary>Gets the options of each request.</summary>
     public IReadOnlyList<ChatOptions?> Options => _options;
 
-    /// <summary>Add the reply for the next request that has no scripted reply yet.</summary>
-    /// <param name="updates">The updates to stream.</param>
-    /// <param name="failure">An exception to throw after the updates, or null.</param>
-    /// <param name="cancelAfterwards">A source to cancel after the updates, or null.</param>
-    /// <returns>This client, so calls can be chained.</returns>
-    public ScriptedChatClient Enqueue(
-        IReadOnlyList<ChatResponseUpdate> updates,
-        Exception? failure = null,
-        CancellationTokenSource? cancelAfterwards = null)
-    {
-        _scripts.Enqueue(new Script(updates, failure, cancelAfterwards));
-        return this;
-    }
-
     /// <summary>Create an update that carries assistant text.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The update.</returns>
@@ -56,6 +42,20 @@ public sealed class ScriptedChatClient : IChatClient
     {
         var arguments = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(argumentsJson);
         return new ChatResponseUpdate(ChatRole.Assistant, [new FunctionCallContent(callId, name, arguments)]);
+    }
+
+    /// <summary>Add the reply for the next request that has no scripted reply yet.</summary>
+    /// <param name="updates">The updates to stream.</param>
+    /// <param name="failure">An exception to throw after the updates, or null.</param>
+    /// <param name="cancelAfterwards">A source to cancel after the updates, or null.</param>
+    /// <returns>This client, so calls can be chained.</returns>
+    public ScriptedChatClient Enqueue(
+        IReadOnlyList<ChatResponseUpdate> updates,
+        Exception? failure = null,
+        CancellationTokenSource? cancelAfterwards = null)
+    {
+        _scripts.Enqueue(new Script(updates, failure, cancelAfterwards));
+        return this;
     }
 
     /// <inheritdoc />

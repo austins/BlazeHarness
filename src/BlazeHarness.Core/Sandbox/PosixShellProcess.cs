@@ -70,6 +70,7 @@ internal sealed class PosixShellProcess : IShellProcess
         var output = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
         var error = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.None);
         var actions = Marshal.AllocHGlobal(256);
+
         // Linux's opaque spawn attributes occupy 336 bytes; macOS stores a pointer here.
         var attributes = Marshal.AllocHGlobal(512);
         var actionsReady = false;
@@ -125,61 +126,6 @@ internal sealed class PosixShellProcess : IShellProcess
             {
                 Marshal.FreeCoTaskMem(pointer);
             }
-        }
-    }
-
-    private int WaitForExit()
-    {
-        var info = Marshal.AllocHGlobal(256);
-        try
-        {
-            // WNOWAIT pins the leader's pid until its group has been killed, so it cannot be reused by an unrelated process.
-            while (WaitId(1, (uint)_pid, info, 4 | (OperatingSystem.IsMacOS() ? 0x20 : 0x01000000)) != 0)
-            {
-                var error = Marshal.GetLastPInvokeError();
-                // ECHILD means another reaper consumed the exit status.
-                if (error == 10)
-                {
-                    lock (_gate)
-                    {
-                        _exited = true;
-                    }
-
-                    return -1;
-                }
-
-                if (error != 4)
-                {
-                    throw new IOException("Could not wait for the shell process.", new Win32Exception(error));
-                }
-            }
-
-            lock (_gate)
-            {
-                _ = Signal(-_pid, 9);
-                int status;
-                while (WaitPid(_pid, out status, 0) < 0)
-                {
-                    var error = Marshal.GetLastPInvokeError();
-                    if (error == 10)
-                    {
-                        _exited = true;
-                        return -1;
-                    }
-
-                    if (error != 4)
-                    {
-                        throw new IOException("Could not reap the shell process.", new Win32Exception(error));
-                    }
-                }
-
-                _exited = true;
-                return (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f);
-            }
-        }
-        finally
-        {
-            Marshal.FreeHGlobal(info);
         }
     }
 
@@ -260,4 +206,60 @@ internal sealed class PosixShellProcess : IShellProcess
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static extern int Signal(int pid, int signal);
 #pragma warning restore SYSLIB1054
+
+    private int WaitForExit()
+    {
+        var info = Marshal.AllocHGlobal(256);
+        try
+        {
+            // WNOWAIT pins the leader's pid until its group has been killed, so it cannot be reused by an unrelated process.
+            while (WaitId(1, (uint)_pid, info, 4 | (OperatingSystem.IsMacOS() ? 0x20 : 0x01000000)) != 0)
+            {
+                var error = Marshal.GetLastPInvokeError();
+
+                // ECHILD means another reaper consumed the exit status.
+                if (error == 10)
+                {
+                    lock (_gate)
+                    {
+                        _exited = true;
+                    }
+
+                    return -1;
+                }
+
+                if (error != 4)
+                {
+                    throw new IOException("Could not wait for the shell process.", new Win32Exception(error));
+                }
+            }
+
+            lock (_gate)
+            {
+                _ = Signal(-_pid, 9);
+                int status;
+                while (WaitPid(_pid, out status, 0) < 0)
+                {
+                    var error = Marshal.GetLastPInvokeError();
+                    if (error == 10)
+                    {
+                        _exited = true;
+                        return -1;
+                    }
+
+                    if (error != 4)
+                    {
+                        throw new IOException("Could not reap the shell process.", new Win32Exception(error));
+                    }
+                }
+
+                _exited = true;
+                return (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(info);
+        }
+    }
 }

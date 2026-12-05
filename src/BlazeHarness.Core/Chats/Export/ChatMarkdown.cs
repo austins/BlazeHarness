@@ -138,7 +138,16 @@ internal static class ChatMarkdown
 
         text.Append(">\n");
         var answer = call.Status == ToolCallStatus.Succeeded && UserAnswer.TryRead(call.Output) is { } read ? read.Display : null;
-        Quote(text, answer is not null ? "**Your answer:** " + answer : "*No answer: " + OneLine(call.Output.Length > 0 ? call.Output : "the question was not answered.") + "*");
+        if (answer is not null)
+        {
+            Quote(text, "**Your answer:** " + answer);
+        }
+        else
+        {
+            var reason = call.Output.Length > 0 ? call.Output : "the question was not answered.";
+            Quote(text, "*No answer: " + OneLine(reason) + "*");
+        }
+
         text.Append('\n');
     }
 

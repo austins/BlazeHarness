@@ -200,7 +200,8 @@ public sealed class GitChangeReverter
             if (lines.Count > 0)
             {
                 var last = lines[^1];
-                lines[^1] = last with { Ending = endedWithLineBreak ? (last.Ending.Length > 0 ? last.Ending : ending) : string.Empty };
+                var lastEnding = last.Ending.Length > 0 ? last.Ending : ending;
+                lines[^1] = last with { Ending = endedWithLineBreak ? lastEnding : string.Empty };
             }
 
             var result = new StringBuilder(text.Length);

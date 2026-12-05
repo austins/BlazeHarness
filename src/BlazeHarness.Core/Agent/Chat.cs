@@ -217,13 +217,6 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     }
 
     /// <summary>
-    /// Set the tools and the base system prompt in one step, so a reply never sees the tools of one with the prompt of the other.
-    /// </summary>
-    /// <param name="tools">The tools the model may call, or null for none.</param>
-    /// <param name="basePrompt">The base system prompt, or null for none.</param>
-    public void UseTools(ToolSet? tools, string? basePrompt) => Volatile.Write(ref _setup, new ToolSetup(tools, basePrompt));
-
-    /// <summary>
     /// Gets or sets where the tools that come and go between replies, such as MCP tools, are asked for.
     /// </summary>
     /// <remarks>
@@ -310,6 +303,13 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
             return count;
         }
     }
+
+    /// <summary>
+    /// Set the tools and the base system prompt in one step, so a reply never sees the tools of one with the prompt of the other.
+    /// </summary>
+    /// <param name="tools">The tools the model may call, or null for none.</param>
+    /// <param name="basePrompt">The base system prompt, or null for none.</param>
+    public void UseTools(ToolSet? tools, string? basePrompt) => Volatile.Write(ref _setup, new ToolSetup(tools, basePrompt));
 
     /// <summary>
     /// Rebuild the conversation from a saved log.
@@ -848,6 +848,60 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         }
     }
 
+    private static void AppendHistory(List<ChatMessage> history, ChatEntry entry, ChatAttachments? attachments)
+    {
+        if (entry.Compaction is not null)
+        {
+            return;
+        }
+
+        if (entry.Role != ChatRole.Assistant)
+        {
+            history.Add(AttachmentMessage.Build(entry.Text, entry.Attachments, attachments));
+            return;
+        }
+
+        List<AIContent> contents = [];
+        if (entry.Text.Length > 0)
+        {
+            contents.Add(new TextContent(entry.Text));
+        }
+
+        contents.AddRange(entry.ToolCalls.Select(c => new FunctionCallContent(c.CallId, c.Name, ParseArguments(c.ArgumentsJson))));
+        if (contents.Count == 0)
+        {
+            history.Add(new ChatMessage(ChatRole.Assistant, EmptyReplyText));
+            return;
+        }
+
+        if (entry.Reasoning.Length > 0)
+        {
+            contents.Insert(0, new TextReasoningContent(entry.Reasoning));
+        }
+
+        history.Add(new ChatMessage(ChatRole.Assistant, contents));
+        if (entry.ToolCalls.Count > 0)
+        {
+            history.Add(new ChatMessage(ChatRole.Tool, [.. entry.ToolCalls.Select(c => new FunctionResultContent(c.CallId, ToolCallEntry.ForModel(c.Status, c.Output)))]));
+            if (AttachmentMessage.ForToolImages(entry.ToolCalls, attachments) is { } pictures)
+            {
+                history.Add(pictures);
+            }
+        }
+    }
+
+    private static Dictionary<string, object?>? ParseArguments(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Dictionary<string, object?>>(json, AIJsonUtilities.DefaultOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private async Task TurnAsync(ChatTarget target, Func<bool> change, Func<IReadOnlyList<ChatEvent>> leading)
     {
         using var run = new CancellationTokenSource();
@@ -946,60 +1000,6 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         {
             _replying = false;
             Volatile.Write(ref _stop, null);
-        }
-    }
-
-    private static void AppendHistory(List<ChatMessage> history, ChatEntry entry, ChatAttachments? attachments)
-    {
-        if (entry.Compaction is not null)
-        {
-            return;
-        }
-
-        if (entry.Role != ChatRole.Assistant)
-        {
-            history.Add(AttachmentMessage.Build(entry.Text, entry.Attachments, attachments));
-            return;
-        }
-
-        List<AIContent> contents = [];
-        if (entry.Text.Length > 0)
-        {
-            contents.Add(new TextContent(entry.Text));
-        }
-
-        contents.AddRange(entry.ToolCalls.Select(c => new FunctionCallContent(c.CallId, c.Name, ParseArguments(c.ArgumentsJson))));
-        if (contents.Count == 0)
-        {
-            history.Add(new ChatMessage(ChatRole.Assistant, EmptyReplyText));
-            return;
-        }
-
-        if (entry.Reasoning.Length > 0)
-        {
-            contents.Insert(0, new TextReasoningContent(entry.Reasoning));
-        }
-
-        history.Add(new ChatMessage(ChatRole.Assistant, contents));
-        if (entry.ToolCalls.Count > 0)
-        {
-            history.Add(new ChatMessage(ChatRole.Tool, [.. entry.ToolCalls.Select(c => new FunctionResultContent(c.CallId, ToolCallEntry.ForModel(c.Status, c.Output)))]));
-            if (AttachmentMessage.ForToolImages(entry.ToolCalls, attachments) is { } pictures)
-            {
-                history.Add(pictures);
-            }
-        }
-    }
-
-    private static Dictionary<string, object?>? ParseArguments(string json)
-    {
-        try
-        {
-            return JsonSerializer.Deserialize<Dictionary<string, object?>>(json, AIJsonUtilities.DefaultOptions);
-        }
-        catch (JsonException)
-        {
-            return null;
         }
     }
 

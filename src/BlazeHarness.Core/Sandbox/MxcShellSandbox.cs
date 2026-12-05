@@ -124,6 +124,98 @@ public sealed class MxcShellSandbox : IShellSandbox
         };
     }
 
+    private static SandboxStatus Available()
+    {
+        var detail = $"Commands run in a {BackendName()} sandbox that can only change the working folder. The network is open unless the host filter is turned on in Settings.";
+        if (ForwardingTools.Find() is not null)
+        {
+            return new SandboxStatus(true, BackendName(), detail + " A server a background command starts is forwarded to localhost, where the browser tools and later commands reach it.", ForwardsPorts: true);
+        }
+
+        var missing = OperatingSystem.IsLinux() ? " Install socat and nsenter (util-linux) to have them forwarded." : string.Empty;
+        return new SandboxStatus(true, BackendName(), detail + $" A server a command starts can only be reached from inside that command, so the browser tools need the Unrestricted access level.{missing}");
+    }
+
+    private static string PowerShellQuote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    private static string PosixQuote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+
+    private static string ProbeCommand(ShellInfo shell, string outside)
+    {
+        return shell.IsPowerShell
+            ? $"Set-Content -Path {PowerShellQuote(outside)} -Value x -ErrorAction SilentlyContinue; exit 0"
+            : $"echo x > {PosixQuote(outside)} 2>/dev/null; exit 0";
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A probe file left in the temp directory is harmless.
+        }
+    }
+
+    private static string BackendName()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return "Windows process container";
+        }
+
+        return OperatingSystem.IsMacOS() ? "Seatbelt" : "bubblewrap";
+    }
+
+    private static void TryDelete(string folder)
+    {
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A probe folder left in the temp directory is harmless.
+        }
+    }
+
+    private static NetworkPolicy FilteredNetwork(int port)
+    {
+        // The only way out is the proxy on this computer's loopback; the backend blocks every other route, including the loopback itself.
+        return new NetworkPolicy
+        {
+            Egress = new NetworkEgressPolicy { Default = NetworkAction.Deny },
+            Ingress = new NetworkIngressPolicy { Default = NetworkAction.Deny, HostLoopback = NetworkAction.Deny },
+            RuntimeConfig = new NetworkRuntimeConfig { NetworkProxy = ProxyUrl(port) },
+        };
+    }
+
+    /// <summary>
+    /// Build the loopback URL of the egress proxy.
+    /// </summary>
+    /// <remarks>The backend also sets HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and their lowercase forms from this URL.</remarks>
+    /// <param name="port">The proxy's listening port.</param>
+    private static string ProxyUrl(int port) => string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}");
+
+    /// <summary>
+    /// Build the shell prefix that bypasses the proxy for loopback hosts.
+    /// </summary>
+    /// <remarks>
+    /// The backend drops NO_PROXY from its environment, so the command sets it itself.
+    /// A server started on the command's own loopback on Linux needs no proxy.
+    /// macOS shares the host network, so its backend blocks those connections along with host-local services.
+    /// </remarks>
+    /// <param name="shell">The shell whose environment syntax to use.</param>
+    private static string NoProxyPrefix(ShellInfo shell)
+    {
+        const string Hosts = "localhost,127.0.0.1,::1";
+        return shell.IsPowerShell
+            ? $"$env:NO_PROXY='{Hosts}'; $env:no_proxy='{Hosts}'\n"
+            : $"export NO_PROXY='{Hosts}' no_proxy='{Hosts}'\n";
+    }
+
     private SandboxStatus Probe()
     {
         if (UnsupportedReason() is { } reason)
@@ -165,18 +257,6 @@ public sealed class MxcShellSandbox : IShellSandbox
             TryDelete(folder);
             TryDeleteFile(outside);
         }
-    }
-
-    private static SandboxStatus Available()
-    {
-        var detail = $"Commands run in a {BackendName()} sandbox that can only change the working folder. The network is open unless the host filter is turned on in Settings.";
-        if (ForwardingTools.Find() is not null)
-        {
-            return new SandboxStatus(true, BackendName(), detail + " A server a background command starts is forwarded to localhost, where the browser tools and later commands reach it.", ForwardsPorts: true);
-        }
-
-        var missing = OperatingSystem.IsLinux() ? " Install socat and nsenter (util-linux) to have them forwarded." : string.Empty;
-        return new SandboxStatus(true, BackendName(), detail + $" A server a command starts can only be reached from inside that command, so the browser tools need the Unrestricted access level.{missing}");
     }
 
     /// <summary>
@@ -253,46 +333,6 @@ public sealed class MxcShellSandbox : IShellSandbox
             : null;
     }
 
-    private static string PowerShellQuote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
-
-    private static string PosixQuote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
-
-    private static string ProbeCommand(ShellInfo shell, string outside)
-    {
-        return shell.IsPowerShell
-            ? $"Set-Content -Path {PowerShellQuote(outside)} -Value x -ErrorAction SilentlyContinue; exit 0"
-            : $"echo x > {PosixQuote(outside)} 2>/dev/null; exit 0";
-    }
-
-    private static void TryDeleteFile(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A probe file left in the temp directory is harmless.
-        }
-    }
-
-    private static string BackendName()
-    {
-        return OperatingSystem.IsWindows() ? "Windows process container" : OperatingSystem.IsMacOS() ? "Seatbelt" : "bubblewrap";
-    }
-
-    private static void TryDelete(string folder)
-    {
-        try
-        {
-            Directory.Delete(folder, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A probe folder left in the temp directory is harmless.
-        }
-    }
-
     private (ContainerRequest Request, SandboxPolicy Policy) BuildRequest(ShellLaunch launch, int? proxyPort = null)
     {
         var platform = SandboxPolicy.CurrentPlatform();
@@ -326,41 +366,6 @@ public sealed class MxcShellSandbox : IShellSandbox
         }
 
         return (request, policy);
-    }
-
-    private static NetworkPolicy FilteredNetwork(int port)
-    {
-        // The only way out is the proxy on this computer's loopback; the backend blocks every other route, including the loopback itself.
-        return new NetworkPolicy
-        {
-            Egress = new NetworkEgressPolicy { Default = NetworkAction.Deny },
-            Ingress = new NetworkIngressPolicy { Default = NetworkAction.Deny, HostLoopback = NetworkAction.Deny },
-            RuntimeConfig = new NetworkRuntimeConfig { NetworkProxy = ProxyUrl(port) },
-        };
-    }
-
-    /// <summary>
-    /// Build the loopback URL of the egress proxy.
-    /// </summary>
-    /// <remarks>The backend also sets HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and their lowercase forms from this URL.</remarks>
-    /// <param name="port">The proxy's listening port.</param>
-    private static string ProxyUrl(int port) => string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}");
-
-    /// <summary>
-    /// Build the shell prefix that bypasses the proxy for loopback hosts.
-    /// </summary>
-    /// <remarks>
-    /// The backend drops NO_PROXY from its environment, so the command sets it itself.
-    /// A server started on the command's own loopback on Linux needs no proxy.
-    /// macOS shares the host network, so its backend blocks those connections along with host-local services.
-    /// </remarks>
-    /// <param name="shell">The shell whose environment syntax to use.</param>
-    private static string NoProxyPrefix(ShellInfo shell)
-    {
-        const string Hosts = "localhost,127.0.0.1,::1";
-        return shell.IsPowerShell
-            ? $"$env:NO_PROXY='{Hosts}'; $env:no_proxy='{Hosts}'\n"
-            : $"export NO_PROXY='{Hosts}' no_proxy='{Hosts}'\n";
     }
 
     private async Task<IShellProcess> SpawnAsync(ShellLaunch launch, CancellationToken cancellationToken)

@@ -278,11 +278,12 @@ public sealed class McpServerEditor
                 continue;
             }
 
-            var value = entry.Value.Length > 0
-                ? entry.Value
-                : entry.StoredVariable is { } stored
-                    ? await _secrets.GetAsync(McpSecretVariables.StoreKey(stored), cancellationToken)
-                    : null;
+            var value = entry.Value;
+            if (value.Length == 0 && entry.StoredVariable is { } stored)
+            {
+                value = await _secrets.GetAsync(McpSecretVariables.StoreKey(stored), cancellationToken) ?? string.Empty;
+            }
+
             if (string.IsNullOrEmpty(value))
             {
                 problems.Add($"The {kind} {key} is marked secret and needs a value.");

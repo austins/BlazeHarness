@@ -39,7 +39,7 @@ internal sealed class SdkMcpConnection : IMcpConnection
                 t.ProtocolTool.Description ?? string.Empty,
                 t.ProtocolTool.InputSchema.GetRawText(),
                 t.ProtocolTool.Annotations?.ReadOnlyHint,
-                t.ProtocolTool.Annotations?.DestructiveHint))
+                t.ProtocolTool.Annotations?.DestructiveHint)),
         ];
     }
 

@@ -65,6 +65,13 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, AccessPolicy pol
         await next(context);
     }
 
+    private static Task RejectAsync(HttpContext context, int status, string message)
+    {
+        context.Response.StatusCode = status;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        return context.Response.WriteAsync(message, context.RequestAborted);
+    }
+
     private bool IsAllowedHost(HostString host, int port)
     {
         if (host.Port != port)
@@ -96,12 +103,5 @@ public sealed class LocalAccessMiddleware(RequestDelegate next, AccessPolicy pol
         var prefix = policy.MachineName + ".";
         return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
             && PrivateSuffixes.Any(suffix => name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static Task RejectAsync(HttpContext context, int status, string message)
-    {
-        context.Response.StatusCode = status;
-        context.Response.ContentType = "text/plain; charset=utf-8";
-        return context.Response.WriteAsync(message, context.RequestAborted);
     }
 }

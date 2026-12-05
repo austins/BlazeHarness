@@ -73,11 +73,24 @@ public sealed class PermissionEngine
             }
 
             // The callback is outside code, so it runs outside the lock.
-            return BypassAllowed()
-                ? settings
-                : new PermissionSettings(
-                    settings.Access == AccessLevel.Unrestricted ? AccessLevel.WriteInFolder : settings.Access,
-                    settings.Approvals == ApprovalMode.NeverAsk ? ApprovalMode.AutoApprove : settings.Approvals);
+            if (BypassAllowed())
+            {
+                return settings;
+            }
+
+            var access = settings.Access;
+            if (access == AccessLevel.Unrestricted)
+            {
+                access = AccessLevel.WriteInFolder;
+            }
+
+            var approvals = settings.Approvals;
+            if (approvals == ApprovalMode.NeverAsk)
+            {
+                approvals = ApprovalMode.AutoApprove;
+            }
+
+            return new PermissionSettings(access, approvals);
         }
 
         set
@@ -288,6 +301,89 @@ public sealed class PermissionEngine
             : null;
     }
 
+    private static PermissionDecision EvaluateWeb(IWebTool tool, JsonElement arguments, PermissionSettings settings)
+    {
+        // Malformed arguments are refused by the tool itself, so there is nothing to ask about.
+        if (tool.Describe(arguments) is not { } request || settings.IsRisky)
+        {
+            return PermissionDecision.Allow;
+        }
+
+        return new PermissionDecision(PermissionVerdict.Ask, request.Reason, request.GrantKey);
+    }
+
+    private static PermissionDecision EvaluateSendToChat(ISendToChatTool tool, JsonElement arguments, PermissionSettings settings)
+    {
+        var resolution = tool.Plan(arguments);
+        if (resolution.Plan is not { } plan)
+        {
+            return new PermissionDecision(PermissionVerdict.Deny, resolution.Error ?? "That chat can't be used.");
+        }
+
+        // Another folder's chat has its own files and access, and a Read only chat shouldn't start work anywhere, so these ask every time
+        // (and are refused in a chat that never asks).
+        if (!plan.SameScope || settings.Access == AccessLevel.ReadOnly)
+        {
+            return new PermissionDecision(PermissionVerdict.Ask, plan.Reason, Sticky: true);
+        }
+
+        if (settings.Approvals != ApprovalMode.AskFirst)
+        {
+            return PermissionDecision.Allow;
+        }
+
+        var grantKey = plan.Creates ? null : "chat:" + plan.ChatId;
+        return new PermissionDecision(PermissionVerdict.Ask, plan.Reason, grantKey);
+    }
+
+    private static PermissionDecision AskMcp(IMcpTool tool)
+    {
+        return new PermissionDecision(
+            PermissionVerdict.Ask,
+            $"Calls the tool '{tool.RemoteName}' of the MCP server '{tool.ServerName}', which runs outside the sandbox and can reach whatever that server can.",
+            "mcp:" + tool.ServerName + "/" + tool.RemoteName);
+    }
+
+    private static List<string> ResolvePaths(ITool tool, JsonElement arguments, ToolContext context)
+    {
+        var paths = new List<string>();
+        foreach (var name in tool.PathArguments)
+        {
+            if (RootedPath.TryLocate(context.Root, Text(arguments, name), out var full))
+            {
+                paths.Add(full);
+            }
+        }
+
+        return paths;
+    }
+
+    private static PermissionDecision EvaluateWrite(ITool tool, string? outside, PermissionSettings settings)
+    {
+        if (settings.Access == AccessLevel.ReadOnly)
+        {
+            return new PermissionDecision(PermissionVerdict.Deny, "This chat is Read only, so files can't be changed. Say what you wanted to change, and the user can change the access level.");
+        }
+
+        if (outside is not null)
+        {
+            if (settings.Access != AccessLevel.Unrestricted)
+            {
+                return new PermissionDecision(PermissionVerdict.Deny, $"The path '{outside}' is outside the working folder, and this chat only writes inside it. Say what you wanted to change.");
+            }
+
+            return settings.Approvals == ApprovalMode.AskFirst
+                ? new PermissionDecision(PermissionVerdict.Ask, $"Changes '{outside}', which is outside the working folder.", GrantKey: null, AllowOutside: true)
+                : PermissionDecision.Allow with { AllowOutside = true };
+        }
+
+        return settings.Approvals == ApprovalMode.AskFirst
+            ? new PermissionDecision(PermissionVerdict.Ask, "Changes files in the working folder.", "tool:" + tool.Name)
+            : PermissionDecision.Allow;
+    }
+
+    private static bool IsFolderGrant(string key) => key.StartsWith(FolderGrantPrefix, StringComparison.Ordinal);
+
     private PermissionDecision ApplyRules(ITool tool, JsonElement arguments, List<string>? resolved, ToolContext context, PermissionDecision decision)
     {
         var rules = Rules();
@@ -321,37 +417,6 @@ public sealed class PermissionEngine
         return rule is null ? decision : ApplyRule(rule, decision);
     }
 
-    private static PermissionDecision EvaluateWeb(IWebTool tool, JsonElement arguments, PermissionSettings settings)
-    {
-        // Malformed arguments are refused by the tool itself, so there is nothing to ask about.
-        if (tool.Describe(arguments) is not { } request || settings.IsRisky)
-        {
-            return PermissionDecision.Allow;
-        }
-
-        return new PermissionDecision(PermissionVerdict.Ask, request.Reason, request.GrantKey);
-    }
-
-    private static PermissionDecision EvaluateSendToChat(ISendToChatTool tool, JsonElement arguments, PermissionSettings settings)
-    {
-        var resolution = tool.Plan(arguments);
-        if (resolution.Plan is not { } plan)
-        {
-            return new PermissionDecision(PermissionVerdict.Deny, resolution.Error ?? "That chat can't be used.");
-        }
-
-        // Another folder's chat has its own files and access, and a Read only chat shouldn't start work anywhere, so these ask every time
-        // (and are refused in a chat that never asks).
-        if (!plan.SameScope || settings.Access == AccessLevel.ReadOnly)
-        {
-            return new PermissionDecision(PermissionVerdict.Ask, plan.Reason, Sticky: true);
-        }
-
-        return settings.Approvals == ApprovalMode.AskFirst
-            ? new PermissionDecision(PermissionVerdict.Ask, plan.Reason, plan.Creates ? null : "chat:" + plan.ChatId)
-            : PermissionDecision.Allow;
-    }
-
     private PermissionDecision EvaluateMcp(IMcpTool tool, PermissionSettings settings)
     {
         if (settings.Access == AccessLevel.ReadOnly)
@@ -371,22 +436,21 @@ public sealed class PermissionEngine
             : AskMcp(tool);
     }
 
-    private static PermissionDecision AskMcp(IMcpTool tool)
-    {
-        return new PermissionDecision(
-            PermissionVerdict.Ask,
-            $"Calls the tool '{tool.RemoteName}' of the MCP server '{tool.ServerName}', which runs outside the sandbox and can reach whatever that server can.",
-            "mcp:" + tool.ServerName + "/" + tool.RemoteName);
-    }
-
     private PermissionDecision EvaluateCommand(JsonElement arguments, PermissionSettings settings)
     {
         var key = "shell:" + (Text(arguments, "command") ?? string.Empty).Trim();
         if (settings.Access == AccessLevel.Unrestricted)
         {
-            return settings.Approvals == ApprovalMode.AskFirst
-                ? new PermissionDecision(PermissionVerdict.Ask, Rules().Any(r => r is { Target: RuleTarget.FilePath, Action: PermissionVerdict.Deny, Pattern.Length: > 0 }) ? "Runs a command on your computer, outside the sandbox, so the files your rules refuse are in its reach." : "Runs a command on your computer.", key, Shell: ShellMode.Unconfined)
-                : PermissionDecision.Allow with { Shell = ShellMode.Unconfined };
+            if (settings.Approvals != ApprovalMode.AskFirst)
+            {
+                return PermissionDecision.Allow with { Shell = ShellMode.Unconfined };
+            }
+
+            var refusesFiles = Rules().Any(r => r is { Target: RuleTarget.FilePath, Action: PermissionVerdict.Deny, Pattern.Length: > 0 });
+            var reason = refusesFiles
+                ? "Runs a command on your computer, outside the sandbox, so the files your rules refuse are in its reach."
+                : "Runs a command on your computer.";
+            return new PermissionDecision(PermissionVerdict.Ask, reason, key, Shell: ShellMode.Unconfined);
         }
 
         if (!Sandbox.IsAvailable)
@@ -402,27 +466,15 @@ public sealed class PermissionEngine
             return new PermissionDecision(PermissionVerdict.Ask, $"{forbidden.Risk} This kind of command needs your approval every time.", GrantKey: null, Shell: mode, Sticky: true);
         }
 
-        return settings.Approvals == ApprovalMode.AskFirst
-            ? new PermissionDecision(
-                PermissionVerdict.Ask,
-                mode == ShellMode.ReadOnly ? "Runs a command in a sandbox that can't change files." : "Runs a command in a sandbox that can only change the working folder.",
-                key,
-                Shell: mode)
-            : PermissionDecision.Allow with { Shell = mode };
-    }
-
-    private static List<string> ResolvePaths(ITool tool, JsonElement arguments, ToolContext context)
-    {
-        var paths = new List<string>();
-        foreach (var name in tool.PathArguments)
+        if (settings.Approvals != ApprovalMode.AskFirst)
         {
-            if (RootedPath.TryLocate(context.Root, Text(arguments, name), out var full))
-            {
-                paths.Add(full);
-            }
+            return PermissionDecision.Allow with { Shell = mode };
         }
 
-        return paths;
+        var sandboxReason = mode == ShellMode.ReadOnly
+            ? "Runs a command in a sandbox that can't change files."
+            : "Runs a command in a sandbox that can only change the working folder.";
+        return new PermissionDecision(PermissionVerdict.Ask, sandboxReason, key, Shell: mode);
     }
 
     private PermissionDecision EvaluatePaths(ITool tool, List<string> paths, PermissionSettings settings, ToolContext context)
@@ -457,30 +509,6 @@ public sealed class PermissionEngine
             AllowOutside: true);
     }
 
-    private static PermissionDecision EvaluateWrite(ITool tool, string? outside, PermissionSettings settings)
-    {
-        if (settings.Access == AccessLevel.ReadOnly)
-        {
-            return new PermissionDecision(PermissionVerdict.Deny, "This chat is Read only, so files can't be changed. Say what you wanted to change, and the user can change the access level.");
-        }
-
-        if (outside is not null)
-        {
-            if (settings.Access != AccessLevel.Unrestricted)
-            {
-                return new PermissionDecision(PermissionVerdict.Deny, $"The path '{outside}' is outside the working folder, and this chat only writes inside it. Say what you wanted to change.");
-            }
-
-            return settings.Approvals == ApprovalMode.AskFirst
-                ? new PermissionDecision(PermissionVerdict.Ask, $"Changes '{outside}', which is outside the working folder.", GrantKey: null, AllowOutside: true)
-                : PermissionDecision.Allow with { AllowOutside = true };
-        }
-
-        return settings.Approvals == ApprovalMode.AskFirst
-            ? new PermissionDecision(PermissionVerdict.Ask, "Changes files in the working folder.", "tool:" + tool.Name)
-            : PermissionDecision.Allow;
-    }
-
     private List<string> GrantedFolders()
     {
         return [.. _grants.Keys.Where(IsFolderGrant).Select(key => key[FolderGrantPrefix.Length..]), .. ReadableFolders().Select(RootedPath.CanonicalRoot)];
@@ -490,8 +518,6 @@ public sealed class PermissionEngine
     {
         return ReadableFolders().Any(folder => RootedPath.IsInside(RootedPath.CanonicalRoot(folder), fullPath));
     }
-
-    private static bool IsFolderGrant(string key) => key.StartsWith(FolderGrantPrefix, StringComparison.Ordinal);
 
     private bool GrantCovers(string fullPath)
     {

@@ -187,6 +187,12 @@ internal sealed partial class WatchedFile : IDisposable
         _lock.Dispose();
     }
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read {File}; keeping the previous value.")]
+    private static partial void LogReadFailed(ILogger logger, Exception ex, string file);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "A change handler for {File} threw.")]
+    private static partial void LogHandlerFailed(ILogger logger, Exception ex, string file);
+
     private async Task ReloadWhenFreeAsync()
     {
         Action? notify;
@@ -214,10 +220,4 @@ internal sealed partial class WatchedFile : IDisposable
             SafeInvoke(notify);
         }
     }
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Could not read {File}; keeping the previous value.")]
-    private static partial void LogReadFailed(ILogger logger, Exception ex, string file);
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "A change handler for {File} threw.")]
-    private static partial void LogHandlerFailed(ILogger logger, Exception ex, string file);
 }

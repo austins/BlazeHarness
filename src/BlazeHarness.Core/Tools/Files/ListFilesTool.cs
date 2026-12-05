@@ -49,7 +49,12 @@ internal sealed class ListFilesTool : ITool
     {
         var pattern = ToolSupport.Text(arguments, "pattern");
         var path = ToolSupport.Text(arguments, "path");
-        return pattern.Length > 0 ? (path.Length > 0 ? $"{pattern} in {path}" : pattern) : path.Length > 0 ? path : ".";
+        if (pattern.Length > 0)
+        {
+            return path.Length > 0 ? $"{pattern} in {path}" : pattern;
+        }
+
+        return path.Length > 0 ? path : ".";
     }
 
     /// <inheritdoc />

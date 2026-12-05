@@ -18,18 +18,6 @@ public sealed record ChatSource(string ChatId, string Title, int Hops)
     private const string PreambleStart = "Message from the chat ";
 
     /// <summary>
-    /// Build the text the receiving chat sees, which says where it came from and that the user did not write it.
-    /// </summary>
-    /// <param name="message">What the sending agent wrote.</param>
-    /// <returns>The message with a line in front of it that names the sending chat.</returns>
-    public string Format(string message)
-    {
-        ArgumentNullException.ThrowIfNull(message);
-        var title = string.Join(' ', Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace('"', '\'');
-        return $"{Preamble(title, ChatId)}\n\n{message}";
-    }
-
-    /// <summary>
     /// Get what the sending agent wrote from text <see cref="Format"/> built.
     /// </summary>
     /// <param name="text">The text the receiving chat saw.</param>
@@ -39,6 +27,18 @@ public sealed record ChatSource(string ChatId, string Title, int Hops)
         ArgumentNullException.ThrowIfNull(text);
         var end = text.StartsWith(PreambleStart, StringComparison.Ordinal) ? text.IndexOf("\n\n", StringComparison.Ordinal) : -1;
         return end < 0 ? text : text[(end + 2)..];
+    }
+
+    /// <summary>
+    /// Build the text the receiving chat sees, which says where it came from and that the user did not write it.
+    /// </summary>
+    /// <param name="message">What the sending agent wrote.</param>
+    /// <returns>The message with a line in front of it that names the sending chat.</returns>
+    public string Format(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        var title = string.Join(' ', Title.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Replace('"', '\'');
+        return $"{Preamble(title, ChatId)}\n\n{message}";
     }
 
     private static string Preamble(string title, string chatId)

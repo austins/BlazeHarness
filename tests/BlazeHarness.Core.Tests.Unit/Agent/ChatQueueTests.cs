@@ -383,11 +383,6 @@ public sealed class ChatQueueTests
         sut.Entries.Select(e => e.Text).Should().Equal("hi", "part", "more", "again");
     }
 
-    private Chat Create(ScriptedChatClient client, ToolSet? tools = null, IChatLog? log = null)
-    {
-        return new Chat((_, _) => Task.FromResult<IChatClient>(client), _time, log ?? _log) { Tools = tools };
-    }
-
     private static ToolSet HoldingTools(TaskCompletionSource started, TaskCompletionSource release)
     {
         var read = new FakeTool("read", isReadOnly: true, async (_, ct) =>
@@ -397,5 +392,10 @@ public sealed class ChatQueueTests
             return ToolResult.Ok("read done");
         });
         return new ToolSet([read], new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    }
+
+    private Chat Create(ScriptedChatClient client, ToolSet? tools = null, IChatLog? log = null)
+    {
+        return new Chat((_, _) => Task.FromResult<IChatClient>(client), _time, log ?? _log) { Tools = tools };
     }
 }

@@ -120,22 +120,6 @@ public sealed partial class ChatAttachments
         return new AttachmentFile(path, name, MediaTypeOf(name));
     }
 
-    /// <summary>
-    /// Generate a short attachment ID that does not already exist.
-    /// </summary>
-    /// <remarks>A collision would make Find return another file's name.</remarks>
-    private string NewId()
-    {
-        string id;
-        do
-        {
-            id = Guid.NewGuid().ToString("N")[..8];
-        }
-        while (Find(id) is not null);
-
-        return id;
-    }
-
     private static string WithExtension(string name, string extension)
     {
         var stem = name.Length + extension.Length > MaxNameLength ? name[..(MaxNameLength - extension.Length)] : name;
@@ -219,4 +203,20 @@ public sealed partial class ChatAttachments
 
     [GeneratedRegex("^[0-9a-f]{8}$", RegexOptions.None, matchTimeoutMilliseconds: 1000)]
     private static partial Regex IdPattern();
+
+    /// <summary>
+    /// Generate a short attachment ID that does not already exist.
+    /// </summary>
+    /// <remarks>A collision would make Find return another file's name.</remarks>
+    private string NewId()
+    {
+        string id;
+        do
+        {
+            id = Guid.NewGuid().ToString("N")[..8];
+        }
+        while (Find(id) is not null);
+
+        return id;
+    }
 }

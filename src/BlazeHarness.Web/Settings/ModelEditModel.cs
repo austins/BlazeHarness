@@ -119,6 +119,16 @@ public sealed class ModelEditModel
     }
 
     /// <summary>
+    /// Gets the value most servers expect for a level.
+    /// </summary>
+    /// <param name="level">The level.</param>
+    /// <returns>"none" for <see cref="ThinkingLevel.Off"/>, otherwise the level's lowercase name.</returns>
+    public static string SuggestedValue(ThinkingLevel level)
+    {
+        return level == ThinkingLevel.Off ? "none" : JsonNamingPolicy.CamelCase.ConvertName(level.ToString());
+    }
+
+    /// <summary>
     /// Convert back to the stored form.
     /// </summary>
     /// <returns>The model config.</returns>
@@ -134,6 +144,12 @@ public sealed class ModelEditModel
             }
         }
 
+        ThinkingSend? thinkingSend = null;
+        if (OverrideSend)
+        {
+            thinkingSend = new ThinkingSend { Mode = SendMode, Field = SendMode == ThinkingSendMode.BodyField ? SendField.Trim() : null };
+        }
+
         return new ModelConfig
         {
             Id = Id.Trim(),
@@ -145,20 +161,8 @@ public sealed class ModelEditModel
             SamplingParams = Sampling.ToConfig(),
             Levels = levels.Count == 0 ? null : levels,
             DefaultLevel = DefaultLevel is { } defaultLevel && levels.ContainsKey(defaultLevel) ? defaultLevel : null,
-            ThinkingSend = OverrideSend
-                ? new ThinkingSend { Mode = SendMode, Field = SendMode == ThinkingSendMode.BodyField ? SendField.Trim() : null }
-                : null,
+            ThinkingSend = thinkingSend,
         };
-    }
-
-    /// <summary>
-    /// Gets the value most servers expect for a level.
-    /// </summary>
-    /// <param name="level">The level.</param>
-    /// <returns>"none" for <see cref="ThinkingLevel.Off"/>, otherwise the level's lowercase name.</returns>
-    public static string SuggestedValue(ThinkingLevel level)
-    {
-        return level == ThinkingLevel.Off ? "none" : JsonNamingPolicy.CamelCase.ConvertName(level.ToString());
     }
 
     /// <summary>

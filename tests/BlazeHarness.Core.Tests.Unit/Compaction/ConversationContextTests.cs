@@ -123,7 +123,7 @@ public sealed class ConversationContextTests
             new FunctionCallContent("t1", "update_todos", new Dictionary<string, object?>
             {
                 ["items"] = new[] { new Dictionary<string, object?> { ["text"] = "write tests", ["status"] = "in_progress" } },
-            })
+            }),
         ]));
         messages.Insert(2, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("t1", "Todo list updated: 0 of 1 done.")]));
 
@@ -150,7 +150,7 @@ public sealed class ConversationContextTests
             new FunctionCallContent("t1", "update_todos", new Dictionary<string, object?>
             {
                 ["items"] = new[] { new Dictionary<string, object?> { ["text"] = "write tests", ["status"] = "in_progress" } },
-            })
+            }),
         ]));
         messages.Insert(2, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("t1", "Todo list updated: 0 of 1 done.")]));
 
@@ -842,7 +842,7 @@ public sealed class ConversationContextTests
                 FunctionResultContent result => result.CallId + ":" + result.Result,
                 FunctionCallContent call => call.CallId + "=" + call.Name,
                 _ => string.Empty,
-            })))
+            }))),
         ];
     }
 

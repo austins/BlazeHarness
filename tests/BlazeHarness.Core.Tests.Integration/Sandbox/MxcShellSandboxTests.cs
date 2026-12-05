@@ -276,6 +276,7 @@ public sealed class MxcShellSandboxTests : IDisposable
     /// <summary>
     /// Checks every Writable rule that needs no setup of its own in one command, since each command starts a container that takes seconds.
     /// </summary>
+    /// <returns>A task that completes when the test has run.</returns>
     [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsWritable_ReachesOnlyTheWorkingFolderAndHome()
     {

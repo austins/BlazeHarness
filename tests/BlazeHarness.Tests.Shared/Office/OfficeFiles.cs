@@ -209,6 +209,7 @@ public static class OfficeFiles
     /// </summary>
     /// <param name="file">The zip to change.</param>
     /// <param name="name">The entry to overwrite.</param>
+    /// <returns>The changed zip.</returns>
     public static byte[] WithBrokenEntry(byte[] file, string name)
     {
         using var stream = new MemoryStream();
@@ -237,6 +238,7 @@ public static class OfficeFiles
     /// Builds a zip whose one entry declares <paramref name="length"/> bytes when unpacked but stays small, since the bytes are all zero.
     /// </summary>
     /// <param name="length">The unpacked size of the entry in bytes.</param>
+    /// <returns>The zip.</returns>
     public static byte[] ZipWithLargeEntry(long length)
     {
         return Zip(archive =>

@@ -27,6 +27,13 @@ internal sealed class OpenXmlTextExtractor : IOfficeTextExtractor
 
     private static readonly XmlReaderSettings ScanSettings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
+    private enum Format
+    {
+        Word,
+        Spreadsheet,
+        Presentation,
+    }
+
     /// <inheritdoc />
     public ExtractedDocument Extract(byte[] document, CancellationToken cancellationToken)
     {
@@ -158,12 +165,5 @@ internal sealed class OpenXmlTextExtractor : IOfficeTextExtractor
         }
 
         return false;
-    }
-
-    private enum Format
-    {
-        Word,
-        Spreadsheet,
-        Presentation,
     }
 }

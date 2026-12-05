@@ -58,6 +58,31 @@ public sealed class StreamingMarkdown(MarkdownRenderer renderer, string? chatId 
         Tail = renderer.ToHtml(text[_settled..], chatId);
     }
 
+    private static bool IsListItem(ReadOnlySpan<char> line)
+    {
+        var marker = 0;
+        if (line.Length > 0 && line[0] is '-' or '*' or '+')
+        {
+            marker = 1;
+        }
+        else
+        {
+            while (marker < line.Length && marker < 9 && char.IsAsciiDigit(line[marker]))
+            {
+                marker++;
+            }
+
+            if (marker == 0 || marker >= line.Length || line[marker] is not ('.' or ')'))
+            {
+                return false;
+            }
+
+            marker++;
+        }
+
+        return marker == line.Length || line[marker] is ' ' or '\t';
+    }
+
     private int AdvanceScan(string text)
     {
         var boundary = _settled;
@@ -106,31 +131,6 @@ public sealed class StreamingMarkdown(MarkdownRenderer renderer, string? chatId 
         {
             _inList = false;
         }
-    }
-
-    private static bool IsListItem(ReadOnlySpan<char> line)
-    {
-        var marker = 0;
-        if (line.Length > 0 && line[0] is '-' or '*' or '+')
-        {
-            marker = 1;
-        }
-        else
-        {
-            while (marker < line.Length && marker < 9 && char.IsAsciiDigit(line[marker]))
-            {
-                marker++;
-            }
-
-            if (marker == 0 || marker >= line.Length || line[marker] is not ('.' or ')'))
-            {
-                return false;
-            }
-
-            marker++;
-        }
-
-        return marker == line.Length || line[marker] is ' ' or '\t';
     }
 
     /// <summary>

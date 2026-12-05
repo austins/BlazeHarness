@@ -30,6 +30,12 @@ public abstract class TestBase : IAsyncLifetime
         _provider = new FakeOpenAiServer(ChunksFor);
     }
 
+    protected TempFolder ProjectFolder { get; } = new("bh-e2e-folder-");
+
+    protected IPage Page { get; private set; } = null!;
+
+    protected AppFactory Factory => _factory!;
+
     public async ValueTask InitializeAsync()
     {
         var providers = new ProvidersDocument
@@ -67,6 +73,14 @@ public abstract class TestBase : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
+    protected static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
+
+    protected static string Chunk(string delta, string? finishReason)
+    {
+        var finish = finishReason is null ? "null" : $"\"{finishReason}\"";
+        return $$"""{"id":"1","object":"chat.completion.chunk","model":"fake-model","choices":[{"index":0,"delta":{{delta}},"finish_reason":{{finish}}}]}""";
+    }
+
     protected virtual async ValueTask DisposeAsyncCore()
     {
         await Page.CloseAsync();
@@ -86,16 +100,9 @@ public abstract class TestBase : IAsyncLifetime
         _home.Dispose();
     }
 
-    protected TempFolder ProjectFolder { get; } = new("bh-e2e-folder-");
-
-    protected IPage Page { get; private set; } = null!;
-
-    protected AppFactory Factory => _factory!;
-
-    protected static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
-
     /// <summary>Open the app and wait for the Blazor circuit.</summary>
     /// <param name="path">The page to open.</param>
+    /// <returns>A task that completes when the circuit is ready.</returns>
     protected async Task LaunchAsync(string path = "/")
     {
         await Page.GotoAsync(path);
@@ -103,6 +110,7 @@ public abstract class TestBase : IAsyncLifetime
     }
 
     /// <summary>Reload the page and wait for the Blazor circuit, so nothing is clicked before the page can answer.</summary>
+    /// <returns>A task that completes when the circuit is ready.</returns>
     protected async Task ReloadAsync()
     {
         await Page.ReloadAsync();
@@ -113,12 +121,6 @@ public abstract class TestBase : IAsyncLifetime
     /// <param name="body">The request body.</param>
     /// <returns>The server-sent event payloads of the reply.</returns>
     protected virtual string[]? ChunksFor(string body) => [Chunk("""{"content":"Hello from the fake model."}""", null)];
-
-    protected static string Chunk(string delta, string? finishReason)
-    {
-        var finish = finishReason is null ? "null" : $"\"{finishReason}\"";
-        return $$"""{"id":"1","object":"chat.completion.chunk","model":"fake-model","choices":[{"index":0,"delta":{{delta}},"finish_reason":{{finish}}}]}""";
-    }
 
     private Task CircuitReadyAsync() => Expect(Page.Locator(".app")).ToHaveAttributeAsync("data-circuit", "ready");
 }

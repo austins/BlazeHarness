@@ -238,18 +238,6 @@ internal sealed partial class SandboxPorts : IDisposable
         }
     }
 
-    private void ScanSafely()
-    {
-        try
-        {
-            Scan();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            LogScanFailed(ex);
-        }
-    }
-
     private static string WaitFor(bool powerShell, string gate)
     {
         var count = GateChecks.ToString(CultureInfo.InvariantCulture);
@@ -299,6 +287,51 @@ internal sealed partial class SandboxPorts : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // An empty file left in the chat's scratch folder is harmless.
+        }
+    }
+
+    private static void CloseInbound(SandboxMember member)
+    {
+        foreach (var relay in member.Inbound.Values.SelectMany(relays => relays))
+        {
+            relay.Dispose();
+        }
+
+        member.Inbound.Clear();
+    }
+
+    private static string CreateDirectory()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            throw new PlatformNotSupportedException("Ports are forwarded only on Linux.");
+        }
+
+        // A Unix socket path must stay short, so use the user's runtime folder, or /tmp rather than a deep temporary one.
+        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+#pragma warning disable S5443 // The folder gets a random name and owner-only access, and is checked below.
+        var parent = !string.IsNullOrEmpty(runtime) && Path.IsPathRooted(runtime) && runtime.Length <= 60 ? runtime : "/tmp";
+#pragma warning restore S5443
+        var directory = Path.Combine(parent, "blazeharness-ports-" + Guid.NewGuid().ToString("N"));
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        var info = Directory.CreateDirectory(directory, ownerOnly);
+        if (info.LinkTarget is not null || info.UnixFileMode != ownerOnly)
+        {
+            throw new IOException("The folder for the forwarded ports is not private.");
+        }
+
+        return directory;
+    }
+
+    private void ScanSafely()
+    {
+        try
+        {
+            Scan();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogScanFailed(ex);
         }
     }
 
@@ -412,7 +445,7 @@ internal sealed partial class SandboxPorts : IDisposable
         List<NamespaceRelay> relays = [];
         foreach (var listen in (string[])[
             string.Create(CultureInfo.InvariantCulture, $"TCP4-LISTEN:{route.Port},bind=127.0.0.1,fork,reuseaddr"),
-            string.Create(CultureInfo.InvariantCulture, $"TCP6-LISTEN:{route.Port},bind=[::1],ipv6only=1,fork,reuseaddr")
+            string.Create(CultureInfo.InvariantCulture, $"TCP6-LISTEN:{route.Port},bind=[::1],ipv6only=1,fork,reuseaddr"),
         ])
         {
 #pragma warning disable CA2000 // The relay goes into the member's Inbound, which CloseInbound and CloseRoute dispose.
@@ -443,39 +476,6 @@ internal sealed partial class SandboxPorts : IDisposable
 
         route.Dispose();
         LogClosed(port);
-    }
-
-    private static void CloseInbound(SandboxMember member)
-    {
-        foreach (var relay in member.Inbound.Values.SelectMany(relays => relays))
-        {
-            relay.Dispose();
-        }
-
-        member.Inbound.Clear();
-    }
-
-    private static string CreateDirectory()
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            throw new PlatformNotSupportedException("Ports are forwarded only on Linux.");
-        }
-
-        // A Unix socket path must stay short, so use the user's runtime folder, or /tmp rather than a deep temporary one.
-        var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-#pragma warning disable S5443 // The folder gets a random name and owner-only access, and is checked below.
-        var parent = !string.IsNullOrEmpty(runtime) && Path.IsPathRooted(runtime) && runtime.Length <= 60 ? runtime : "/tmp";
-#pragma warning restore S5443
-        var directory = Path.Combine(parent, "blazeharness-ports-" + Guid.NewGuid().ToString("N"));
-        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        var info = Directory.CreateDirectory(directory, ownerOnly);
-        if (info.LinkTarget is not null || info.UnixFileMode != ownerOnly)
-        {
-            throw new IOException("The folder for the forwarded ports is not private.");
-        }
-
-        return directory;
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Forwarding port {Port} of a sandboxed command; on this computer: {OnHost}")]

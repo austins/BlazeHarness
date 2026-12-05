@@ -71,18 +71,6 @@ public sealed class ToolSet
     public IReadOnlyList<AITool> Declarations { get; }
 
     /// <summary>
-    /// Get a copy of this set with more tools added after the existing ones.
-    /// </summary>
-    /// <param name="extra">The tools to add. One whose name is already taken is skipped, so a built-in tool is never replaced.</param>
-    /// <returns>The new set, or this one when nothing was added.</returns>
-    public ToolSet With(IEnumerable<ITool> extra)
-    {
-        ArgumentNullException.ThrowIfNull(extra);
-        var added = extra.Where(tool => !_byName.ContainsKey(tool.Name)).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToList();
-        return added.Count == 0 ? this : new ToolSet([.. Tools, .. added], Context, _time, Declarations);
-    }
-
-    /// <summary>
     /// Cut text to at most <see cref="MaxOutputCharacters"/> characters, saying how much was left out.
     /// </summary>
     /// <param name="output">The text to limit.</param>
@@ -98,13 +86,6 @@ public sealed class ToolSet
         var kept = TextClip.Start(output, MaxOutputCharacters);
         return string.Create(CultureInfo.InvariantCulture, $"{kept}\n[Output cut: {output.Length - kept.Length} more characters were left out.]");
     }
-
-    /// <summary>
-    /// Find a tool by name.
-    /// </summary>
-    /// <param name="name">The name from a call.</param>
-    /// <returns>The tool, or null when there is none with that name.</returns>
-    public ITool? Find(string name) => _byName.GetValueOrDefault(name);
 
     /// <summary>
     /// Describe a call in a few words for the UI.
@@ -125,6 +106,25 @@ public sealed class ToolSet
             return string.Empty;
         }
     }
+
+    /// <summary>
+    /// Get a copy of this set with more tools added after the existing ones.
+    /// </summary>
+    /// <param name="extra">The tools to add. One whose name is already taken is skipped, so a built-in tool is never replaced.</param>
+    /// <returns>The new set, or this one when nothing was added.</returns>
+    public ToolSet With(IEnumerable<ITool> extra)
+    {
+        ArgumentNullException.ThrowIfNull(extra);
+        var added = extra.Where(tool => !_byName.ContainsKey(tool.Name)).DistinctBy(tool => tool.Name, StringComparer.Ordinal).ToList();
+        return added.Count == 0 ? this : new ToolSet([.. Tools, .. added], Context, _time, Declarations);
+    }
+
+    /// <summary>
+    /// Find a tool by name.
+    /// </summary>
+    /// <param name="name">The name from a call.</param>
+    /// <returns>The tool, or null when there is none with that name.</returns>
+    public ITool? Find(string name) => _byName.GetValueOrDefault(name);
 
     /// <summary>
     /// Run one call, turning every failure the model can react to into an error result.
