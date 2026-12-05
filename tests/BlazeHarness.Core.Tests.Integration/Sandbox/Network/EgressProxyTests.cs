@@ -126,7 +126,8 @@ public sealed class EgressProxyTests : IDisposable
 #pragma warning disable IDISP017 // Disposing early is what is under test; the using disposes again, which must be harmless.
         sut.Dispose();
 #pragma warning restore IDISP017
-        var rest = await ReadAllAsync(client);
+        // Aborting a tunnel closes it with a FIN or, on Linux, sometimes an RST; either one means it is closed.
+        var rest = await ReadUntilClosedAsync(client);
         await served.Bounded();
 
         // Assert
@@ -171,6 +172,22 @@ public sealed class EgressProxyTests : IDisposable
     {
         using var reader = new StreamReader(client.GetStream(), Encoding.ASCII);
         return await reader.ReadToEndAsync(TestContext.Current.CancellationToken).Bounded();
+    }
+
+    /// <summary>
+    /// Read until the peer closes; an aborted connection can end with a FIN or, on Linux, a reset.
+    /// </summary>
+    /// <param name="client">The connected proxy client.</param>
+    private static async Task<string> ReadUntilClosedAsync(TcpClient client)
+    {
+        try
+        {
+            return await ReadAllAsync(client);
+        }
+        catch (IOException ex) when (ex.InnerException is SocketException)
+        {
+            return string.Empty;
+        }
     }
 
     private async Task ServeAsync(Func<NetworkStream, Task> handle)
