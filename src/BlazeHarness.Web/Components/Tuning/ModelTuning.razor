@@ -111,10 +111,7 @@
                     </tbody>
                 </table>
                 <span class="hint">
-                    @WebStrings.ModelTuningEmptyUsesDefault@if (both)
-                    {
-                        <text> @WebStrings.ModelTuningThinkingOnEmptyHint</text>
-                    }
+                    @(both ? $"{WebStrings.ModelTuningEmptyUsesDefault} {WebStrings.ModelTuningThinkingOnEmptyHint}" : WebStrings.ModelTuningEmptyUsesDefault)
                 </span>
 
                 <details>
