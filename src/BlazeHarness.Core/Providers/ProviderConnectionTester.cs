@@ -172,7 +172,8 @@ public static class ProviderConnectionTester
         try
         {
             using var document = JsonDocument.Parse(body);
-            var ids = new List<string>();
+            var models = new List<DiscoveredModel>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             if (document.RootElement.ValueKind == JsonValueKind.Object
                 && document.RootElement.TryGetProperty("data", out var data)
                 && data.ValueKind == JsonValueKind.Array)
@@ -183,31 +184,242 @@ public static class ProviderConnectionTester
                     if (item.ValueKind == JsonValueKind.Object
                         && item.TryGetProperty("id", out var id)
                         && id.ValueKind == JsonValueKind.String
-                        && id.GetString() is { Length: > 0 } text)
+                        && id.GetString() is { Length: > 0 } text
+                        && seen.Add(text))
                     {
-                        ids.Add(text);
+                        models.Add(ParseDiscoveredModel(text, item));
                     }
                 }
             }
 
-            ids.Sort(StringComparer.OrdinalIgnoreCase);
-            if (ids.Count == 0)
+            models.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Id, b.Id));
+            if (models.Count == 0)
             {
-                return new ConnectionTestResult(true, ConnectionTestCode.ConnectedNoModels, "Connected, but the server listed no models. Add them manually.", ids);
+                return new ConnectionTestResult(true, ConnectionTestCode.ConnectedNoModels, "Connected, but the server listed no models. Add them manually.", models);
             }
 
-            var plural = ids.Count == 1 ? string.Empty : "s";
+            var plural = models.Count == 1 ? string.Empty : "s";
             return new ConnectionTestResult(
                 true,
                 ConnectionTestCode.Connected,
-                $"Connected. The server lists {ids.Count} model{plural}.",
-                ids,
-                new Dictionary<string, object?> { ["count"] = ids.Count });
+                $"Connected. The server lists {models.Count} model{plural}.",
+                models,
+                new Dictionary<string, object?> { ["count"] = models.Count });
         }
         catch (JsonException)
         {
             return Fail(ConnectionTestCode.NotAModelList, "The server answered, but not with an OpenAI-style model list. Check that the base URL points at the API (usually ending in /v1).");
         }
+    }
+
+    /// <summary>
+    /// Extract optional token limits and capabilities from a <c>/models</c> entry.
+    /// </summary>
+    /// <remarks>
+    /// OpenAI-compatible servers use several conventions (OpenRouter, vLLM, llama.cpp, Mistral, Groq, LM Studio);
+    /// loaded context limits take precedence over trained defaults.
+    /// </remarks>
+    private static DiscoveredModel ParseDiscoveredModel(string id, JsonElement item)
+    {
+        var contextWindow = TryGetPositiveInt(item, "loaded_context_length")
+            ?? TryGetNestedPositiveInt(item, "meta", "n_ctx")
+            ?? TryGetPositiveInt(item, "context_window")
+            ?? TryGetPositiveInt(item, "context_length")
+            ?? TryGetPositiveInt(item, "max_model_len")
+            ?? TryGetPositiveInt(item, "max_context_length")
+            ?? TryGetNestedPositiveInt(item, "top_provider", "context_length")
+            ?? TryGetNestedPositiveInt(item, "meta", "n_ctx_train")
+            ?? TryGetPositiveInt(item, "max_input_tokens");
+
+        var maxOutputTokens = TryGetPositiveInt(item, "max_completion_tokens")
+            ?? TryGetPositiveInt(item, "max_output_tokens")
+            ?? TryGetNestedPositiveInt(item, "top_provider", "max_completion_tokens")
+            ?? TryGetPositiveInt(item, "max_tokens");
+
+        if (contextWindow is { } ctx && maxOutputTokens is { } maxOut && maxOut >= ctx)
+        {
+            maxOutputTokens = null;
+        }
+
+        var input = ParseInputTypes(item);
+        var reasoning = ParseReasoning(item);
+
+        return new DiscoveredModel(id, contextWindow, maxOutputTokens, input, reasoning);
+    }
+
+    private static int? TryGetPositiveInt(JsonElement obj, string propertyName)
+    {
+        return obj.TryGetProperty(propertyName, out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt32(out var number)
+            && number > 0
+                ? number
+                : null;
+    }
+
+    private static int? TryGetNestedPositiveInt(JsonElement obj, string parentName, string propertyName)
+    {
+        return obj.TryGetProperty(parentName, out var parent) && parent.ValueKind == JsonValueKind.Object
+            ? TryGetPositiveInt(parent, propertyName)
+            : null;
+    }
+
+    private static InputTypes? ParseInputTypes(JsonElement item)
+    {
+        if (item.TryGetProperty("architecture", out var architecture) && architecture.ValueKind == JsonValueKind.Object)
+        {
+            if (TryParseModalityArray(architecture, "input_modalities") is { } archInputs)
+            {
+                return archInputs;
+            }
+
+            if (architecture.TryGetProperty("modality", out var modality)
+                && modality.ValueKind == JsonValueKind.String
+                && modality.GetString() is { Length: > 0 } modalityText)
+            {
+                var arrow = modalityText.IndexOf("->", StringComparison.Ordinal);
+                var inputPart = arrow >= 0 ? modalityText[..arrow] : modalityText;
+                return inputPart.Contains("image", StringComparison.OrdinalIgnoreCase)
+                    ? InputTypes.Text | InputTypes.Image
+                    : InputTypes.Text;
+            }
+        }
+
+        if (TryParseModalityArray(item, "input_modalities") is { } topInputs)
+        {
+            return topInputs;
+        }
+
+        if (item.TryGetProperty("modalities", out var modalities))
+        {
+            if (modalities.ValueKind == JsonValueKind.Array && TryParseModalityArrayElement(modalities) is { } arrayInputs)
+            {
+                return arrayInputs;
+            }
+
+            if (modalities.ValueKind == JsonValueKind.Object)
+            {
+                if (TryParseModalityArray(modalities, "input") is { } nestedInputs)
+                {
+                    return nestedInputs;
+                }
+
+                if ((TryGetBool(modalities, "vision") ?? TryGetBool(modalities, "image")) is { } hasVision)
+                {
+                    return hasVision ? InputTypes.Text | InputTypes.Image : InputTypes.Text;
+                }
+            }
+        }
+
+        if (item.TryGetProperty("capabilities", out var capabilities))
+        {
+            if (capabilities.ValueKind == JsonValueKind.Object
+                && (TryGetBool(capabilities, "vision") ?? TryGetBool(capabilities, "image")) is { } hasVision)
+            {
+                return hasVision ? InputTypes.Text | InputTypes.Image : InputTypes.Text;
+            }
+
+            if (capabilities.ValueKind == JsonValueKind.Array
+                && ArrayContainsAny(capabilities, "vision", "image", "multimodal"))
+            {
+                return InputTypes.Text | InputTypes.Image;
+            }
+        }
+
+        if (TryGetBool(item, "supports_vision") is { } supportsVision)
+        {
+            return supportsVision ? InputTypes.Text | InputTypes.Image : InputTypes.Text;
+        }
+
+        if (item.TryGetProperty("type", out var type)
+            && type.ValueKind == JsonValueKind.String
+            && string.Equals(type.GetString(), "vlm", StringComparison.OrdinalIgnoreCase))
+        {
+            return InputTypes.Text | InputTypes.Image;
+        }
+
+        return null;
+    }
+
+    private static bool? ParseReasoning(JsonElement item)
+    {
+        if (item.TryGetProperty("capabilities", out var capabilities))
+        {
+            if (capabilities.ValueKind == JsonValueKind.Object
+                && (TryGetBool(capabilities, "reasoning") ?? TryGetBool(capabilities, "thinking")) is { } hasReasoning)
+            {
+                return hasReasoning;
+            }
+
+            if (capabilities.ValueKind == JsonValueKind.Array
+                && ArrayContainsAny(capabilities, "reasoning", "thinking"))
+            {
+                return true;
+            }
+        }
+
+        if (TryGetBool(item, "supports_reasoning") is { } supportsReasoning)
+        {
+            return supportsReasoning;
+        }
+
+        if (item.TryGetProperty("supported_parameters", out var parameters)
+            && parameters.ValueKind == JsonValueKind.Array
+            && ArrayContainsAny(parameters, "reasoning", "include_reasoning"))
+        {
+            return true;
+        }
+
+        return null;
+    }
+
+    private static InputTypes? TryParseModalityArray(JsonElement obj, string propertyName)
+    {
+        return obj.TryGetProperty(propertyName, out var array) && array.ValueKind == JsonValueKind.Array
+            ? TryParseModalityArrayElement(array)
+            : null;
+    }
+
+    private static InputTypes? TryParseModalityArrayElement(JsonElement array)
+    {
+        if (array.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        return ArrayContainsAny(array, "image", "vision")
+            ? InputTypes.Text | InputTypes.Image
+            : InputTypes.Text;
+    }
+
+    private static bool? TryGetBool(JsonElement obj, string propertyName)
+    {
+        return obj.TryGetProperty(propertyName, out var value)
+            && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? value.GetBoolean()
+                : null;
+    }
+
+    private static bool ArrayContainsAny(JsonElement array, params ReadOnlySpan<string> targets)
+    {
+        for (var i = 0; i < array.GetArrayLength(); i++)
+        {
+            var element = array[i];
+            if (element.ValueKind != JsonValueKind.String || element.GetString() is not { } text)
+            {
+                continue;
+            }
+
+            foreach (var target in targets)
+            {
+                if (string.Equals(text, target, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static ConnectionTestResult DescribeStatus(HttpStatusCode status)

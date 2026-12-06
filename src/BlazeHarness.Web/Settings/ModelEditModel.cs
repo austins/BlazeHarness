@@ -119,6 +119,23 @@ public sealed class ModelEditModel
     }
 
     /// <summary>
+    /// Create an editable model seeded with any metadata the provider reported.
+    /// </summary>
+    /// <param name="model">The discovered model.</param>
+    /// <returns>The editing model.</returns>
+    public static ModelEditModel FromDiscovered(DiscoveredModel model)
+    {
+        return new ModelEditModel
+        {
+            Id = model.Id,
+            ContextWindow = model.ContextWindow ?? 0,
+            MaxOutputTokens = model.MaxOutputTokens ?? 0,
+            Reasoning = model.Reasoning ?? false,
+            Image = model.Input?.HasFlag(InputTypes.Image) ?? false,
+        };
+    }
+
+    /// <summary>
     /// Gets the value most servers expect for a level.
     /// </summary>
     /// <param name="level">The level.</param>

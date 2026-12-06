@@ -19,7 +19,7 @@ public sealed class ProviderConnectionTesterTests
 
         // Assert
         result.Success.Should().BeTrue();
-        result.ModelIds.Should().Equal("A", "b");
+        result.Models.Select(m => m.Id).Should().Equal("A", "b");
         handler.Requests.Should().ContainSingle();
         handler.Requests[0].RequestUri!.ToString().Should().Be("http://host/v1/models");
         handler.Requests[0].Headers.Authorization!.ToString().Should().Be("Bearer k");
@@ -183,7 +183,120 @@ public sealed class ProviderConnectionTesterTests
 
         // Assert
         result.Success.Should().BeTrue();
-        result.ModelIds.Should().Equal("m1");
+        result.Models.Select(m => m.Id).Should().Equal("m1");
+    }
+
+    [Fact]
+    public async Task TestAsync_OpenRouterMetadata_ExtractsLimitsInputAndReasoning()
+    {
+        // Arrange
+        const string payload = """
+            {
+              "data": [
+                {
+                  "id": "qwen4-35b-a3b-ud-iq4_xs",
+                  "context_length": 262144,
+                  "top_provider": { "context_length": 262144, "max_completion_tokens": 32768 },
+                  "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+                  "supported_parameters": ["temperature", "reasoning"]
+                }
+              ]
+            }
+            """;
+        using var handler = new StubHandler(_ => Json(payload));
+        using var client = new HttpClient(handler);
+
+        // Act
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Success.Should().BeTrue();
+        result.Models.Should().ContainSingle().Which.Should().Be(
+            new DiscoveredModel("qwen4-35b-a3b-ud-iq4_xs", 262144, 32768, InputTypes.Text | InputTypes.Image, true));
+    }
+
+    [Fact]
+    public async Task TestAsync_LlamaServerMetadata_PrefersLoadedContextOverTrainedContext()
+    {
+        // Arrange
+        const string payload = """
+            {
+              "data": [
+                {
+                  "id": "trained-only",
+                  "meta": { "n_ctx_train": 262144 },
+                  "capabilities": ["completion", "multimodal"]
+                },
+                {
+                  "id": "loaded-ctx",
+                  "meta": { "n_ctx": 65536, "n_ctx_train": 262144 }
+                }
+              ]
+            }
+            """;
+        using var handler = new StubHandler(_ => Json(payload));
+        using var client = new HttpClient(handler);
+
+        // Act
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Models.Should().Equal(
+            new DiscoveredModel("loaded-ctx", 65536),
+            new DiscoveredModel("trained-only", 262144, null, InputTypes.Text | InputTypes.Image));
+    }
+
+    [Fact]
+    public async Task TestAsync_AlternativeProviderSchemas_ExtractContextOutputAndCapabilities()
+    {
+        // Arrange
+        const string payload = """
+            {
+              "data": [
+                { "id": "groq", "context_window": 131072, "max_completion_tokens": 16384 },
+                { "id": "lmstudio", "loaded_context_length": 8192, "max_context_length": 32768, "type": "vlm" },
+                { "id": "mistral", "max_context_length": 131072, "capabilities": { "vision": true, "reasoning": false } },
+                { "id": "vllm", "max_model_len": 32768, "modalities": { "input": ["text", "image"] } }
+              ]
+            }
+            """;
+        using var handler = new StubHandler(_ => Json(payload));
+        using var client = new HttpClient(handler);
+
+        // Act
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Models.Should().Equal(
+            new DiscoveredModel("groq", 131072, 16384),
+            new DiscoveredModel("lmstudio", 8192, null, InputTypes.Text | InputTypes.Image),
+            new DiscoveredModel("mistral", 131072, null, InputTypes.Text | InputTypes.Image, false),
+            new DiscoveredModel("vllm", 32768, null, InputTypes.Text | InputTypes.Image));
+    }
+
+    [Fact]
+    public async Task TestAsync_InvalidLimitsAndDuplicateIds_AreIgnoredAndDeduplicated()
+    {
+        // Arrange
+        const string payload = """
+            {
+              "data": [
+                { "id": "m1", "context_length": 8192, "max_tokens": 8192 },
+                { "id": "m1", "context_length": 16384 },
+                { "id": "m2", "context_length": 0, "max_output_tokens": -5 }
+              ]
+            }
+            """;
+        using var handler = new StubHandler(_ => Json(payload));
+        using var client = new HttpClient(handler);
+
+        // Act
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+
+        // Assert
+        result.Models.Should().Equal(
+            new DiscoveredModel("m1", 8192, null),
+            new DiscoveredModel("m2"));
     }
 
     [Fact]

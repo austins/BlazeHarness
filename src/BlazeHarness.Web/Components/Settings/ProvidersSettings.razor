@@ -97,7 +97,7 @@
                         </div>
                         @if (_test is { Success: true })
                         {
-                            var available = _test.ModelIds.Where(id => _edit.Models.All(m => m.Id != id)).ToList();
+                            var available = _test.Models.Select(m => m.Id).Where(id => _edit.Models.All(m => m.Id != id)).ToList();
                             if (available.Count > 0)
                             {
                                 <div class="stack">
@@ -393,9 +393,12 @@
 
     private void AddPicked()
     {
+        var byId = _test?.Models.ToDictionary(m => m.Id, StringComparer.Ordinal) ?? [];
         foreach (var id in _picked.Order(StringComparer.OrdinalIgnoreCase))
         {
-            _edit!.Models.Add(new ModelEditModel { Id = id });
+            _edit!.Models.Add(byId.TryGetValue(id, out var discovered)
+                ? ModelEditModel.FromDiscovered(discovered)
+                : new ModelEditModel { Id = id });
         }
 
         _picked.Clear();

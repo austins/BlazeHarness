@@ -138,4 +138,38 @@ public sealed class ModelEditModelTests
         // Assert
         sut.DefaultLevel.Should().BeNull();
     }
+
+    [Fact]
+    public void FromDiscovered_WithMetadata_SeedsLimitsAndCapabilities()
+    {
+        // Arrange
+        var discovered = new DiscoveredModel("qwen4", 262144, 32768, InputTypes.Text | InputTypes.Image, true);
+
+        // Act
+        var sut = ModelEditModel.FromDiscovered(discovered);
+
+        // Assert
+        sut.Id.Should().Be("qwen4");
+        sut.ContextWindow.Should().Be(262144);
+        sut.MaxOutputTokens.Should().Be(32768);
+        sut.Image.Should().BeTrue();
+        sut.Reasoning.Should().BeTrue();
+    }
+
+    [Fact]
+    public void FromDiscovered_WithoutMetadata_LeavesLimitsUnset()
+    {
+        // Arrange
+        var discovered = new DiscoveredModel("plain");
+
+        // Act
+        var sut = ModelEditModel.FromDiscovered(discovered);
+
+        // Assert
+        sut.Id.Should().Be("plain");
+        sut.ContextWindow.Should().Be(0);
+        sut.MaxOutputTokens.Should().Be(0);
+        sut.Image.Should().BeFalse();
+        sut.Reasoning.Should().BeFalse();
+    }
 }
