@@ -4,7 +4,7 @@ using Microsoft.Playwright.TestAdapter;
 namespace BlazeHarness.Web.Tests.E2E;
 
 /// <summary>
-/// Installs the Playwright browser and starts it once for the whole assembly.
+/// Installs the Playwright browser and starts it once for the test collection.
 /// </summary>
 public sealed class BrowserFixture : IAsyncLifetime
 {
@@ -57,3 +57,11 @@ public sealed class BrowserFixture : IAsyncLifetime
         _playwright?.Dispose();
     }
 }
+
+/// <summary>
+/// Groups end-to-end tests that share a <see cref="BrowserFixture"/>.
+/// </summary>
+[CollectionDefinition(nameof(BrowserCollection))]
+#pragma warning disable CA1711 // xUnit collection definitions are named *Collection by convention.
+public sealed class BrowserCollection : ICollectionFixture<BrowserFixture>;
+#pragma warning restore CA1711

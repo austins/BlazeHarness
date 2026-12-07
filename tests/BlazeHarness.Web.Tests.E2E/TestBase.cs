@@ -13,6 +13,7 @@ namespace BlazeHarness.Web.Tests.E2E;
 /// The launch token works once, so a shared app could not serve parallel tests. The browser is shared and each test
 /// gets its own context, so cookies never leak between tests.
 /// </remarks>
+[Collection(nameof(BrowserCollection))]
 public abstract class TestBase : IAsyncLifetime
 {
     protected const string ProviderName = "Fake Provider";
