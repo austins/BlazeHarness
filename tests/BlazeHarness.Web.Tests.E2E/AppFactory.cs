@@ -18,7 +18,10 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     public AppFactory(string home)
     {
         _home = home;
-        UseKestrel(0);
+
+        // Leave port selection to HostLauncher.PortSettingKey="0", which exercises the app's dynamic port 0 binding.
+        UseKestrel();
+
         StartServer();
     }
 
