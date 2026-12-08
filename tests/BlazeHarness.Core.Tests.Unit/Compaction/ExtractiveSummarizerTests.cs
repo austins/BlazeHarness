@@ -216,11 +216,18 @@ public sealed class ExtractiveSummarizerTests
         summary.Should().NotContain("answered");
     }
 
-    private static ChatMessage Call(string id, string tool, string argument, string value) =>
-        new(ChatRole.Assistant, [new FunctionCallContent(id, tool, new Dictionary<string, object?> { [argument] = value })]);
+    private static ChatMessage Call(string id, string tool, string argument, string value)
+    {
+        return new(ChatRole.Assistant, [new FunctionCallContent(id, tool, new Dictionary<string, object?> { [argument] = value })]);
+    }
 
-    private static ChatMessage Result(string id, string text) => new(ChatRole.Tool, [new FunctionResultContent(id, text)]);
+    private static ChatMessage Result(string id, string text)
+    {
+        return new(ChatRole.Tool, [new FunctionResultContent(id, text)]);
+    }
 
-    private Task<string> Summarize(string? previous, List<ChatMessage> messages) =>
-        _sut.SummarizeAsync(previous, messages, TestContext.Current.CancellationToken);
+    private Task<string> Summarize(string? previous, List<ChatMessage> messages)
+    {
+        return _sut.SummarizeAsync(previous, messages, TestContext.Current.CancellationToken);
+    }
 }

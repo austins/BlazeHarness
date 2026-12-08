@@ -157,7 +157,7 @@ public sealed class ChatPersistenceTests
 
         // Assert
         sut.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status)).Should().Equal(original.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status)));
-        sut.History.Select(m => m.Text).Should().Equal("hi", "Hello");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "Hello");
         sut.Entries[1].Label.Should().Be("P1 · fast");
     }
 
@@ -223,7 +223,7 @@ public sealed class ChatPersistenceTests
         sut.Entries[1].Status.Should().Be(EntryStatus.Interrupted);
         sut.Entries[1].Text.Should().Be("half an ans");
         sut.CanRetry.Should().BeTrue();
-        sut.History.Select(m => m.Text).Should().Equal("hi", "half an ans");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "half an ans");
     }
 
     [Fact]
@@ -243,7 +243,7 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User);
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User);
     }
 
     [Fact]
@@ -288,7 +288,7 @@ public sealed class ChatPersistenceTests
 
         // Assert
         sut.Entries.Select(e => e.Text).Should().Equal("a2", "fresh");
-        sut.History.Select(m => m.Text).Should().Equal("a2", "fresh");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("a2", "fresh");
     }
 
     [Fact]
@@ -316,7 +316,7 @@ public sealed class ChatPersistenceTests
 
         // Assert
         sut.Entries.Select(e => e.Text).Should().Equal("hi", "good");
-        sut.History.Select(m => m.Text).Should().Equal("hi", "good");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "good");
     }
 
     [Fact]
@@ -392,6 +392,8 @@ public sealed class ChatPersistenceTests
         act.Should().Throw<InvalidOperationException>();
     }
 
-    private Chat Create(ScriptedChatClient client, TimeProvider? time = null) =>
-        new((_, _) => Task.FromResult<IChatClient>(client), time ?? _time, _log);
+    private Chat Create(ScriptedChatClient client, TimeProvider? time = null)
+    {
+        return new((_, _) => Task.FromResult<IChatClient>(client), time ?? _time, _log);
+    }
 }

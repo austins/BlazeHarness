@@ -161,8 +161,10 @@ public sealed class ChangesReviewTests
         more.Should().BeFalse();
     }
 
-    private static GitChangedFile File(string path, string stamp) =>
-        new(path, GitChangeKind.Modified, false, true, 1, 1, false, stamp);
+    private static GitChangedFile File(string path, string stamp)
+    {
+        return new(path, GitChangeKind.Modified, false, true, 1, 1, false, stamp);
+    }
 
     private static GitDiffHunk Hunk(int firstLine, int leading, int trailing)
     {

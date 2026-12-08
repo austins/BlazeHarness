@@ -8,7 +8,10 @@ public sealed class ChatScriptsTests
     private readonly RecordingJsRuntime _js = new();
     private readonly ChatScripts _sut;
 
-    public ChatScriptsTests() => _sut = new ChatScripts(_js);
+    public ChatScriptsTests()
+    {
+        _sut = new ChatScripts(_js);
+    }
 
     [Fact]
     public async Task CopyTextAsync_ScriptSucceeds_ReturnsTrue()

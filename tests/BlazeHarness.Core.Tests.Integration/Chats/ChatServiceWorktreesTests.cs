@@ -13,11 +13,17 @@ public sealed class ChatServiceWorktreesTests : IDisposable
     private readonly ChatServiceRig _rig = new("bh-svc-worktrees-", "ok");
     private readonly GitBranches _branches = new(TimeProvider.System);
 
-    public ChatServiceWorktreesTests() => _rig.Build();
+    public ChatServiceWorktreesTests()
+    {
+        _rig.Build();
+    }
 
     private ChatService Sut => _rig.Service;
 
-    public void Dispose() => _rig.Dispose();
+    public void Dispose()
+    {
+        _rig.Dispose();
+    }
 
     [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
     public async Task MoveToWorktreeAsync_ThenLeave_ReturnsChatToFolderAndKeepsBranch()

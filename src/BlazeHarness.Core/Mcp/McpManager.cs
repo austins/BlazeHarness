@@ -326,7 +326,10 @@ public sealed partial class McpManager : IAsyncDisposable
         }
     }
 
-    private bool IsCurrentLocked(Entry entry) => !_disposed && _entries.TryGetValue(entry.Name, out var live) && ReferenceEquals(live, entry);
+    private bool IsCurrentLocked(Entry entry)
+    {
+        return !_disposed && _entries.TryGetValue(entry.Name, out var live) && ReferenceEquals(live, entry);
+    }
 
     private void Reset(Entry entry, McpServerConfig config)
     {
@@ -616,7 +619,10 @@ public sealed partial class McpManager : IAsyncDisposable
         }
     }
 
-    private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    private void RaiseChanged()
+    {
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not withdraw the trust of the changed MCP server {Server}.")]
     private partial void LogTrustNotWithdrawn(Exception ex, string server);

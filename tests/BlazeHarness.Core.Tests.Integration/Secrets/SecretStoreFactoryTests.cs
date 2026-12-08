@@ -47,5 +47,8 @@ public sealed class SecretStoreFactoryTests : IDisposable
         fromProvider.Should().Be("provider:openai").And.Be(SecretStoreFactory.KeyFor("openai"));
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 }

@@ -263,7 +263,9 @@ public sealed class GitChangeReverter
     }
 
     private async Task<GitRevertResult> RunAsync(string root, string[] arguments, CancellationToken cancellationToken)
-        => (await _git.RunAsync(root, arguments, cancellationToken)).Succeeded ? GitRevertResult.Reverted : GitRevertResult.Failed;
+    {
+        return (await _git.RunAsync(root, arguments, cancellationToken)).Succeeded ? GitRevertResult.Reverted : GitRevertResult.Failed;
+    }
 
     /// <summary>
     /// One line of a file with the line break that ended it.

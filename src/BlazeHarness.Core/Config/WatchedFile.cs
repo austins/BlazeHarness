@@ -65,12 +65,18 @@ internal sealed partial class WatchedFile : IDisposable
     /// </summary>
     /// <param name="cancellationToken">A token to cancel waiting for the lock.</param>
     /// <returns>A task that completes when the lock is acquired.</returns>
-    public Task WaitAsync(CancellationToken cancellationToken = default) => _lock.WaitAsync(cancellationToken);
+    public Task WaitAsync(CancellationToken cancellationToken = default)
+    {
+        return _lock.WaitAsync(cancellationToken);
+    }
 
     /// <summary>
     /// Release the file lock.
     /// </summary>
-    public void Release() => _lock.Release();
+    public void Release()
+    {
+        _lock.Release();
+    }
 
     /// <summary>
     /// Read the file at startup, returning null when it does not exist or cannot be read.

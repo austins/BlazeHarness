@@ -881,5 +881,8 @@ public sealed class ConversationContextTests
         messages.Add(AttachmentMessage.ForToolImages([("browser_screenshot", callId, [picture])])!);
     }
 
-    private static string Text(int tokens) => new('x', tokens * TokenEstimate.CharactersPerToken);
+    private static string Text(int tokens)
+    {
+        return new('x', tokens * TokenEstimate.CharactersPerToken);
+    }
 }

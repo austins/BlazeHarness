@@ -20,19 +20,28 @@ public sealed record ToolResult(string Output, bool IsError = false)
     /// <param name="output">The text sent back to the model.</param>
     /// <param name="image">The picture.</param>
     /// <returns>The result.</returns>
-    public static ToolResult WithImage(string output, DataContent image) => new(output) { Images = [new ToolImage(image)] };
+    public static ToolResult WithImage(string output, DataContent image)
+    {
+        return new(output) { Images = [new ToolImage(image)] };
+    }
 
     /// <summary>
     /// Create a successful result.
     /// </summary>
     /// <param name="output">The text sent back to the model.</param>
     /// <returns>The result.</returns>
-    public static ToolResult Ok(string output) => new(output);
+    public static ToolResult Ok(string output)
+    {
+        return new(output);
+    }
 
     /// <summary>
     /// Create a failed result.
     /// </summary>
     /// <param name="message">What went wrong and, where it helps, how to fix the call.</param>
     /// <returns>The result.</returns>
-    public static ToolResult Error(string message) => new(message, IsError: true);
+    public static ToolResult Error(string message)
+    {
+        return new(message, IsError: true);
+    }
 }

@@ -23,7 +23,10 @@ public sealed class TempFolder : IDisposable
     /// <summary>Get a path inside the folder.</summary>
     /// <param name="parts">The folder and file names below the root.</param>
     /// <returns>The combined path. Nothing is created.</returns>
-    public string Combine(params string[] parts) => Path.Combine([Root, .. parts]);
+    public string Combine(params string[] parts)
+    {
+        return Path.Combine([Root, .. parts]);
+    }
 
     /// <summary>Create a folder inside this one, with any parents.</summary>
     /// <param name="parts">The folder names below the root.</param>

@@ -41,7 +41,10 @@ internal static class ToolSupport
     /// </remarks>
     /// <param name="path">The full path of the file.</param>
     /// <returns>True when the file reports a length of zero.</returns>
-    public static bool IsEmpty(string path) => new FileInfo(path).Length == 0;
+    public static bool IsEmpty(string path)
+    {
+        return new FileInfo(path).Length == 0;
+    }
 
     /// <summary>
     /// Get whether the start of a file looks like binary data rather than text.

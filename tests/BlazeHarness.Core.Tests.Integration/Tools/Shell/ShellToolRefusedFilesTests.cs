@@ -94,7 +94,10 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
         _launch.Should().BeNull();
     }
 
-    private RefusedPaths RefuseEnv() => new([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "**/.env")], _root.Root);
+    private RefusedPaths RefuseEnv()
+    {
+        return new([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "**/.env")], _root.Root);
+    }
 
     private async Task<ToolResult> RunAsync(ShellMode mode, RefusedPaths refused)
     {

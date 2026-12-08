@@ -14,7 +14,10 @@ public sealed class ChatRunnerApprovalTests : IDisposable
 {
     private readonly TempFolder _temp = new("approval-");
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Theory(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
     [InlineData(true)]

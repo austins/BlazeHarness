@@ -25,11 +25,16 @@ internal sealed class RecordingJsRuntime : IJSRuntime
     public Exception? Failure { get; set; }
 
     /// <inheritdoc />
-    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => Record<TValue>(identifier, args);
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+    {
+        return Record<TValue>(identifier, args);
+    }
 
     /// <inheritdoc />
-    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-        Record<TValue>(identifier, args);
+    public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+    {
+        return Record<TValue>(identifier, args);
+    }
 
     private ValueTask<TValue> Record<TValue>(string identifier, object?[]? args)
     {

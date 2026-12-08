@@ -67,5 +67,8 @@ public sealed class McpVariablesTests
         result.Should().Be("${B}");
     }
 
-    private static string? Lookup(string name) => Environment.GetValueOrDefault(name);
+    private static string? Lookup(string name)
+    {
+        return Environment.GetValueOrDefault(name);
+    }
 }

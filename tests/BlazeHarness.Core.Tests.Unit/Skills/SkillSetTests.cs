@@ -172,7 +172,13 @@ public sealed class SkillSetTests
         mentioned.Should().Equal("beta", "alpha");
     }
 
-    private static SkillInfo Hidden(string name) => new(name, "Hidden.", "/skills/" + name, SkillSource.App, ModelInvocable: false);
+    private static SkillInfo Hidden(string name)
+    {
+        return new(name, "Hidden.", "/skills/" + name, SkillSource.App, ModelInvocable: false);
+    }
 
-    private static SkillInfo Skill(string name, string description) => new(name, description, "/skills/" + name, SkillSource.App);
+    private static SkillInfo Skill(string name, string description)
+    {
+        return new(name, description, "/skills/" + name, SkillSource.App);
+    }
 }

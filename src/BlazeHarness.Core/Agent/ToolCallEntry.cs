@@ -147,10 +147,16 @@ public sealed class ToolCallEntry
     /// Add a line a running command printed to <see cref="LiveOutput"/>.
     /// </summary>
     /// <param name="line">The line.</param>
-    internal void AppendLiveLine(string line) => LazyInitializer.EnsureInitialized(ref _live).Append(line);
+    internal void AppendLiveLine(string line)
+    {
+        LazyInitializer.EnsureInitialized(ref _live).Append(line);
+    }
 
     /// <summary>
     /// Clear <see cref="LiveOutput"/> once the call has ended.
     /// </summary>
-    internal void EndLiveOutput() => Volatile.Write(ref _live, null);
+    internal void EndLiveOutput()
+    {
+        Volatile.Write(ref _live, null);
+    }
 }

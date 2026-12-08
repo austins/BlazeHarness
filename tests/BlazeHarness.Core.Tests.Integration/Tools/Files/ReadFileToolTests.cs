@@ -10,7 +10,10 @@ public sealed class ReadFileToolTests : IDisposable
     private readonly TempRoot _root = new();
     private readonly ReadFileTool _sut = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_SmallFile_ReturnsContentUnchanged()
@@ -239,5 +242,8 @@ public sealed class ReadFileToolTests : IDisposable
         result.Output.Should().Contain(message);
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

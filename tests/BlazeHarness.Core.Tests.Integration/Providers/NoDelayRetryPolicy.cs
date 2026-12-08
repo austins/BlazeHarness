@@ -8,5 +8,8 @@ namespace BlazeHarness.Core.Tests.Integration.Providers;
 /// <param name="maxRetries">The number of times a failed request is retried.</param>
 internal sealed class NoDelayRetryPolicy(int maxRetries) : ClientRetryPolicy(maxRetries)
 {
-    protected override TimeSpan GetNextDelay(PipelineMessage message, int tryCount) => TimeSpan.Zero;
+    protected override TimeSpan GetNextDelay(PipelineMessage message, int tryCount)
+    {
+        return TimeSpan.Zero;
+    }
 }

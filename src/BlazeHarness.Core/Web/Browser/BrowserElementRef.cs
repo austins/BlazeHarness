@@ -14,7 +14,10 @@ internal static class BrowserElementRef
     /// </summary>
     /// <param name="backendNodeId">The backend id of the DOM node.</param>
     /// <returns>The ref.</returns>
-    public static string Format(long backendNodeId) => Prefix + backendNodeId.ToString(CultureInfo.InvariantCulture);
+    public static string Format(long backendNodeId)
+    {
+        return Prefix + backendNodeId.ToString(CultureInfo.InvariantCulture);
+    }
 
     /// <summary>
     /// Reads a ref back into a DOM node id.

@@ -127,7 +127,10 @@ internal static class ChatRunner
     /// </summary>
     /// <param name="text">The reply text.</param>
     /// <returns>True when the reply starts with the tool call marker.</returns>
-    internal static bool WroteCallAsText(string text) => text.AsSpan().TrimStart().StartsWith(TextCallMarker, StringComparison.Ordinal);
+    internal static bool WroteCallAsText(string text)
+    {
+        return text.AsSpan().TrimStart().StartsWith(TextCallMarker, StringComparison.Ordinal);
+    }
 
     private static TimeSpan? Positive(TimeSpan span)
     {

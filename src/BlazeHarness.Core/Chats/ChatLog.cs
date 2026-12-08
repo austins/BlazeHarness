@@ -137,7 +137,10 @@ public sealed partial class ChatLog : IChatLog, IDisposable
         _lock.Dispose();
     }
 
-    private string OutputPath(string file) => Path.Combine(Path.GetDirectoryName(_path)!, OutputsFolder, file);
+    private string OutputPath(string file)
+    {
+        return Path.Combine(Path.GetDirectoryName(_path)!, OutputsFolder, file);
+    }
 
     private async Task<ToolResultEvent> StoreOutputAsync(ToolResultEvent result, CancellationToken cancellationToken)
     {

@@ -17,7 +17,10 @@ public sealed class ReadAttachmentToolTests : IDisposable
         _sut = new ReadAttachmentTool(_attachments);
     }
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_ById_ReadsTheFile()
@@ -99,5 +102,8 @@ public sealed class ReadAttachmentToolTests : IDisposable
         _sut.Name.Should().Be("read_attachment");
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

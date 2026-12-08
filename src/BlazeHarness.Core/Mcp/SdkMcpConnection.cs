@@ -77,6 +77,9 @@ internal sealed class SdkMcpConnection : IMcpConnection
 
     /// <inheritdoc />
 #pragma warning disable IDISP007 // The connection owns the client it was given.
-    public ValueTask DisposeAsync() => _client.DisposeAsync();
+    public ValueTask DisposeAsync()
+    {
+        return _client.DisposeAsync();
+    }
 #pragma warning restore IDISP007
 }

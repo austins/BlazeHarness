@@ -38,20 +38,6 @@ public sealed class BackgroundShells : IDisposable
     public event EventHandler? Changed;
 
     /// <summary>
-    /// Gets a snapshot of the commands, oldest first.
-    /// </summary>
-    public IReadOnlyList<BackgroundShellInfo> Jobs
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _jobs.Select(job => job.Info)];
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets or sets the forwarding of the sandboxed commands' ports, or null when this computer can't forward them.
     /// The registry disposes it.
     /// </summary>
@@ -69,11 +55,26 @@ public sealed class BackgroundShells : IDisposable
     }
 
     /// <summary>
+    /// Get a snapshot of the commands.
+    /// </summary>
+    /// <returns>The commands, oldest first.</returns>
+    public IReadOnlyList<BackgroundShellInfo> GetJobs()
+    {
+        lock (_gate)
+        {
+            return [.. _jobs.Select(job => job.Info)];
+        }
+    }
+
+    /// <summary>
     /// Stop a command and everything it started.
     /// </summary>
-    /// <param name="id">The id from <see cref="Jobs"/>.</param>
+    /// <param name="id">The id from <see cref="GetJobs"/>.</param>
     /// <returns>False when there is no running command with that id.</returns>
-    public bool Stop(string id) => Find(id)?.Stop() ?? false;
+    public bool Stop(string id)
+    {
+        return Find(id)?.Stop() ?? false;
+    }
 
     /// <summary>
     /// Stop every command.

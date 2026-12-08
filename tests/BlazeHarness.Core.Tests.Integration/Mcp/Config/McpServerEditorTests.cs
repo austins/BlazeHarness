@@ -257,5 +257,8 @@ public sealed class McpServerEditorTests : IAsyncDisposable
         removed.Should().BeFalse();
     }
 
-    private static McpServerDraft LocalDraft(string name) => new() { IsNew = true, Name = name, Transport = McpTransport.Stdio, Command = "npx" };
+    private static McpServerDraft LocalDraft(string name)
+    {
+        return new() { IsNew = true, Name = name, Transport = McpTransport.Stdio, Command = "npx" };
+    }
 }

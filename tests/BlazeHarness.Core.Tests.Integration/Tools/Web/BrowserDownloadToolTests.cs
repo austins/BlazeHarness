@@ -62,5 +62,8 @@ public sealed class BrowserDownloadToolTests : IDisposable
         result.Should().Be(ToolResult.Error("Nothing was downloaded."));
     }
 
-    private Task<ToolResult> Run(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> Run(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

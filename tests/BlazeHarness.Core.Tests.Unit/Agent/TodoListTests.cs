@@ -134,8 +134,10 @@ public sealed class TodoListTests
         sut.Items.Should().BeEmpty();
     }
 
-    private static ToolCallEntry Call(string id, string json, ToolCallStatus status) =>
-        new(id, TodoList.ToolName, json, string.Empty) { Status = status };
+    private static ToolCallEntry Call(string id, string json, ToolCallStatus status)
+    {
+        return new(id, TodoList.ToolName, json, string.Empty) { Status = status };
+    }
 
     private static ChatMessage CallMessage(string id, string json)
     {
@@ -143,5 +145,8 @@ public sealed class TodoListTests
         return new ChatMessage(ChatRole.Assistant, [new FunctionCallContent(id, TodoList.ToolName, arguments)]);
     }
 
-    private static ChatMessage ResultMessage(string id, string text) => new(ChatRole.Tool, [new FunctionResultContent(id, text)]);
+    private static ChatMessage ResultMessage(string id, string text)
+    {
+        return new(ChatRole.Tool, [new FunctionResultContent(id, text)]);
+    }
 }

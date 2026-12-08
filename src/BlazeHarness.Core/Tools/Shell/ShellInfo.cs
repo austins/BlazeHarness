@@ -67,7 +67,10 @@ public sealed record ShellInfo(string Name, string Executable, bool IsPowerShell
     /// <param name="fileName">The executable's file name, such as <c>git</c>.</param>
     /// <param name="pathVariable">The <c>PATH</c> value.</param>
     /// <returns>The full path of the first match, or null.</returns>
-    public static string? FindOnPath(string fileName, string? pathVariable) => FindAllOnPath(fileName, pathVariable).FirstOrDefault();
+    public static string? FindOnPath(string fileName, string? pathVariable)
+    {
+        return FindAllOnPath(fileName, pathVariable).FirstOrDefault();
+    }
 
     /// <summary>
     /// Get the arguments that make the shell run one command and exit.

@@ -249,7 +249,10 @@ public sealed class SkillSet
         return open;
     }
 
-    private static bool IsNameCharacter(char c) => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-';
+    private static bool IsNameCharacter(char c)
+    {
+        return char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c == '-';
+    }
 
     private static string Shorten(string description)
     {

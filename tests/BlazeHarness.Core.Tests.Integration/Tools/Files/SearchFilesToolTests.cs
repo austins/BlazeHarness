@@ -10,7 +10,10 @@ public sealed class SearchFilesToolTests : IDisposable
     private readonly TempRoot _root = new();
     private readonly SearchFilesTool _sut = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_Regex_ReturnsPathLineAndTrimmedText()
@@ -268,5 +271,8 @@ public sealed class SearchFilesToolTests : IDisposable
         result.Output.Should().Be("a.txt:1: needle");
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

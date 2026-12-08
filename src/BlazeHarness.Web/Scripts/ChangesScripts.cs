@@ -12,5 +12,8 @@ internal sealed class ChangesScripts(IJSRuntime js) : ScriptInterop(js)
     /// Scroll the diff back to its top.
     /// </summary>
     /// <returns>A task that completes when the diff has scrolled.</returns>
-    public ValueTask ResetScrollAsync() => InvokeVoidAsync("bhChanges.resetScroll");
+    public ValueTask ResetScrollAsync()
+    {
+        return InvokeVoidAsync("bhChanges.resetScroll");
+    }
 }

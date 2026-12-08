@@ -22,7 +22,10 @@ public sealed class SandboxPolicyTests : IDisposable
         Directory.CreateDirectory(_toolBin);
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public void Create_Writable_GivesTheWorkingFolderAndScratchWriteAccess()
@@ -237,7 +240,10 @@ public sealed class SandboxPolicyTests : IDisposable
         policy.CommandLine.Should().Be("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command Invoke-Expression $env:BLAZEHARNESS_COMMAND");
     }
 
-    private static string Canonical(string path) => RootedPath.CanonicalRoot(path);
+    private static string Canonical(string path)
+    {
+        return RootedPath.CanonicalRoot(path);
+    }
 
     private SandboxPolicy Create(
         ShellMode mode,

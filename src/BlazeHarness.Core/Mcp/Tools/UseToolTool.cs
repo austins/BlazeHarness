@@ -43,7 +43,10 @@ internal sealed class UseToolTool : IForwardingTool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromMinutes(2);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "name");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "name");
+    }
 
     public async Task<ForwardedCall> ResolveAsync(ToolArguments arguments, CancellationToken cancellationToken)
     {

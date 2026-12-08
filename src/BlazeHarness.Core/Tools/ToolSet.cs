@@ -124,7 +124,10 @@ public sealed class ToolSet
     /// </summary>
     /// <param name="name">The name from a call.</param>
     /// <returns>The tool, or null when there is none with that name.</returns>
-    public ITool? Find(string name) => _byName.GetValueOrDefault(name);
+    public ITool? Find(string name)
+    {
+        return _byName.GetValueOrDefault(name);
+    }
 
     /// <summary>
     /// Run one call, turning every failure the model can react to into an error result.

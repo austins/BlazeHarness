@@ -97,7 +97,10 @@ internal sealed class ShellJobsTool : ITool
             : await OutputAsync(job, arguments.OptionalInt("wait_seconds", 0, MaxWaitSeconds) ?? 0, cancellationToken);
     }
 
-    private static string Report(BackgroundShell job) => $"{job.Output}[{job.Id}: {job.Describe()}]";
+    private static string Report(BackgroundShell job)
+    {
+        return $"{job.Output}[{job.Id}: {job.Describe()}]";
+    }
 
     private static string Status(BackgroundShellInfo job)
     {
@@ -119,7 +122,7 @@ internal sealed class ShellJobsTool : ITool
 
     private string List()
     {
-        var jobs = _background.Jobs;
+        var jobs = _background.GetJobs();
         if (jobs.Count == 0)
         {
             return "No background commands.";

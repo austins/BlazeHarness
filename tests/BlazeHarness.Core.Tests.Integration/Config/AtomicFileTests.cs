@@ -15,7 +15,10 @@ public sealed class AtomicFileTests : IDisposable
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public void Write_ExistingFile_ReplacesItAndLeavesNoTempFile()

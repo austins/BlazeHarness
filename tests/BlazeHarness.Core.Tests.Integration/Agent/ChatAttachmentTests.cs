@@ -96,7 +96,7 @@ public sealed class ChatAttachmentTests : IDisposable
         var sent = client.Requests.Single().Single(m => m.Role == ChatRole.User);
         sent.Contents.OfType<DataContent>().Should().BeEmpty();
         sent.Text.Should().Contain("this model can't view images");
-        sut.History[0].Contents.OfType<DataContent>().Should().ContainSingle();
+        sut.GetHistory()[0].Contents.OfType<DataContent>().Should().ContainSingle();
     }
 
     [Fact]
@@ -116,10 +116,10 @@ public sealed class ChatAttachmentTests : IDisposable
         var kept = first.Entries[1].ToolCalls.Single().Images.Should().ContainSingle().Subject;
         _attachments.Find(kept.Id).Should().NotBeNull();
         _log.Events.OfType<ToolResultEvent>().Single().Images.Should().Equal(kept);
-        first.History[3].Text.Should().Contain($"attachment {kept.Id}");
+        first.GetHistory()[3].Text.Should().Contain($"attachment {kept.Id}");
         client.Requests[1][^1].Contents.OfType<DataContent>().Single().Data.ToArray().Should().Equal(PngBytes);
-        var picture = restored.History[3];
-        picture.Text.Should().Be(first.History[3].Text);
+        var picture = restored.GetHistory()[3];
+        picture.Text.Should().Be(first.GetHistory()[3].Text);
         picture.Contents.OfType<DataContent>().Single().Data.ToArray().Should().Equal(PngBytes);
     }
 
@@ -138,7 +138,7 @@ public sealed class ChatAttachmentTests : IDisposable
         var sent = client.Requests[1][^1];
         sent.Contents.OfType<DataContent>().Should().BeEmpty();
         sent.Text.Should().Contain("this model can't view images");
-        sut.History[3].Contents.OfType<DataContent>().Should().ContainSingle();
+        sut.GetHistory()[3].Contents.OfType<DataContent>().Should().ContainSingle();
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class ChatAttachmentTests : IDisposable
 
         // Assert
         restored.Entries[0].Attachments.Should().Equal(first.Entries[0].Attachments);
-        restored.History[0].Text.Should().Be(first.History[0].Text);
+        restored.GetHistory()[0].Text.Should().Be(first.GetHistory()[0].Text);
     }
 
     [Fact]

@@ -14,7 +14,10 @@ public sealed class ShellInfoTests : IDisposable
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public void Detect_WindowsWithPwshAndPowerShell_PrefersPwsh()

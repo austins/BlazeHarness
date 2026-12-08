@@ -114,5 +114,8 @@ public sealed class ChatRunnerTests
         history.Should().ContainSingle();
     }
 
-    private static ChatResponseUpdate Update(AIContent content) => new(ChatRole.Assistant, [content]);
+    private static ChatResponseUpdate Update(AIContent content)
+    {
+        return new(ChatRole.Assistant, [content]);
+    }
 }

@@ -268,9 +268,15 @@ public sealed class McpManagerOfferTests : IAsyncLifetime
         forwarded.ArgumentsJson.Should().Be(expected);
     }
 
-    private static ToolArguments Args(string json) => ToolArguments.Parse(json);
+    private static ToolArguments Args(string json)
+    {
+        return ToolArguments.Parse(json);
+    }
 
-    private static McpToolInfo Tool(string name, string description = "Does it.") => new(name, description, """{"type":"object","properties":{}}""");
+    private static McpToolInfo Tool(string name, string description = "Does it.")
+    {
+        return new(name, description, """{"type":"object","properties":{}}""");
+    }
 
     private void Serve(string command, params McpToolInfo[] tools)
     {

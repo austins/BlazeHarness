@@ -71,7 +71,10 @@ public sealed class ReadFileTool : ITool
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, PathArgument);
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, PathArgument);
+    }
 
     /// <inheritdoc />
     public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)

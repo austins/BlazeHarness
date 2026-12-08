@@ -16,10 +16,15 @@ internal sealed class GatedChatClient : IChatClient
 #pragma warning restore VSTHRD003
 
     /// <summary>Let the rest of the reply stream.</summary>
-    public void Release() => _gate.TrySetResult();
+    public void Release()
+    {
+        _gate.TrySetResult();
+    }
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
-        => throw new NotSupportedException();
+    {
+        throw new NotSupportedException();
+    }
 
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages,
@@ -32,7 +37,10 @@ internal sealed class GatedChatClient : IChatClient
         yield return new ChatResponseUpdate(ChatRole.Assistant, [new TextContent("lo")]);
     }
 
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    public object? GetService(Type serviceType, object? serviceKey = null)
+    {
+        return null;
+    }
 
     public void Dispose()
     {

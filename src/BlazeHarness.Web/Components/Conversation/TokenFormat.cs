@@ -72,6 +72,8 @@ public static class TokenFormat
             : Duration(elapsed);
     }
 
-    private static string Unit(string key, string value) =>
-        ResourceMessageFormatter.Web.Format(key, new Dictionary<string, object?> { ["value"] = value });
+    private static string Unit(string key, string value)
+    {
+        return ResourceMessageFormatter.Web.Format(key, new Dictionary<string, object?> { ["value"] = value });
+    }
 }

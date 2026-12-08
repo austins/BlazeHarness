@@ -28,7 +28,7 @@ public sealed class ChatQueueTests
 
         // Assert
         accepted.Should().BeFalse();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class ChatQueueTests
 
         // Assert
         accepted.Should().BeFalse();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ChatQueueTests
         // Assert
         first.Should().BeTrue();
         second.Should().BeTrue();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
         sut.Entries.Select(e => e.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant);
         sut.Entries[2].Text.Should().Be("one\n\ntwo");
         sut.Entries[2].Origin.Should().Be(UserMessageOrigin.Steer);
@@ -102,7 +102,7 @@ public sealed class ChatQueueTests
 
         // Assert
         accepted.Should().BeTrue();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
         sut.Entries.Select(e => e.Text).Should().Equal("hi", string.Empty, "fin", "later", "next");
         client.Requests[1].Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool);
     }
@@ -151,7 +151,7 @@ public sealed class ChatQueueTests
 
         // Assert
         sut.Entries.Select(e => (e.Role, e.Text, e.Origin)).Should().Equal(live.Entries.Select(e => (e.Role, e.Text, e.Origin)));
-        sut.History.Select(m => (m.Role, m.Text)).Should().Equal(live.History.Select(m => (m.Role, m.Text)));
+        sut.GetHistory().Select(m => (m.Role, m.Text)).Should().Equal(live.GetHistory().Select(m => (m.Role, m.Text)));
         sut.Entries.Select(e => e.HistoryIndex).Should().Equal(live.Entries.Select(e => e.HistoryIndex));
     }
 
@@ -186,7 +186,7 @@ public sealed class ChatQueueTests
         sut.Entries.Select(e => e.Text).Should().Equal("hi", "first", "after", "second");
         sut.Entries[2].Origin.Should().Be(UserMessageOrigin.Steer);
         sut.IsRunning.Should().BeFalse();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
     }
 
     [Fact]
@@ -207,10 +207,10 @@ public sealed class ChatQueueTests
 
         // Assert
         client.Requests.Should().HaveCount(1);
-        sut.Queued.Should().Equal(new QueuedMessage("keep me", QueueMode.Steer));
+        sut.GetQueued().Should().Equal(new QueuedMessage("keep me", QueueMode.Steer));
         sut.Entries.Should().NotContain(e => e.Origin == UserMessageOrigin.Steer);
         sut.TakeQueued().Should().Equal("keep me");
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public sealed class ChatQueueTests
         // Act
         var otherText = sut.RemoveQueued(0, "other");
         var pastTheEnd = sut.RemoveQueued(1, "one");
-        var queued = sut.Queued;
+        var queued = sut.GetQueued();
         release.SetResult();
         await turn.Bounded();
 
@@ -305,7 +305,7 @@ public sealed class ChatQueueTests
             (ChatRole.Assistant, EntryStatus.Cancelled));
         _log.Events.OfType<AssistantEndEvent>().Select(e => e.EntryId).Should().OnlyHaveUniqueItems();
         sut.Entries.Select(e => (e.Role, e.Text, e.Status)).Should().Equal(live.Entries.Select(e => (e.Role, e.Text, e.Status)));
-        sut.History.Select(m => (m.Role, m.Text)).Should().Equal(live.History.Select(m => (m.Role, m.Text)));
+        sut.GetHistory().Select(m => (m.Role, m.Text)).Should().Equal(live.GetHistory().Select(m => (m.Role, m.Text)));
         live.CanRetry.Should().BeTrue();
     }
 
@@ -329,7 +329,7 @@ public sealed class ChatQueueTests
         // Assert
         client.Requests[^1].Select(m => m.Text).Should().NotContain("stale");
         sut.Entries.Should().NotContain(e => e.Origin == UserMessageOrigin.Steer);
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
     }
 
     [Fact]

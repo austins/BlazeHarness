@@ -44,7 +44,10 @@ internal sealed partial class SearchOrchestrator
     /// </summary>
     /// <param name="id">The provider id.</param>
     /// <returns>The status, or null when the provider has not been used yet.</returns>
-    public WebProviderStatus? StatusOf(string id) => _status.GetValueOrDefault(id);
+    public WebProviderStatus? StatusOf(string id)
+    {
+        return _status.GetValueOrDefault(id);
+    }
 
     /// <summary>
     /// Search with the enabled providers.
@@ -140,7 +143,10 @@ internal sealed partial class SearchOrchestrator
             .Build();
     }
 
-    private static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+    private static TimeSpan Min(TimeSpan a, TimeSpan b)
+    {
+        return a < b ? a : b;
+    }
 
     private async Task<(ProviderReport Report, IReadOnlyList<SearchResult> Results)> RunAsync(Slot slot, string query, int maxResults, CancellationToken cancellationToken)
     {

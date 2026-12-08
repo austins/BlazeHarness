@@ -77,12 +77,18 @@ public sealed partial class JsonFileStore<T> : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _file.Dispose();
+    public void Dispose()
+    {
+        _file.Dispose();
+    }
 
     /// <summary>
     /// Read the file again after an edit made outside the app, and raise <see cref="ExternalChange"/> when it holds a new valid value.
     /// </summary>
-    internal void OnExternalChange() => _file.OnExternalChange();
+    internal void OnExternalChange()
+    {
+        _file.OnExternalChange();
+    }
 
     private T? ParseInitial(string? text)
     {

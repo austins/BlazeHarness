@@ -46,7 +46,10 @@ internal sealed class WindowsProcessJob : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _handle.Dispose();
+    public void Dispose()
+    {
+        _handle.Dispose();
+    }
 
     internal void Assign(Process process)
     {
@@ -56,7 +59,10 @@ internal sealed class WindowsProcessJob : IDisposable
         }
     }
 
-    internal void Kill() => _ = Terminate(_handle, 1);
+    internal void Kill()
+    {
+        _ = Terminate(_handle, 1);
+    }
 
 #pragma warning disable SYSLIB1054 // These small Windows bindings avoid enabling unsafe code for the project.
     [DllImport("kernel32.dll", EntryPoint = "CreateJobObjectW", CharSet = CharSet.Unicode, SetLastError = true)]

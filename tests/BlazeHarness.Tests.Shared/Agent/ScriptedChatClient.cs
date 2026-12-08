@@ -31,7 +31,10 @@ public sealed class ScriptedChatClient : IChatClient
     /// <summary>Create an update that carries assistant text.</summary>
     /// <param name="text">The text.</param>
     /// <returns>The update.</returns>
-    public static ChatResponseUpdate Text(string text) => new(ChatRole.Assistant, [new TextContent(text)]);
+    public static ChatResponseUpdate Text(string text)
+    {
+        return new(ChatRole.Assistant, [new TextContent(text)]);
+    }
 
     /// <summary>Create an update that asks for a tool call.</summary>
     /// <param name="callId">The call's identifier.</param>
@@ -62,7 +65,10 @@ public sealed class ScriptedChatClient : IChatClient
     public Task<ChatResponse> GetResponseAsync(
         IEnumerable<ChatMessage> messages,
         ChatOptions? options = null,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        throw new NotSupportedException();
+    }
 
     /// <inheritdoc />
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
@@ -95,7 +101,10 @@ public sealed class ScriptedChatClient : IChatClient
     }
 
     /// <inheritdoc />
-    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+    public object? GetService(Type serviceType, object? serviceKey = null)
+    {
+        return null;
+    }
 
     /// <inheritdoc />
     public void Dispose()

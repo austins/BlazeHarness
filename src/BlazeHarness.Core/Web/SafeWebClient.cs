@@ -49,7 +49,10 @@ internal sealed class SafeWebClient : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _client.Dispose();
+    public void Dispose()
+    {
+        _client.Dispose();
+    }
 
     /// <summary>
     /// Download an address.
@@ -138,7 +141,10 @@ internal sealed class SafeWebClient : IDisposable
         throw last ?? new SocketException((int)SocketError.HostUnreachable);
     }
 
-    private static bool IsRedirect(HttpStatusCode status) => status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    private static bool IsRedirect(HttpStatusCode status)
+    {
+        return status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    }
 
     private static Uri RedirectTarget(Uri current, HttpResponseMessage response)
     {

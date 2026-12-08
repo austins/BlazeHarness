@@ -69,5 +69,8 @@ public sealed class WebCacheTests
         _sut.Find("one", address).Should().BeNull();
     }
 
-    private static CachedPage Page(Uri address) => new(address, new ExtractedDocument("t", "text", []));
+    private static CachedPage Page(Uri address)
+    {
+        return new(address, new ExtractedDocument("t", "text", []));
+    }
 }

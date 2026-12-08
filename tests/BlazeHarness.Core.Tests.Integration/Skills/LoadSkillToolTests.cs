@@ -24,7 +24,10 @@ public sealed class LoadSkillToolTests : IDisposable
         _sut = new LoadSkillTool(new SkillSet([new SkillInfo("report", "Write reports.", _folder, SkillSource.App)]));
     }
 
-    public void Dispose() => _folders.Dispose();
+    public void Dispose()
+    {
+        _folders.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_NameOnly_ReturnsTheFolderFilesAndInstructionsWithoutFrontMatter()
@@ -322,7 +325,13 @@ public sealed class LoadSkillToolTests : IDisposable
         return new LoadSkillTool(skills, started);
     }
 
-    private Task<ToolResult> RunAsync(LoadSkillTool tool, object args) => tool.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(LoadSkillTool tool, object args)
+    {
+        return tool.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+    }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+    }
 }

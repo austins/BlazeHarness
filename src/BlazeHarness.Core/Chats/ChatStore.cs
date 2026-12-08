@@ -94,21 +94,30 @@ public sealed partial class ChatStore : IDisposable
     /// </summary>
     /// <param name="id">The chat id.</param>
     /// <returns>The folder path, which may not exist yet.</returns>
-    public string ShellDirectory(string id) => _paths.ChatShellDirectory(id);
+    public string ShellDirectory(string id)
+    {
+        return _paths.ChatShellDirectory(id);
+    }
 
     /// <summary>
     /// Get the folder where a chat without a folder works: the model's working directory and the only place it may write there.
     /// </summary>
     /// <param name="id">The chat id.</param>
     /// <returns>The folder path, which may not exist yet.</returns>
-    public string OutputsDirectory(string id) => _paths.ChatOutputsDirectory(id);
+    public string OutputsDirectory(string id)
+    {
+        return _paths.ChatOutputsDirectory(id);
+    }
 
     /// <summary>
     /// Get the folder a chat keeps its attached files in.
     /// </summary>
     /// <param name="id">The chat id.</param>
     /// <returns>The full path.</returns>
-    public string AttachmentsDirectory(string id) => _paths.ChatAttachmentsDirectory(id);
+    public string AttachmentsDirectory(string id)
+    {
+        return _paths.ChatAttachmentsDirectory(id);
+    }
 
     /// <summary>
     /// Get the message log of a chat.
@@ -336,7 +345,10 @@ public sealed partial class ChatStore : IDisposable
         }
     }
 
-    private void RaiseChanged(string id) => Changed?.Invoke(this, new ChatStoreChangedEventArgs(id));
+    private void RaiseChanged(string id)
+    {
+        Changed?.Invoke(this, new ChatStoreChangedEventArgs(id));
+    }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Skipping chat {Chat}: its metadata could not be read.")]
     private partial void LogUnreadableChat(Exception ex, string chat);

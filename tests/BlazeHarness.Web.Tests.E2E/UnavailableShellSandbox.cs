@@ -12,6 +12,8 @@ internal sealed class UnavailableShellSandbox : IShellSandbox
     public SandboxStatus Status { get; } = SandboxStatus.Unavailable("The sandbox is off in UI tests.");
 
     /// <inheritdoc />
-    public Task<IShellProcess> StartAsync(ShellLaunch launch, CancellationToken cancellationToken) =>
+    public Task<IShellProcess> StartAsync(ShellLaunch launch, CancellationToken cancellationToken)
+    {
         throw new InvalidOperationException(Status.Detail);
+    }
 }

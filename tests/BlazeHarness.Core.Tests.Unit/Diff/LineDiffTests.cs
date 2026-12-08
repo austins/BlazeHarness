@@ -113,13 +113,18 @@ public sealed class LineDiffTests
         lines.Skip(2500).Should().OnlyContain(l => l.Kind == DiffKind.Added);
     }
 
-    private static string Render(IReadOnlyList<DiffLine> lines) =>
-        string.Join('|', lines.Select(l => Sign(l.Kind) + l.Text));
-
-    private static string Sign(DiffKind kind) => kind switch
+    private static string Render(IReadOnlyList<DiffLine> lines)
     {
-        DiffKind.Added => "+",
-        DiffKind.Removed => "-",
-        _ => " ",
-    };
+        return string.Join('|', lines.Select(l => Sign(l.Kind) + l.Text));
+    }
+
+    private static string Sign(DiffKind kind)
+    {
+        return kind switch
+        {
+            DiffKind.Added => "+",
+            DiffKind.Removed => "-",
+            _ => " ",
+        };
+    }
 }

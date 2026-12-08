@@ -60,8 +60,10 @@ public static class LineDiff
         return lines;
     }
 
-    private static string[] Split(string text) =>
-        text.Length == 0 ? [] : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+    private static string[] Split(string text)
+    {
+        return text.Length == 0 ? [] : text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+    }
 
     private static void Middle(ReadOnlySpan<string> before, ReadOnlySpan<string> after, List<DiffLine> lines)
     {

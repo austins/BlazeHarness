@@ -78,10 +78,16 @@ internal sealed class SendToChatTool : ISendToChatTool
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, ChatArgument);
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, ChatArgument);
+    }
 
     /// <inheritdoc />
-    public SendToChatResolution Plan(JsonElement arguments) => Resolve(new ToolArguments(arguments));
+    public SendToChatResolution Plan(JsonElement arguments)
+    {
+        return Resolve(new ToolArguments(arguments));
+    }
 
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)

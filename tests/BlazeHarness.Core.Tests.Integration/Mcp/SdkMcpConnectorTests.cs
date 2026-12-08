@@ -33,7 +33,10 @@ public sealed class SdkMcpConnectorTests : IDisposable
     private readonly TempFolder _temp = new("bh-mcp-stdio-");
     private readonly SdkMcpConnector _sut = new(NullLoggerFactory.Instance);
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact(Skip = PythonSkip, SkipUnless = nameof(TestPython.IsAvailable), SkipType = typeof(TestPython))]
     public async Task ConnectAsync_StdioServer_ListsAndCallsItsTools()

@@ -36,7 +36,9 @@ public static class ChatClientFactory
     /// <param name="httpClient">The HTTP client used for transport. The caller owns it and must keep it alive as long as the client.</param>
     /// <returns>A client that streams chat completions from the provider.</returns>
     public static IChatClient Create(ProviderConfig provider, string modelId, string? apiKey, HttpClient httpClient)
-        => Create(provider, modelId, apiKey, httpClient, new ClientRetryPolicy(MaxRetries));
+    {
+        return Create(provider, modelId, apiKey, httpClient, new ClientRetryPolicy(MaxRetries));
+    }
 
     /// <summary>
     /// Build the options for a short helper request, such as a title or a summary, that should not think.

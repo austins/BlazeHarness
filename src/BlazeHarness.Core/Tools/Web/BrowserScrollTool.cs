@@ -39,11 +39,17 @@ internal sealed class BrowserScrollTool : IWebTool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(60);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "direction");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "direction");
+    }
 
     /// <inheritdoc />
     /// <remarks>The page was opened by an approved browser_navigate; scrolling stays inside that page.</remarks>
-    public WebRequest? Describe(JsonElement arguments) => null;
+    public WebRequest? Describe(JsonElement arguments)
+    {
+        return null;
+    }
 
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
     {

@@ -17,7 +17,10 @@ public sealed class GitChangeReverterTests : IDisposable
 
     public static bool CanUseSymlinks => TestGit.IsAvailable && SymlinkSupport.CanCreate;
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+    }
 
     [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
     public async Task RevertFileAsync_UntrackedFile_DeletesIt()
@@ -556,12 +559,20 @@ public sealed class GitChangeReverterTests : IDisposable
         await TestGit.RunAsync(_folder.Root, "commit", "-q", "-m", "lines");
     }
 
-    private Task WriteAsync(string path, string content) => File.WriteAllTextAsync(_folder.Combine(path), content, TestContext.Current.CancellationToken);
+    private Task WriteAsync(string path, string content)
+    {
+        return File.WriteAllTextAsync(_folder.Combine(path), content, TestContext.Current.CancellationToken);
+    }
 
-    private async Task<string> ReadAsync(string path) => await File.ReadAllTextAsync(_folder.Combine(path), TestContext.Current.CancellationToken);
+    private async Task<string> ReadAsync(string path)
+    {
+        return await File.ReadAllTextAsync(_folder.Combine(path), TestContext.Current.CancellationToken);
+    }
 
     private async Task<GitStatus> StatusAsync(GitChangeScope scope)
-        => (await _reader.GetStatusAsync(_folder.Root, scope, TestContext.Current.CancellationToken).Bounded())!;
+    {
+        return (await _reader.GetStatusAsync(_folder.Root, scope, TestContext.Current.CancellationToken).Bounded())!;
+    }
 
     private async Task<(GitStatus Status, GitChangedFile File)> StatusOfAsync(string path, GitChangeScope scope = GitChangeScope.All)
     {

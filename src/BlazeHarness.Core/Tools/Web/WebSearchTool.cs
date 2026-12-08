@@ -40,7 +40,10 @@ internal sealed class WebSearchTool : IWebTool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(60);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "query");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "query");
+    }
 
     public WebRequest? Describe(JsonElement arguments)
     {

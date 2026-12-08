@@ -119,7 +119,10 @@ internal static class McpToolRanker
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The words, with common filler words left out.</returns>
-    internal static List<string> Tokenize(string text) => SearchWords.Tokenize(text, StopWords);
+    internal static List<string> Tokenize(string text)
+    {
+        return SearchWords.Tokenize(text, StopWords);
+    }
 
     private static List<(string Term, double Weight)> QueryTerms(string query)
     {

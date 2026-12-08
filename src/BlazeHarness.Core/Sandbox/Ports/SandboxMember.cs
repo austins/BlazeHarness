@@ -57,10 +57,16 @@ internal sealed class SandboxMember : IDisposable
     /// <param name="process">The started command.</param>
     /// <param name="cancellationToken">Stops the wait.</param>
     /// <returns>A task that completes once the command may start.</returns>
-    public Task AttachAsync(IShellProcess process, CancellationToken cancellationToken) => _owner.AttachAsync(this, process, cancellationToken);
+    public Task AttachAsync(IShellProcess process, CancellationToken cancellationToken)
+    {
+        return _owner.AttachAsync(this, process, cancellationToken);
+    }
 
     /// <summary>
     /// Stop forwarding to and from the command.
     /// </summary>
-    public void Dispose() => _owner.Leave(this);
+    public void Dispose()
+    {
+        _owner.Leave(this);
+    }
 }

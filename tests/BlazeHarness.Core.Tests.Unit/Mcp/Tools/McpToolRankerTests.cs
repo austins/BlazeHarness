@@ -85,5 +85,7 @@ public sealed class McpToolRankerTests
     }
 
     private static McpToolListing Listing(string server, string tool, string description, string schema = """{"type":"object","properties":{}}""")
-        => new($"{server}__{tool}", server, tool, description, schema);
+    {
+        return new($"{server}__{tool}", server, tool, description, schema);
+    }
 }

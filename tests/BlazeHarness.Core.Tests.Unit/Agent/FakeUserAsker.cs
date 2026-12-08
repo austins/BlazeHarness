@@ -18,7 +18,10 @@ internal sealed class FakeUserAsker : IUserAsker
     /// <summary>Create a user who gives the same answer every time.</summary>
     /// <param name="answer">The answer to give.</param>
     /// <returns>The fake user.</returns>
-    public static FakeUserAsker Always(UserAnswer answer) => new((_, _, _) => Task.FromResult(answer));
+    public static FakeUserAsker Always(UserAnswer answer)
+    {
+        return new((_, _, _) => Task.FromResult(answer));
+    }
 
     public Task<UserAnswer> AskAsync(string callId, UserQuestion question, CancellationToken cancellationToken)
     {

@@ -119,7 +119,10 @@ public sealed class ConversationContext
     /// with a short reply after the summary when the first kept message is from the user.
     /// Large tool results before the trim boundary are stubs in new messages; the messages of the list are never changed.
     /// </returns>
-    public IList<ChatMessage> View(IList<ChatMessage> messages) => BuildView(messages, _stubbedBefore);
+    public IList<ChatMessage> View(IList<ChatMessage> messages)
+    {
+        return BuildView(messages, _stubbedBefore);
+    }
 
     /// <summary>
     /// Record the prompt size the server reported for a request.
@@ -166,7 +169,10 @@ public sealed class ConversationContext
     /// <summary>
     /// Stop compacting for the rest of this context, after a failure, so each model call doesn't repeat it.
     /// </summary>
-    public void Suspend() => _suspended = true;
+    public void Suspend()
+    {
+        _suspended = true;
+    }
 
     /// <summary>
     /// Get whether compaction failed and the request has grown past what the model can take, so sending it would fail.

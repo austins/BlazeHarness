@@ -79,7 +79,10 @@ internal static partial class McpConfigParser
         return new McpParseResult(parsed, errors);
     }
 
-    private static McpParseResult Failed(string error) => new([], [error]);
+    private static McpParseResult Failed(string error)
+    {
+        return new([], [error]);
+    }
 
     private static string? TryParseServer(string name, JsonNode? node, out McpServerConfig? server)
     {
@@ -169,8 +172,10 @@ internal static partial class McpConfigParser
         }
     }
 
-    private static bool IsWebAddress(string text) =>
-        Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+    private static bool IsWebAddress(string text)
+    {
+        return Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+    }
 
     private static string? ReadString(JsonObject fields, string key, ref string? value)
     {

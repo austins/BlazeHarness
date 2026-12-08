@@ -18,7 +18,9 @@ public static class SecretStoreFactory
     /// <param name="cancellationToken">A token to cancel probing for the OS store.</param>
     /// <returns>The store. The caller owns it and must dispose it.</returns>
     public static Task<ISecretStore> CreateAsync(AppPaths paths, CancellationToken cancellationToken = default)
-        => CreateAsync(paths, null, cancellationToken);
+    {
+        return CreateAsync(paths, null, cancellationToken);
+    }
 
     /// <summary>
     /// Create the best secret store available on this machine.

@@ -37,7 +37,10 @@ internal sealed class FakeTool : ITool
     /// <summary>Gets how many calls started.</summary>
     public int Started { get; private set; }
 
-    public string Summarize(JsonElement arguments) => $"fake {Name}";
+    public string Summarize(JsonElement arguments)
+    {
+        return $"fake {Name}";
+    }
 
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
     {

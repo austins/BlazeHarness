@@ -14,5 +14,8 @@ public sealed record SandboxStatus(bool IsAvailable, string Name, string Detail,
     /// </summary>
     /// <param name="reason">Why there is none.</param>
     /// <returns>The status.</returns>
-    public static SandboxStatus Unavailable(string reason) => new(false, string.Empty, reason);
+    public static SandboxStatus Unavailable(string reason)
+    {
+        return new(false, string.Empty, reason);
+    }
 }

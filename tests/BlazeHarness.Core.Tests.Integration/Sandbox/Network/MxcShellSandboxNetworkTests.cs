@@ -23,7 +23,10 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
 
     public static bool IsAvailableOnLinux => OperatingSystem.IsLinux() && SandboxSupport.IsAvailable;
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_AsksTheGateForTheHostAndExplainsTheRefusal()
@@ -129,7 +132,10 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
 
         public IReadOnlyList<string> Hosts => [.. _hosts];
 
-        public IReadOnlyList<string> Refusals => [.. _hosts.Select(host => $"{host} is not allowed.")];
+        public IReadOnlyList<string> GetRefusals()
+        {
+            return [.. _hosts.Select(host => $"{host} is not allowed.")];
+        }
 
         public Task<NetworkAccess> RequestAsync(string host, CancellationToken cancellationToken)
         {

@@ -46,7 +46,7 @@ public sealed class BackgroundShellTests : IDisposable
         // Assert
         result.IsError.Should().BeTrue();
         result.Output.Should().StartWith("hello").And.Contain("bg1 ended right after it started: exited with code 3");
-        _background.Jobs.Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Exited);
+        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Exited);
     }
 
     [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
@@ -58,7 +58,7 @@ public sealed class BackgroundShellTests : IDisposable
         // Assert
         result.IsError.Should().BeFalse();
         result.Output.Should().StartWith("up").And.Contain("Started in the background as bg1").And.Contain("120 seconds").And.NotContain("own network");
-        _background.Jobs.Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Running);
+        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Running);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class BackgroundShellTests : IDisposable
         await _time.AdvanceUntilAsync(EndAsync(job), Step);
 
         // Assert
-        _background.Jobs.Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.TimedOut);
+        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.TimedOut);
         job.Describe().Should().Contain("10-second time limit");
     }
 
@@ -124,7 +124,7 @@ public sealed class BackgroundShellTests : IDisposable
         // Assert
         result.IsError.Should().BeTrue();
         result.Output.Should().Contain("This command was not run").And.Contain("shell_jobs");
-        _background.Jobs.Should().HaveCount(BackgroundShells.MaxRunning);
+        _background.GetJobs().Should().HaveCount(BackgroundShells.MaxRunning);
     }
 
     [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
@@ -139,7 +139,7 @@ public sealed class BackgroundShellTests : IDisposable
         await _time.AdvanceUntilAsync(EndAsync(job), Step);
 
         // Assert
-        _background.Jobs.Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
+        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
     }
 
     [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
@@ -154,7 +154,7 @@ public sealed class BackgroundShellTests : IDisposable
         // Assert
         result.IsError.Should().BeTrue();
         result.Output.Should().Contain("closing");
-        _background.Jobs.Should().BeEmpty();
+        _background.GetJobs().Should().BeEmpty();
     }
 
     [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
@@ -165,7 +165,7 @@ public sealed class BackgroundShellTests : IDisposable
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _background.Changed += (_, _) =>
         {
-            if (_background.Jobs.Count == 1 && _background.Jobs[0].Status == BackgroundShellStatus.Stopped)
+            if (_background.GetJobs().Count == 1 && _background.GetJobs()[0].Status == BackgroundShellStatus.Stopped)
             {
                 ended.TrySetResult();
             }
@@ -191,7 +191,7 @@ public sealed class BackgroundShellTests : IDisposable
         }
 
         // Act
-        var jobs = _background.Jobs;
+        var jobs = _background.GetJobs();
 
         // Assert
         jobs.Should().HaveCount(BackgroundShells.MaxKept);
@@ -263,7 +263,7 @@ public sealed class BackgroundShellTests : IDisposable
         // Assert
         result.IsError.Should().BeFalse();
         result.Output.Should().StartWith("Stopped bg1.").And.EndWith("[bg1: stopped]");
-        _background.Jobs.Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
+        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
     }
 
     [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
@@ -347,7 +347,7 @@ public sealed class BackgroundShellTests : IDisposable
 
     private async Task<ToolResult> StartSleepAsync(int timeoutSeconds = 3600)
     {
-        var id = string.Create(CultureInfo.InvariantCulture, $"bg{_background.Jobs.Count + 1}");
+        var id = string.Create(CultureInfo.InvariantCulture, $"bg{_background.GetJobs().Count + 1}");
         var run = RunShellAsync(new { command = "echo up; sleep 300", background = true, timeout_seconds = timeoutSeconds });
         await WaitForOutputAsync(id);
         return await _time.AdvanceUntilAsync(run, Step);
@@ -362,7 +362,13 @@ public sealed class BackgroundShellTests : IDisposable
         }
     }
 
-    private Task<ToolResult> RunShellAsync(object args) => _shell.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunShellAsync(object args)
+    {
+        return _shell.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    }
 
-    private Task<ToolResult> RunJobsAsync(object args) => _jobs.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunJobsAsync(object args)
+    {
+        return _jobs.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    }
 }

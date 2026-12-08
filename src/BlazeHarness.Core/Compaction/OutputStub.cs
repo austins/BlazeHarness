@@ -69,14 +69,18 @@ internal static class OutputStub
     /// </summary>
     /// <param name="callId">The ID of the call.</param>
     /// <returns>The stub, which names the call so its output can be read again.</returns>
-    public static string Text(string callId) =>
-        $"{Marker} To read it again, call {SearchChatTool.ToolName} with ref \"{callId}\", or repeat the call (read the file or run the command again).]";
+    public static string Text(string callId)
+    {
+        return $"{Marker} To read it again, call {SearchChatTool.ToolName} with ref \"{callId}\", or repeat the call (read the file or run the command again).]";
+    }
 
     /// <summary>
     /// Get whether a result is a stub, after an error line or not.
     /// </summary>
     /// <param name="result">The result.</param>
     /// <returns>True when the result is or ends with a stub.</returns>
-    public static bool IsStub(string? result) =>
-        result is not null && (result.StartsWith(Marker, StringComparison.Ordinal) || result.Contains("\n" + Marker, StringComparison.Ordinal));
+    public static bool IsStub(string? result)
+    {
+        return result is not null && (result.StartsWith(Marker, StringComparison.Ordinal) || result.Contains("\n" + Marker, StringComparison.Ordinal));
+    }
 }

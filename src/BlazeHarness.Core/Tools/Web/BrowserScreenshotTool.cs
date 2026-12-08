@@ -64,7 +64,10 @@ public sealed class BrowserScreenshotTool : ITool
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(60);
 
     /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, PathArgument);
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, PathArgument);
+    }
 
     /// <inheritdoc />
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)

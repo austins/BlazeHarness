@@ -62,7 +62,10 @@ internal sealed class SearchFilesTool : ITool
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(60);
 
     /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "pattern");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "pattern");
+    }
 
     /// <inheritdoc />
     public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)

@@ -158,15 +158,18 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    private static string Abbreviation(LogLevel level) => level switch
+    private static string Abbreviation(LogLevel level)
     {
-        LogLevel.Trace => "TRC",
-        LogLevel.Debug => "DBG",
-        LogLevel.Information => "INF",
-        LogLevel.Warning => "WRN",
-        LogLevel.Error => "ERR",
-        _ => "CRT",
-    };
+        return level switch
+        {
+            LogLevel.Trace => "TRC",
+            LogLevel.Debug => "DBG",
+            LogLevel.Information => "INF",
+            LogLevel.Warning => "WRN",
+            LogLevel.Error => "ERR",
+            _ => "CRT",
+        };
+    }
 
     /// <summary>
     /// Create the log folder, delete expired files and open the day's log on its first entry.
@@ -228,7 +231,10 @@ public sealed class FileLoggerProvider : ILoggerProvider
             return null;
         }
 
-        public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+        public bool IsEnabled(LogLevel logLevel)
+        {
+            return logLevel != LogLevel.None;
+        }
 
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
         {

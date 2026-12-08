@@ -119,5 +119,8 @@ public sealed class SensitivePaths
         return _folders.Exists(folder => RootedPath.IsInside(folder, path));
     }
 
-    private static string Normalize(string path) => RootedPath.CanonicalRoot(path);
+    private static string Normalize(string path)
+    {
+        return RootedPath.CanonicalRoot(path);
+    }
 }

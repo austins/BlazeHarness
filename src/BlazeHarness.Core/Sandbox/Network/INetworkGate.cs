@@ -6,9 +6,10 @@ namespace BlazeHarness.Core.Sandbox.Network;
 public interface INetworkGate
 {
     /// <summary>
-    /// Gets the hosts the gate has refused so far, each with the reason, so the command's output can say why a connection failed.
+    /// Get the hosts the gate has refused so far, each with the reason, so the command's output can say why a connection failed.
     /// </summary>
-    public IReadOnlyList<string> Refusals { get; }
+    /// <returns>The refusals, in ordinal order.</returns>
+    public IReadOnlyList<string> GetRefusals();
 
     /// <summary>
     /// Decide whether the command may connect to a host.

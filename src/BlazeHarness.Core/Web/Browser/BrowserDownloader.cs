@@ -16,8 +16,10 @@ internal static class BrowserDownloader
     /// <param name="client">The browser-wide protocol session that stays open as long as the page.</param>
     /// <param name="contextId">The page's browser context id.</param>
     /// <returns>A task that completes when downloads are refused.</returns>
-    public static Task DenyAsync(ICDPSession client, string contextId) =>
-        client.SendAsync("Browser.setDownloadBehavior", new { behavior = "deny", browserContextId = contextId });
+    public static Task DenyAsync(ICDPSession client, string contextId)
+    {
+        return client.SendAsync("Browser.setDownloadBehavior", new { behavior = "deny", browserContextId = contextId });
+    }
 
     /// <summary>
     /// Run an action that should start a download and wait for the file to be saved.

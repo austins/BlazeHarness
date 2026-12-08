@@ -14,7 +14,9 @@ internal static class ChatAttachmentsExtensions
         /// <param name="content">The text to save.</param>
         /// <returns>The saved attachment.</returns>
         public Task<AttachmentInfo> SaveAsync(string name, string content)
-            => attachments.SaveAsync(name, Encoding.UTF8.GetBytes(content));
+        {
+            return attachments.SaveAsync(name, Encoding.UTF8.GetBytes(content));
+        }
 
         /// <summary>Save bytes as an attachment.</summary>
         /// <param name="name">The file name to save it under.</param>

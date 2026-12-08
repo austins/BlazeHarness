@@ -34,7 +34,10 @@ internal sealed class NetworkHostGate : INetworkGate
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Refusals => [.. _refusals.Values.Order(StringComparer.Ordinal)];
+    public IReadOnlyList<string> GetRefusals()
+    {
+        return [.. _refusals.Values.Order(StringComparer.Ordinal)];
+    }
 
     /// <inheritdoc />
     public async Task<NetworkAccess> RequestAsync(string host, CancellationToken cancellationToken)

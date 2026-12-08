@@ -119,5 +119,8 @@ public sealed class SdkMcpConnectionTests : IAsyncLifetime
         closed.IsCompletedSuccessfully.Should().BeTrue();
     }
 
-    private static int Add(int a, int b) => a + b;
+    private static int Add(int a, int b)
+    {
+        return a + b;
+    }
 }

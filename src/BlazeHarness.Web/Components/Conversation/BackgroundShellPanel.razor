@@ -2,7 +2,7 @@
 @using BlazeHarness.Web.Resources
 
 @{
-    var running = Running;
+    var running = GetRunningJobs();
 }
 @if (running.Count > 0)
 {
@@ -41,7 +41,10 @@
     [Parameter]
     public BackgroundShells? Shells { get; set; }
 
-    private IReadOnlyList<BackgroundShellInfo> Running => Shells is null ? [] : [.. Shells.Jobs.Where(job => job.Status == BackgroundShellStatus.Running)];
+    private IReadOnlyList<BackgroundShellInfo> GetRunningJobs()
+    {
+        return Shells is null ? [] : [.. Shells.GetJobs().Where(job => job.Status == BackgroundShellStatus.Running)];
+    }
 
     private static string Count(int running) =>
         ResourceMessageFormatter.Web.Format(nameof(WebStrings.BackgroundShellPanelCount), new Dictionary<string, object?> { ["count"] = running });

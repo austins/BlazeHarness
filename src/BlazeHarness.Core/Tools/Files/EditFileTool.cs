@@ -62,7 +62,10 @@ public sealed class EditFileTool : ITool
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(30);
 
     /// <inheritdoc />
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "path");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "path");
+    }
 
     /// <inheritdoc />
     public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
@@ -174,7 +177,10 @@ public sealed class EditFileTool : ITool
         return false;
     }
 
-    private static bool HasUtf16Or32Bom(byte[] bytes) => ToolSupport.HasUnicodeBom(bytes) && !bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble());
+    private static bool HasUtf16Or32Bom(byte[] bytes)
+    {
+        return ToolSupport.HasUnicodeBom(bytes) && !bytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble());
+    }
 
     private static int CountOccurrences(string text, string value)
     {

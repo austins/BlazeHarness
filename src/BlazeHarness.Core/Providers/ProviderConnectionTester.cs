@@ -36,7 +36,9 @@ public static class ProviderConnectionTester
         string? apiKey,
         HttpClient httpClient,
         CancellationToken cancellationToken = default)
-        => TestAsync(provider, apiKey, httpClient, null, cancellationToken);
+    {
+        return TestAsync(provider, apiKey, httpClient, null, cancellationToken);
+    }
 
     /// <summary>
     /// Check that an endpoint is reachable and accepts the credentials.
@@ -130,15 +132,19 @@ public static class ProviderConnectionTester
         return request;
     }
 
-    private static bool IsRedirect(HttpStatusCode status) =>
-        status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    private static bool IsRedirect(HttpStatusCode status)
+    {
+        return status is HttpStatusCode.MovedPermanently or HttpStatusCode.Found or HttpStatusCode.SeeOther or HttpStatusCode.TemporaryRedirect or HttpStatusCode.PermanentRedirect;
+    }
 
-    private static bool SameOriginOrUpgrade(Uri origin, Uri target) =>
-        target.IsAbsoluteUri
+    private static bool SameOriginOrUpgrade(Uri origin, Uri target)
+    {
+        return target.IsAbsoluteUri
         && target.Scheme is "http" or "https"
         && !(origin.Scheme == "https" && target.Scheme == "http")
         && string.Equals(origin.DnsSafeHost, target.DnsSafeHost, StringComparison.OrdinalIgnoreCase)
         && (origin.Port == target.Port || (origin.Scheme == "http" && origin.IsDefaultPort && target.Scheme == "https" && target.IsDefaultPort));
+    }
 
     private static async Task<string?> ReadCappedAsync(HttpContent content, CancellationToken cancellationToken)
     {

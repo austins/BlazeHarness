@@ -112,7 +112,10 @@ internal static class ProjectContextLoader
     /// </summary>
     /// <remarks>A named pipe or device reports zero length, and opening a pipe would block forever.</remarks>
     /// <param name="file">The file to inspect.</param>
-    private static bool HasContent(FileInfo file) => file.Length > 0;
+    private static bool HasContent(FileInfo file)
+    {
+        return file.Length > 0;
+    }
 
     private static async Task<(string Text, bool Truncated)> ReadAsync(string path, int limit, CancellationToken cancellationToken)
     {

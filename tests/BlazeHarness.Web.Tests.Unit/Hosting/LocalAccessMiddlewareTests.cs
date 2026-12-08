@@ -235,11 +235,14 @@ public sealed class LocalAccessMiddlewareTests
         return context;
     }
 
-    private LocalAccessMiddleware CreateAllInterfaces() => new(
+    private LocalAccessMiddleware CreateAllInterfaces()
+    {
+        return new(
         _ =>
         {
             _nextCalled = true;
             return Task.CompletedTask;
         },
         new AccessPolicy(AllowAnyHost: true) { MachineName = "mypc" });
+    }
 }

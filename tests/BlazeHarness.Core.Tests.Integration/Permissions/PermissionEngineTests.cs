@@ -770,12 +770,15 @@ public sealed class PermissionEngineTests : IDisposable
         decision.Verdict.Should().Be(PermissionVerdict.Allow);
     }
 
-    private static ShellTool NewShell() => new(
+    private static ShellTool NewShell()
+    {
+        return new(
         ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false),
         new NoShellSandbox("none"),
         Path.GetTempPath(),
         NoJobs,
         TimeProvider.System);
+    }
 
     private PermissionDecision Evaluate(ITool tool, object arguments)
     {

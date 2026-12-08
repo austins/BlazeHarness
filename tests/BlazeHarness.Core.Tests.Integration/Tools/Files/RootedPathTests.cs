@@ -12,7 +12,10 @@ public sealed class RootedPathTests : IDisposable
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public void TryResolve_RelativePath_ResolvesInsideTheRoot()

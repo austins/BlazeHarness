@@ -9,7 +9,10 @@ public sealed class EditFileToolTests : IDisposable
     private readonly TempRoot _root = new();
     private readonly EditFileTool _sut = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_UniqueMatch_ReplacesIt()
@@ -212,5 +215,8 @@ public sealed class EditFileToolTests : IDisposable
         result.Output.Should().Contain("is empty");
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

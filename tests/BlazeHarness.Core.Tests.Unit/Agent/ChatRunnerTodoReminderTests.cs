@@ -113,10 +113,15 @@ public sealed class ChatRunnerTodoReminderTests
         return client;
     }
 
-    private static bool HasNotice(ChatMessage message, string notice) =>
-        message.Contents.OfType<FunctionResultContent>().Any(r => r.Result is string text && text.EndsWith(ChatRunner.NoticePrefix + notice, StringComparison.Ordinal));
+    private static bool HasNotice(ChatMessage message, string notice)
+    {
+        return message.Contents.OfType<FunctionResultContent>().Any(r => r.Result is string text && text.EndsWith(ChatRunner.NoticePrefix + notice, StringComparison.Ordinal));
+    }
 
-    private static List<ChatMessage> NewHistory() => [new(ChatRole.User, "hi")];
+    private static List<ChatMessage> NewHistory()
+    {
+        return [new(ChatRole.User, "hi")];
+    }
 
     private static ToolSet Tools(bool withTodos = true)
     {

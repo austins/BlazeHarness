@@ -13,7 +13,10 @@ public sealed class WriteFileToolTests : IDisposable
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_NewFileInNewFolders_CreatesIt()
@@ -220,7 +223,13 @@ public sealed class WriteFileToolTests : IDisposable
         lines.Should().BeNull();
     }
 
-    private IReadOnlyList<DiffLine>? Preview(object args) => ((IPreviewsChange)_sut).PreviewChange(TempRoot.Args(args), _root.Context);
+    private IReadOnlyList<DiffLine>? Preview(object args)
+    {
+        return ((IPreviewsChange)_sut).PreviewChange(TempRoot.Args(args), _root.Context);
+    }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

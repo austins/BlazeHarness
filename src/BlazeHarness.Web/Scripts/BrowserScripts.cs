@@ -29,5 +29,8 @@ internal sealed class BrowserScripts(IJSRuntime js) : ScriptInterop(js)
     /// Stop the stream and remove its input handlers.
     /// </summary>
     /// <returns>A task that completes when the stream has stopped.</returns>
-    public ValueTask StopAsync() => InvokeVoidAsync("bhBrowser.stop");
+    public ValueTask StopAsync()
+    {
+        return InvokeVoidAsync("bhBrowser.stop");
+    }
 }

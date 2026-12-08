@@ -11,11 +11,17 @@ public sealed class ChatServiceTodosTests : IDisposable
     private readonly ChatServiceRig _rig = new("bh-svc-todos-", "ok");
     private bool _todosEnabled = true;
 
-    public ChatServiceTodosTests() => _rig.Build(todosEnabled: () => _todosEnabled);
+    public ChatServiceTodosTests()
+    {
+        _rig.Build(todosEnabled: () => _todosEnabled);
+    }
 
     private ChatService Sut => _rig.Service;
 
-    public void Dispose() => _rig.Dispose();
+    public void Dispose()
+    {
+        _rig.Dispose();
+    }
 
     [Fact]
     public async Task SendAsync_TodosOn_OffersTheTodoTool()

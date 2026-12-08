@@ -153,7 +153,7 @@ public sealed partial class ChatService
     {
         if (_live.TryGetValue(id, out var chat))
         {
-            foreach (var job in chat.BackgroundShells.Jobs)
+            foreach (var job in chat.BackgroundShells.GetJobs())
             {
                 chat.BackgroundShells.Stop(job.Id);
             }

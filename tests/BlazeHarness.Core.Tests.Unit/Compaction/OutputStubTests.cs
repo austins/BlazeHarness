@@ -108,5 +108,8 @@ public sealed class OutputStubTests
         isStub.Should().Be(expected);
     }
 
-    private static string Text(int tokens) => new('x', tokens * TokenEstimate.CharactersPerToken);
+    private static string Text(int tokens)
+    {
+        return new('x', tokens * TokenEstimate.CharactersPerToken);
+    }
 }

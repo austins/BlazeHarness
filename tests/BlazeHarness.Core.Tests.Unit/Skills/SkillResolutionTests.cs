@@ -47,7 +47,13 @@ public sealed class SkillResolutionTests
         result.Problems.Should().Equal("one: bad", "two: bad");
     }
 
-    private static SkillInfo Skill(string name, SkillSource source) => new(name, "does " + name, "/skills/" + source + "/" + name, source);
+    private static SkillInfo Skill(string name, SkillSource source)
+    {
+        return new(name, "does " + name, "/skills/" + source + "/" + name, source);
+    }
 
-    private static SkillScan Scan(params SkillInfo[] skills) => new(skills, []);
+    private static SkillScan Scan(params SkillInfo[] skills)
+    {
+        return new(skills, []);
+    }
 }

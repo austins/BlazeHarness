@@ -230,7 +230,10 @@ internal static class AttachmentMessage
         return store?.Find(info.Id) is { } file ? new DataContent(File.ReadAllBytes(file.Path), info.MediaType) : null;
     }
 
-    private static bool IsImage(AIContent content) => content is DataContent { MediaType: var type } && type.StartsWith("image/", StringComparison.Ordinal);
+    private static bool IsImage(AIContent content)
+    {
+        return content is DataContent { MediaType: var type } && type.StartsWith("image/", StringComparison.Ordinal);
+    }
 
     private static string ReadText(string path)
     {

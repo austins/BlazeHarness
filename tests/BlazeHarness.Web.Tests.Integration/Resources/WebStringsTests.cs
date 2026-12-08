@@ -110,9 +110,11 @@ public sealed partial class WebStringsTests
     [GeneratedRegex("'[{}]|[{}]'")]
     private static partial Regex ApostropheBesideBrace();
 
-    private static Dictionary<string, string> Entries(string path) =>
-        XDocument.Load(path).Root!.Elements("data")
+    private static Dictionary<string, string> Entries(string path)
+    {
+        return XDocument.Load(path).Root!.Elements("data")
             .ToDictionary(entry => entry.Attribute("name")!.Value, entry => entry.Element("value")!.Value, StringComparer.Ordinal);
+    }
 
     private static HashSet<string> Variables(string pattern)
     {
@@ -145,11 +147,15 @@ public sealed partial class WebStringsTests
         }
     }
 
-    private static bool ExactCasesComeFirst(IEnumerable<KeyedBlock> blocks) =>
-        !blocks.SkipWhile(block => block.Key.StartsWith('=', StringComparison.Ordinal)).Any(block => block.Key.StartsWith('=', StringComparison.Ordinal));
+    private static bool ExactCasesComeFirst(IEnumerable<KeyedBlock> blocks)
+    {
+        return !blocks.SkipWhile(block => block.Key.StartsWith('=', StringComparison.Ordinal)).Any(block => block.Key.StartsWith('=', StringComparison.Ordinal));
+    }
 
-    private static string[] SourceFiles(string project) =>
-        Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories).Where(IsSourceFile).Select(File.ReadAllText).ToArray();
+    private static string[] SourceFiles(string project)
+    {
+        return Directory.EnumerateFiles(project, "*", SearchOption.AllDirectories).Where(IsSourceFile).Select(File.ReadAllText).ToArray();
+    }
 
     private static HashSet<string> ReferencedKeys(IEnumerable<string> sources, string pattern)
     {
@@ -179,6 +185,9 @@ public sealed partial class WebStringsTests
 
     private sealed class FormatterArgumentsReader : BaseFormatter
     {
-        public IEnumerable<KeyedBlock> Read(FormatterRequest request) => ParseArguments(request).KeyedBlocks;
+        public IEnumerable<KeyedBlock> Read(FormatterRequest request)
+        {
+            return ParseArguments(request).KeyedBlocks;
+        }
     }
 }

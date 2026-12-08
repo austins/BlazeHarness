@@ -93,5 +93,8 @@ public sealed class SendToChatToolTests
         reason.Should().Contain("a new chat").And.Contain("/work").And.NotContain("line one");
     }
 
-    private Task<ToolResult> RunAsync(string json) => _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(string json)
+    {
+        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current.CancellationToken);
+    }
 }

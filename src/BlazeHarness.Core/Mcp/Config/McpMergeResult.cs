@@ -14,5 +14,8 @@ public sealed record McpMergeResult(string? Text, IReadOnlyList<string> Added, I
     /// </summary>
     /// <param name="error">What went wrong, written for the user.</param>
     /// <returns>The failed result.</returns>
-    public static McpMergeResult Failed(string error) => new(null, [], [], error);
+    public static McpMergeResult Failed(string error)
+    {
+        return new(null, [], [], error);
+    }
 }

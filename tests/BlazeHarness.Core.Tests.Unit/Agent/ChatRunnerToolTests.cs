@@ -538,7 +538,13 @@ public sealed class ChatRunnerToolTests
         return approver;
     }
 
-    private static List<ChatMessage> NewHistory() => [new(ChatRole.User, "hi")];
+    private static List<ChatMessage> NewHistory()
+    {
+        return [new(ChatRole.User, "hi")];
+    }
 
-    private static ToolSet Tools(params ITool[] tools) => new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    private static ToolSet Tools(params ITool[] tools)
+    {
+        return new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    }
 }

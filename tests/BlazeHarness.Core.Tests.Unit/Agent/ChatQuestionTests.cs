@@ -167,7 +167,7 @@ public sealed class ChatQuestionTests
 
         // Assert
         accepted.Should().BeTrue();
-        sut.Queued.Should().BeEmpty();
+        sut.GetQueued().Should().BeEmpty();
         sut.Entries[1].ToolCalls.Single().Output.Should().Be("The user answered: neither, use C");
         sut.Entries.Select(e => e.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Assistant);
     }
@@ -250,7 +250,7 @@ public sealed class ChatQuestionTests
 
         // Assert
         sut.Entries[1].ToolCalls.Select(c => (c.Status, c.Output)).Should().Equal(live.Entries[1].ToolCalls.Select(c => (c.Status, c.Output)));
-        sut.History.Select(m => m.Text).Should().Equal(live.History.Select(m => m.Text));
+        sut.GetHistory().Select(m => m.Text).Should().Equal(live.GetHistory().Select(m => m.Text));
     }
 
     private static ScriptedChatClient Asking(string callId, string arguments)

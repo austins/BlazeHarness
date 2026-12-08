@@ -440,7 +440,10 @@ public sealed partial class ChatService : IDisposable
     /// <param name="target">The provider, model and level to use.</param>
     /// <param name="cancellationToken">A token to cancel preparation; an accepted reply is stopped through <see cref="Stop"/>.</param>
     /// <returns>A task that completes when the reply has ended; it does nothing when the chat is unknown, busy, or the text is blank.</returns>
-    public Task SendAsync(string id, string text, ChatTarget target, CancellationToken cancellationToken = default) => SendAsync(id, text, [], target, cancellationToken);
+    public Task SendAsync(string id, string text, ChatTarget target, CancellationToken cancellationToken = default)
+    {
+        return SendAsync(id, text, [], target, cancellationToken);
+    }
 
     /// <summary>
     /// Send a message with attached files in a chat, and remember the target it was sent with.
@@ -731,8 +734,10 @@ public sealed partial class ChatService : IDisposable
             : TextClip.Start(words, PlaceholderLength).TrimEnd() + "…";
     }
 
-    private static bool IsIdleCandidate(Chat chat) =>
-        chat.ListenerCount <= 1 && !chat.IsRunning && !chat.NeedsUser && chat.Queued.Count == 0 && chat.BackgroundShells.Jobs.Count == 0;
+    private static bool IsIdleCandidate(Chat chat)
+    {
+        return chat.ListenerCount <= 1 && !chat.IsRunning && !chat.NeedsUser && chat.GetQueued().Count == 0 && chat.BackgroundShells.GetJobs().Count == 0;
+    }
 
     private async Task ApplyFolderAsync(string id, Chat chat, CancellationToken cancellationToken)
     {
@@ -967,7 +972,10 @@ public sealed partial class ChatService : IDisposable
     [LoggerMessage(Level = LogLevel.Warning, Message = "Could not set up tools for the folder {Folder}; the chat has none.")]
     private partial void LogToolsUnavailable(Exception ex, string folder);
 
-    private void Touch(string id) => _touched[id] = Interlocked.Increment(ref _touchOrder);
+    private void Touch(string id)
+    {
+        _touched[id] = Interlocked.Increment(ref _touchOrder);
+    }
 
     private async Task EvictIdleAsync(string keepId)
     {

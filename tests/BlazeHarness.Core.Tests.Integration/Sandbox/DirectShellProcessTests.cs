@@ -24,7 +24,10 @@ public sealed class DirectShellProcessTests : IDisposable
 
     public static bool CannotRunTimeout => IsWindows || ShellInfo.FindOnPath("timeout", Environment.GetEnvironmentVariable("PATH")) is null;
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
     public async Task StartAsync_Unconfined_RunsInTheWorkingFolderAndCapturesBothStreams()

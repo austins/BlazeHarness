@@ -45,7 +45,10 @@ public sealed class McpServerEditor
     /// Get a draft for a server that is not in the file yet.
     /// </summary>
     /// <returns>An empty draft for a local server.</returns>
-    public static McpServerDraft NewDraft() => new();
+    public static McpServerDraft NewDraft()
+    {
+        return new();
+    }
 
     /// <summary>
     /// Get a draft to edit an existing server.
@@ -115,7 +118,9 @@ public sealed class McpServerEditor
             return problems;
         }
 
-        McpServerConfig BuildConfig(McpServerConfig? existing) => new(
+        McpServerConfig BuildConfig(McpServerConfig? existing)
+        {
+            return new(
             name,
             draft.Transport,
             isLocal ? draft.Command.Trim() : null,
@@ -125,10 +130,11 @@ public sealed class McpServerEditor
             isLocal ? null : draft.Url.Trim(),
             headers,
             existing?.Disabled ?? false)
-        {
-            // Patterns written by hand in mcp.json stay unless the whole server is switched to always loaded.
-            AlwaysLoad = draft.AlwaysLoadAll ? ["*"] : [.. existing?.AlwaysLoad.Where(p => p != "*") ?? []],
-        };
+            {
+                // Patterns written by hand in mcp.json stay unless the whole server is switched to always loaded.
+                AlwaysLoad = draft.AlwaysLoadAll ? ["*"] : [.. existing?.AlwaysLoad.Where(p => p != "*") ?? []],
+            };
+        }
 
         var preview = McpConfigEditor.Upsert(_file.Text, BuildConfig(initial));
         if (preview.Text is null)
@@ -214,7 +220,10 @@ public sealed class McpServerEditor
         return true;
     }
 
-    private static string? NullIfBlank(string text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    private static string? NullIfBlank(string text)
+    {
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
 
     private async Task<McpDraftEntry> EntryAsync(string server, string key, string value, CancellationToken cancellationToken)
     {

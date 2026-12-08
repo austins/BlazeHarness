@@ -71,7 +71,7 @@ public sealed class ChatFromChatTests
 
         // Act
         var accepted = sut.QueueFromChat("passed along", Sender);
-        var queuedForTheUser = sut.Queued.ToList();
+        var queuedForTheUser = sut.GetQueued().ToList();
         release.SetResult();
         await turn.Bounded();
 

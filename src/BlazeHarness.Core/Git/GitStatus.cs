@@ -15,11 +15,13 @@ public sealed record GitStatus(string Root, IReadOnlyList<GitChangedFile> Files,
     /// </summary>
     /// <param name="other">The status to compare with, or null.</param>
     /// <returns>True when the root, the three counts and every file, in the same order, are equal.</returns>
-    public bool IsSameAs(GitStatus? other) =>
-        other is not null
+    public bool IsSameAs(GitStatus? other)
+    {
+        return other is not null
         && Root == other.Root
         && AllCount == other.AllCount
         && StagedCount == other.StagedCount
         && UnstagedCount == other.UnstagedCount
         && Files.SequenceEqual(other.Files);
+    }
 }

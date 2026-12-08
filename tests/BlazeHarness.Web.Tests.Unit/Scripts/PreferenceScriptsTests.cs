@@ -8,7 +8,10 @@ public sealed class PreferenceScriptsTests
     private readonly RecordingJsRuntime _js = new();
     private readonly PreferenceScripts _sut;
 
-    public PreferenceScriptsTests() => _sut = new PreferenceScripts(_js);
+    public PreferenceScriptsTests()
+    {
+        _sut = new PreferenceScripts(_js);
+    }
 
     [Theory]
     [InlineData(true, "ui")]

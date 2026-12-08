@@ -13,37 +13,46 @@ internal static class ThinkingSendLabels
     /// </summary>
     /// <param name="mode">The mode to name.</param>
     /// <returns>The short name.</returns>
-    public static string Short(ThinkingSendMode mode) => mode switch
+    public static string Short(ThinkingSendMode mode)
     {
-        ThinkingSendMode.ReasoningEffort => "reasoning_effort",
-        ThinkingSendMode.ReasoningObject => WebStrings.ThinkingSendLabelsReasoningObjectShort,
-        _ => WebStrings.ThinkingSendLabelsCustomFieldShort,
-    };
+        return mode switch
+        {
+            ThinkingSendMode.ReasoningEffort => "reasoning_effort",
+            ThinkingSendMode.ReasoningObject => WebStrings.ThinkingSendLabelsReasoningObjectShort,
+            _ => WebStrings.ThinkingSendLabelsCustomFieldShort,
+        };
+    }
 
     /// <summary>
     /// Gets the localized display name of a thinking level.
     /// </summary>
     /// <param name="level">The thinking level.</param>
     /// <returns>The localized name.</returns>
-    public static string Level(ThinkingLevel level) => level switch
+    public static string Level(ThinkingLevel level)
     {
-        ThinkingLevel.Off => WebStrings.ThinkingLevelOff,
-        ThinkingLevel.Minimal => WebStrings.ThinkingLevelMinimal,
-        ThinkingLevel.Low => WebStrings.ThinkingLevelLow,
-        ThinkingLevel.Medium => WebStrings.ThinkingLevelMedium,
-        ThinkingLevel.High => WebStrings.ThinkingLevelHigh,
-        _ => WebStrings.ThinkingLevelExtraHigh,
-    };
+        return level switch
+        {
+            ThinkingLevel.Off => WebStrings.ThinkingLevelOff,
+            ThinkingLevel.Minimal => WebStrings.ThinkingLevelMinimal,
+            ThinkingLevel.Low => WebStrings.ThinkingLevelLow,
+            ThinkingLevel.Medium => WebStrings.ThinkingLevelMedium,
+            ThinkingLevel.High => WebStrings.ThinkingLevelHigh,
+            _ => WebStrings.ThinkingLevelExtraHigh,
+        };
+    }
 
     /// <summary>
     /// Gets the name of a mode with the servers that expect it.
     /// </summary>
     /// <param name="mode">The mode to name.</param>
     /// <returns>The name for a select option.</returns>
-    public static string Option(ThinkingSendMode mode) => mode switch
+    public static string Option(ThinkingSendMode mode)
     {
-        ThinkingSendMode.ReasoningEffort => "reasoning_effort (OpenAI, llama.cpp, vLLM)",
-        ThinkingSendMode.ReasoningObject => WebStrings.ThinkingSendLabelsReasoningObjectOption,
-        _ => WebStrings.ThinkingSendLabelsCustomFieldOption,
-    };
+        return mode switch
+        {
+            ThinkingSendMode.ReasoningEffort => "reasoning_effort (OpenAI, llama.cpp, vLLM)",
+            ThinkingSendMode.ReasoningObject => WebStrings.ThinkingSendLabelsReasoningObjectOption,
+            _ => WebStrings.ThinkingSendLabelsCustomFieldOption,
+        };
+    }
 }

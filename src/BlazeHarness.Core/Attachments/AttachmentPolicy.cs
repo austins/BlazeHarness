@@ -94,5 +94,8 @@ public static class AttachmentPolicy
     /// </summary>
     /// <param name="bytes">The file size in bytes.</param>
     /// <returns>About one token for every four bytes.</returns>
-    public static long EstimateTokens(long bytes) => (bytes + 3) / 4;
+    public static long EstimateTokens(long bytes)
+    {
+        return (bytes + 3) / 4;
+    }
 }

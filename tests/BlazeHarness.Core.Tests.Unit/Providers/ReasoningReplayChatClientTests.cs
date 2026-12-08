@@ -32,8 +32,13 @@ public sealed class ReasoningReplayChatClientTests
         result[1].Should().BeSameAs(messages[1]);
     }
 
-    private static ChatMessage Step(string callId) =>
-        new(ChatRole.Assistant, [new TextReasoningContent("thinking"), new FunctionCallContent(callId, "read")]);
+    private static ChatMessage Step(string callId)
+    {
+        return new(ChatRole.Assistant, [new TextReasoningContent("thinking"), new FunctionCallContent(callId, "read")]);
+    }
 
-    private static ChatMessage Result(string callId) => new(ChatRole.Tool, [new FunctionResultContent(callId, "ok")]);
+    private static ChatMessage Result(string callId)
+    {
+        return new(ChatRole.Tool, [new FunctionResultContent(callId, "ok")]);
+    }
 }

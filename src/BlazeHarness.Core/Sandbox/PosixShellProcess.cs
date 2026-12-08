@@ -31,7 +31,10 @@ internal sealed class PosixShellProcess : IShellProcess
     public Stream Error { get; }
 
     /// <inheritdoc />
-    public Task<int> WaitAsync(CancellationToken cancellationToken) => _exit.WaitAsync(cancellationToken);
+    public Task<int> WaitAsync(CancellationToken cancellationToken)
+    {
+        return _exit.WaitAsync(cancellationToken);
+    }
 
     /// <inheritdoc />
     public void Kill()

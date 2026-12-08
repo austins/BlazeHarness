@@ -66,7 +66,10 @@ internal sealed class RepeatedFailures
     /// <summary>
     /// Forget every failure, after something changed that may make the calls work.
     /// </summary>
-    public void Clear() => _failures.Clear();
+    public void Clear()
+    {
+        _failures.Clear();
+    }
 
     private static string Key(string tool, string argumentsJson)
     {

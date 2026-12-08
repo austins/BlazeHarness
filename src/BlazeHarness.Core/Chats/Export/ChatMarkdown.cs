@@ -189,14 +189,20 @@ internal static class ChatMarkdown
         }
     }
 
-    private static string OneLine(string text) => text.ReplaceLineEndings(" ").Trim();
-
-    private static string StatusText(ToolCallStatus status) => status switch
+    private static string OneLine(string text)
     {
-        ToolCallStatus.Succeeded => "Done",
-        ToolCallStatus.Failed => "Failed",
-        ToolCallStatus.Denied => "Denied",
-        ToolCallStatus.Cancelled => "Stopped",
-        _ => "Interrupted",
-    };
+        return text.ReplaceLineEndings(" ").Trim();
+    }
+
+    private static string StatusText(ToolCallStatus status)
+    {
+        return status switch
+        {
+            ToolCallStatus.Succeeded => "Done",
+            ToolCallStatus.Failed => "Failed",
+            ToolCallStatus.Denied => "Denied",
+            ToolCallStatus.Cancelled => "Stopped",
+            _ => "Interrupted",
+        };
+    }
 }

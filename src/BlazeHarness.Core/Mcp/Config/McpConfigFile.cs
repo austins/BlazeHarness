@@ -67,7 +67,10 @@ public sealed class McpConfigFile : IDisposable
     /// </summary>
     /// <param name="text">The text to check.</param>
     /// <returns>The result of parsing the text.</returns>
-    public static McpParseResult Check(string text) => McpConfigParser.Parse(text);
+    public static McpParseResult Check(string text)
+    {
+        return McpConfigParser.Parse(text);
+    }
 
     /// <summary>
     /// Save new text, unless it has errors.
@@ -131,12 +134,18 @@ public sealed class McpConfigFile : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _file.Dispose();
+    public void Dispose()
+    {
+        _file.Dispose();
+    }
 
     /// <summary>
     /// Read the file again after an edit made outside the app, and raise <see cref="Changed"/> when its text differs.
     /// </summary>
-    internal void OnExternalChange() => _file.OnExternalChange();
+    internal void OnExternalChange()
+    {
+        _file.OnExternalChange();
+    }
 
     /// <summary>
     /// Edit the current file text under the file lock and write the result atomically when valid.

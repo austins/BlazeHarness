@@ -14,7 +14,10 @@ public sealed class GitChangesReaderTests : IDisposable
     private readonly TempFolder _folder = new("bh-git-");
     private readonly GitChangesReader _sut = new(TimeProvider.System);
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+    }
 
     [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
     public async Task GetStatusAsync_FolderOutsideARepository_ReturnsNull()
@@ -484,5 +487,7 @@ public sealed class GitChangesReaderTests : IDisposable
     }
 
     private static GitChangedFile Changed(string path, GitChangeKind kind = GitChangeKind.Untracked)
-        => new(path, kind, false, true, null, null, false, string.Empty);
+    {
+        return new(path, kind, false, true, null, null, false, string.Empty);
+    }
 }

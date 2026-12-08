@@ -46,7 +46,10 @@ public sealed class ToolArguments
     /// Get the arguments as JSON text, for tools that pass them on unchanged.
     /// </summary>
     /// <returns>The JSON object text; <c>{}</c> when there were no arguments.</returns>
-    public string ToJson() => _root.ValueKind == JsonValueKind.Object ? _root.GetRawText() : "{}";
+    public string ToJson()
+    {
+        return _root.ValueKind == JsonValueKind.Object ? _root.GetRawText() : "{}";
+    }
 
     /// <summary>
     /// Gets a required text argument.
@@ -107,7 +110,10 @@ public sealed class ToolArguments
     /// </summary>
     /// <param name="name">The argument name.</param>
     /// <returns>The value, or null when the argument is absent or null.</returns>
-    public JsonElement? OptionalElement(string name) => TryGet(name, out var value) ? value : null;
+    public JsonElement? OptionalElement(string name)
+    {
+        return TryGet(name, out var value) ? value : null;
+    }
 
     /// <summary>
     /// Gets an optional true or false argument.

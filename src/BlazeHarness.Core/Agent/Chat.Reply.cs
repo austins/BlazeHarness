@@ -57,7 +57,7 @@ public sealed partial class Chat
         await SaveAsync([.. leading, new AssistantStartEvent(startedAt, entry.Id, entry.Label)]);
         RaiseChanged();
 
-        List<ChatMessage> working = [.. History];
+        List<ChatMessage> working = [.. GetHistory()];
         var before = working.Count;
         var setup = Volatile.Read(ref _setup);
         var prompt = SystemPromptText(setup);

@@ -20,7 +20,10 @@ public sealed class ChatServiceExportTests : IDisposable
 
     private ChatService Sut => _rig.Service;
 
-    public void Dispose() => _rig.Dispose();
+    public void Dispose()
+    {
+        _rig.Dispose();
+    }
 
     [Fact]
     public async Task ExportAsync_UnknownChat_ReturnsNull()

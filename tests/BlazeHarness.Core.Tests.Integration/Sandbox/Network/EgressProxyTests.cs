@@ -19,7 +19,10 @@ public sealed class EgressProxyTests : IDisposable
 
     private int UpstreamPort => ((IPEndPoint)_upstream.LocalEndpoint).Port;
 
-    public void Dispose() => _upstream.Dispose();
+    public void Dispose()
+    {
+        _upstream.Dispose();
+    }
 
     [Fact]
     public async Task Connect_AllowedHost_TunnelsBytesBothWays()
@@ -196,10 +199,13 @@ public sealed class EgressProxyTests : IDisposable
         await handle(peer.GetStream());
     }
 
-    private Task EchoOnceAsync() => ServeAsync(async stream =>
+    private Task EchoOnceAsync()
+    {
+        return ServeAsync(async stream =>
     {
         var buffer = new byte[16];
         var read = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken);
         await stream.WriteAsync(Encoding.ASCII.GetBytes("echo:" + Encoding.ASCII.GetString(buffer, 0, read)), TestContext.Current.CancellationToken);
     });
+    }
 }

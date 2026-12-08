@@ -28,7 +28,10 @@ internal sealed class BrowserSnapshotTool : ITool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(30);
 
-    public string Summarize(JsonElement arguments) => string.Empty;
+    public string Summarize(JsonElement arguments)
+    {
+        return string.Empty;
+    }
 
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
     {

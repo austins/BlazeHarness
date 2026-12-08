@@ -26,7 +26,7 @@ public sealed class ChatTests
         sut.Entries.Select(e => (e.Role, e.Text, e.Status)).Should().Equal(
             (ChatRole.User, "hi", EntryStatus.Done),
             (ChatRole.Assistant, "Hello", EntryStatus.Done));
-        sut.History.Select(m => m.Text).Should().Equal("hi", "Hello");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "Hello");
         sut.IsRunning.Should().BeFalse();
         sut.Entries[1].Label.Should().Be("P1 · fast");
     }
@@ -135,7 +135,7 @@ public sealed class ChatTests
         sut.Entries.Select(e => e.Text).Should().Equal("hi", "full answer");
         sut.Entries[1].Status.Should().Be(EntryStatus.Done);
         sut.Entries[1].Label.Should().Be("P2 · smart · high");
-        sut.History.Select(m => m.Text).Should().Equal("hi", "full answer");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "full answer");
         client.Requests[1].Select(m => m.Text).Should().Equal("hi");
         targets.Should().Equal("fast", "smart");
     }
@@ -155,7 +155,7 @@ public sealed class ChatTests
         client.Requests.Should().ContainSingle();
         client.Requests[0].Select(m => m.Role).Should().Equal(ChatRole.System, ChatRole.User);
         client.Requests[0][0].Text.Should().Contain("Use tabs.").And.Contain("/work/app/AGENTS.md");
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class ChatTests
         system.Should().Contain("Reply briefly.");
         system.IndexOf("Base prompt.", StringComparison.Ordinal).Should().BeLessThan(system.IndexOf("Reply briefly.", StringComparison.Ordinal));
         system.IndexOf("Reply briefly.", StringComparison.Ordinal).Should().BeLessThan(system.IndexOf("Use tabs.", StringComparison.Ordinal));
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
     }
 
     [Fact]
@@ -247,7 +247,7 @@ public sealed class ChatTests
 
         // Assert
         sut.Entries.Select(e => e.Text).Should().Equal("a", "one", "b2", "new two");
-        sut.History.Select(m => m.Text).Should().Equal("a", "one", "b2", "new two");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("a", "one", "b2", "new two");
         client.Requests[3].Select(m => m.Text).Should().Equal("a", "one", "b2");
         sut.Entries[3].Label.Should().Be("P2 · smart");
     }
@@ -286,8 +286,8 @@ public sealed class ChatTests
         await sut.EditAsync(sut.Entries[2].Id, "b2", Fast);
 
         // Assert
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant);
-        sut.History.Select(m => m.Text).Should().Equal("a", "(No reply was produced.)", "b2", "fixed");
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant);
+        sut.GetHistory().Select(m => m.Text).Should().Equal("a", "(No reply was produced.)", "b2", "fixed");
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class ChatTests
         await sut.RetryAsync(Fast);
 
         // Assert
-        sut.History.Select(m => m.Text).Should().Equal("a", "ok");
+        sut.GetHistory().Select(m => m.Text).Should().Equal("a", "ok");
     }
 
     [Fact]
@@ -373,12 +373,14 @@ public sealed class ChatTests
             .Should().Equal("P1 · fast", "P2 · smart · low");
     }
 
-    private static Chat CreateChat(ScriptedChatClient client, Action<ChatTarget>? onTarget = null) =>
-        new(
+    private static Chat CreateChat(ScriptedChatClient client, Action<ChatTarget>? onTarget = null)
+    {
+        return new(
             (target, _) =>
             {
                 onTarget?.Invoke(target);
                 return Task.FromResult<IChatClient>(client);
             },
             TimeProvider.System);
+    }
 }

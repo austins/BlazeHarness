@@ -77,7 +77,10 @@ public static class WordDiff
         return tokens;
     }
 
-    private static bool IsWordChar(char c) => char.IsLetterOrDigit(c) || c == '_';
+    private static bool IsWordChar(char c)
+    {
+        return char.IsLetterOrDigit(c) || c == '_';
+    }
 
     /// <summary>
     /// Find the longest common run of tokens, in order.
@@ -127,8 +130,10 @@ public static class WordDiff
     }
 
     private static bool Same(string left, TextRange leftToken, string right, TextRange rightToken)
-        => leftToken.Length == rightToken.Length
-        && string.CompareOrdinal(left, leftToken.Start, right, rightToken.Start, leftToken.Length) == 0;
+    {
+        return leftToken.Length == rightToken.Length
+            && string.CompareOrdinal(left, leftToken.Start, right, rightToken.Start, leftToken.Length) == 0;
+    }
 
     private static List<TextRange> Changed(List<TextRange> tokens, bool[] kept)
     {

@@ -63,12 +63,18 @@ public sealed class CustomInstructionsFile : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _file.Dispose();
+    public void Dispose()
+    {
+        _file.Dispose();
+    }
 
     /// <summary>
     /// Read the file again after an edit made outside the app, and raise <see cref="ExternalChange"/> when its text differs.
     /// </summary>
-    internal void OnExternalChange() => _file.OnExternalChange();
+    internal void OnExternalChange()
+    {
+        _file.OnExternalChange();
+    }
 
     private Action? ReloadUnderLock()
     {

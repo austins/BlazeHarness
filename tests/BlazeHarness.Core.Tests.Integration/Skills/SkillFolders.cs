@@ -25,5 +25,8 @@ internal sealed class SkillFolders : IDisposable
         return AddRaw(container, name, $"---\nname: {name}\ndescription: {description}\n---\n{body}\n");
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 }

@@ -150,7 +150,7 @@ else
             {
                 <TodoPanel @key="_openId" Todos="Config.Current.TodosEnabled ? _chat?.Todos : null" Running="_chat?.IsRunning ?? false" />
                 <BackgroundShellPanel @key="@($"jobs-{_openId}")" Shells="_chat?.BackgroundShells" />
-                <Composer @ref="_composer" ChatId="@ChatId" Entries="_entries" FolderPath="@ContextPath" Remembered="_info" Running="_chat?.IsRunning ?? false" CanQueue="_chat?.IsReplying ?? false" Asked="_chat?.IsWaitingForUser ?? false" Queued="_chat?.Queued ?? []" OnQueue="Queue" OnRemoveQueued="RemoveQueued" CanRetry="_chat?.CanRetry ?? false" CanCompact="_chat?.CanCompact ?? false" ContextOf="_chat is null ? null : _chat.GetContextStatus" Editing="_editing" OnCancelEdit="CancelEdit" OnSend="SendAsync" OnRetry="RetryAsync" OnCompact="CompactAsync" OnStop="Stop">
+                <Composer @ref="_composer" ChatId="@ChatId" Entries="_entries" FolderPath="@ContextPath" Remembered="_info" Running="_chat?.IsRunning ?? false" CanQueue="_chat?.IsReplying ?? false" Asked="_chat?.IsWaitingForUser ?? false" Queued="_chat?.GetQueued() ?? []" OnQueue="Queue" OnRemoveQueued="RemoveQueued" CanRetry="_chat?.CanRetry ?? false" CanCompact="_chat?.CanCompact ?? false" ContextOf="_chat is null ? null : _chat.GetContextStatus" Editing="_editing" OnCancelEdit="CancelEdit" OnSend="SendAsync" OnRetry="RetryAsync" OnCompact="CompactAsync" OnStop="Stop">
                     <PermissionPicker Settings="CurrentPermissions" HasFolder="ContextPath is not null" OnChange="ChangePermissionsAsync" />
                 </Composer>
             }
@@ -437,7 +437,7 @@ else
     /// <remarks>These messages were never added to the conversation.</remarks>
     private void ReturnQueued()
     {
-        if (_composer is not null && _chat is { IsRunning: false, Queued.Count: > 0 } chat && chat.TakeQueued() is { Count: > 0 } returned)
+        if (_composer is not null && _chat is { IsRunning: false } chat && chat.GetQueued().Count > 0 && chat.TakeQueued() is { Count: > 0 } returned)
         {
             _composer.Restore(string.Join("\n\n", returned));
         }

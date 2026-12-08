@@ -119,9 +119,15 @@ internal sealed record ProxyRequestHead(string Method, string Host, int Port, bo
         return port == DefaultHttpPort ? bracketed : string.Create(CultureInfo.InvariantCulture, $"{bracketed}:{port}");
     }
 
-    private static bool IsValid(string host) => host.Length is > 0 and <= 253 && Uri.CheckHostName(host) != UriHostNameType.Unknown;
+    private static bool IsValid(string host)
+    {
+        return host.Length is > 0 and <= 253 && Uri.CheckHostName(host) != UriHostNameType.Unknown;
+    }
 
 #pragma warning disable CA1308 // Host names are compared in lower case.
-    private static string Normalize(string host) => host.TrimEnd('.').ToLowerInvariant();
+    private static string Normalize(string host)
+    {
+        return host.TrimEnd('.').ToLowerInvariant();
+    }
 #pragma warning restore CA1308
 }

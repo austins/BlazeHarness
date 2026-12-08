@@ -85,14 +85,20 @@ public sealed class ToolContext
     /// Only for a call that has already passed the permission check.
     /// </remarks>
     /// <returns>A context with the same root that accepts any path.</returns>
-    public ToolContext WithOutsideAllowed() => new(Root, allowsOutside: true, Shell, ShellReadFolders, Sensitive, Refused, Network);
+    public ToolContext WithOutsideAllowed()
+    {
+        return new(Root, allowsOutside: true, Shell, ShellReadFolders, Sensitive, Refused, Network);
+    }
 
     /// <summary>
     /// Get a copy of this context with a different shell mode.
     /// </summary>
     /// <param name="shell">How far a shell command may reach.</param>
     /// <returns>A context with the same root and path rules.</returns>
-    public ToolContext WithShell(ShellMode shell) => new(Root, AllowsOutside, shell, ShellReadFolders, Sensitive, Refused, Network);
+    public ToolContext WithShell(ShellMode shell)
+    {
+        return new(Root, AllowsOutside, shell, ShellReadFolders, Sensitive, Refused, Network);
+    }
 
     /// <summary>
     /// Get a copy of this context with the folders a shell command may also read.
@@ -172,16 +178,23 @@ public sealed class ToolContext
     /// </summary>
     /// <param name="fullPath">A path inside the working folder.</param>
     /// <returns>The relative path.</returns>
-    public string Relative(string fullPath) => RootedPath.Relative(Root, fullPath);
+    public string Relative(string fullPath)
+    {
+        return RootedPath.Relative(Root, fullPath);
+    }
 
-    internal ToolContext WithCheckedPaths(IReadOnlyList<string>? paths) =>
-        new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = paths, OutputLine = OutputLine };
+    internal ToolContext WithCheckedPaths(IReadOnlyList<string>? paths)
+    {
+        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = paths, OutputLine = OutputLine };
+    }
 
     /// <summary>
     /// Get a copy of this context that reports each line a command prints while it runs.
     /// </summary>
     /// <param name="outputLine">What receives each line.</param>
     /// <returns>A context with the same root, path rules and checked paths.</returns>
-    internal ToolContext WithOutputLine(Action<string> outputLine) =>
-        new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = CheckedPaths, OutputLine = outputLine };
+    internal ToolContext WithOutputLine(Action<string> outputLine)
+    {
+        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = CheckedPaths, OutputLine = outputLine };
+    }
 }

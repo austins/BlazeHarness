@@ -53,7 +53,10 @@ internal sealed class ResourceMessageFormatter(ResourceManager resources, Cultur
         return new MarkupString(MessageFormatter.Format(html, encoded, formatCulture));
     }
 
-    internal MarkupString FormatMarkup(string key) => FormatMarkup(key, new Dictionary<string, object?>());
+    internal MarkupString FormatMarkup(string key)
+    {
+        return FormatMarkup(key, new Dictionary<string, object?>());
+    }
 
     private (string Pattern, CultureInfo Culture) Find(string key, CultureInfo? culture)
     {

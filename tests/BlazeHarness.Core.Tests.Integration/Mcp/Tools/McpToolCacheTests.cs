@@ -94,9 +94,17 @@ public sealed class McpToolCacheTests : IDisposable
     }
 
     private static McpServerConfig Server(string name, string arg)
-        => new(name, McpTransport.Stdio, "cmd", [arg], new Dictionary<string, string>(), null, null, new Dictionary<string, string>(), false);
+    {
+        return new(name, McpTransport.Stdio, "cmd", [arg], new Dictionary<string, string>(), null, null, new Dictionary<string, string>(), false);
+    }
 
-    private static HashSet<string> Names(params string[] names) => [.. names];
+    private static HashSet<string> Names(params string[] names)
+    {
+        return [.. names];
+    }
 
-    private McpToolCache Create() => new(new AppPaths(_temp.Root, _temp.Root), NullLoggerFactory.Instance, TimeProvider.System);
+    private McpToolCache Create()
+    {
+        return new(new AppPaths(_temp.Root, _temp.Root), NullLoggerFactory.Instance, TimeProvider.System);
+    }
 }

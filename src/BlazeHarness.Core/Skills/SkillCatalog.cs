@@ -138,7 +138,10 @@ public sealed partial class SkillCatalog : IDisposable
     /// </summary>
     /// <param name="name">The skill's name.</param>
     /// <returns>True when it is off.</returns>
-    public bool IsDisabledGlobally(string name) => _config.Current.DisabledSkills.Contains(name);
+    public bool IsDisabledGlobally(string name)
+    {
+        return _config.Current.DisabledSkills.Contains(name);
+    }
 
     /// <summary>
     /// Turn a skill on or off for every chat.

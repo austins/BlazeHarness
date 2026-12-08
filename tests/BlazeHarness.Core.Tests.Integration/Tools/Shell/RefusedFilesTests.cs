@@ -8,7 +8,10 @@ public sealed class RefusedFilesTests : IDisposable
 {
     private readonly TempRoot _root = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public void TryFind_RefusedFilesAtAnyDepth_AreFound()

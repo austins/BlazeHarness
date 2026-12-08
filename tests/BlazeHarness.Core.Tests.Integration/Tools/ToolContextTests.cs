@@ -8,7 +8,10 @@ public sealed class ToolContextTests : IDisposable
 {
     private readonly TempFolder _temp = new("context-");
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public void TryResolve_ProtectedFile_IsRefusedAtExecution()

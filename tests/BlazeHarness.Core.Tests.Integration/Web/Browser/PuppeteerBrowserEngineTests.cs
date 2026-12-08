@@ -544,21 +544,31 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_navigate*");
     }
 
-    private static string RefOf(BrowserPageView view, string line) =>
-        Regex.Match(view.Snapshot, Regex.Escape(line) + @" .*?\[ref=(e\d+)\]").Groups[1].Value;
+    private static string RefOf(BrowserPageView view, string line)
+    {
+        return Regex.Match(view.Snapshot, Regex.Escape(line) + @" .*?\[ref=(e\d+)\]").Groups[1].Value;
+    }
 
-    private static string Html(string title, string body) => $"<!doctype html><html><head><title>{title}</title></head><body>{body}</body></html>";
+    private static string Html(string title, string body)
+    {
+        return $"<!doctype html><html><head><title>{title}</title></head><body>{body}</body></html>";
+    }
 
-    private PuppeteerBrowserEngine Create(string? executablePath = "default", int? appPort = null, TimeProvider? time = null, TimeSpan? downloadTimeout = null) =>
-        new(
+    private PuppeteerBrowserEngine Create(string? executablePath = "default", int? appPort = null, TimeProvider? time = null, TimeSpan? downloadTimeout = null)
+    {
+        return new(
             appPort,
             _folder.Root,
             new LoggerFake<PuppeteerBrowserEngine>(),
             time ?? new FakeTimeProvider(),
             executablePath: executablePath == "default" ? TestChrome.Path : executablePath,
             downloadTimeout: downloadTimeout);
+    }
 
-    private Uri Url(string path) => new($"http://127.0.0.1:{_port}{path}");
+    private Uri Url(string path)
+    {
+        return new($"http://127.0.0.1:{_port}{path}");
+    }
 
     private async Task ServeAsync()
     {

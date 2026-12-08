@@ -36,7 +36,10 @@ public sealed class McpManagerTests : IAsyncLifetime
         _sut = new McpManager(_file, _connector, new LoggerFake<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions);
     }
 
-    public async ValueTask InitializeAsync() => await _file.SaveAsync(Two, TestContext.Current.CancellationToken);
+    public async ValueTask InitializeAsync()
+    {
+        await _file.SaveAsync(Two, TestContext.Current.CancellationToken);
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -581,9 +584,15 @@ public sealed class McpManagerTests : IAsyncLifetime
         return null!;
     }
 
-    private static McpToolInfo Tool(string name) => new(name, "Does " + name, """{"type":"object","properties":{}}""");
+    private static McpToolInfo Tool(string name)
+    {
+        return new(name, "Does " + name, """{"type":"object","properties":{}}""");
+    }
 
-    private static IMcpConnection Connection(params McpToolInfo[] tools) => Connection(new TaskCompletionSource().Task, tools);
+    private static IMcpConnection Connection(params McpToolInfo[] tools)
+    {
+        return Connection(new TaskCompletionSource().Task, tools);
+    }
 
     private static IMcpConnection Connection(Task closed, params McpToolInfo[] tools)
     {

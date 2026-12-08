@@ -445,9 +445,15 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         resolved.Plan!.SameScope.Should().BeFalse();
     }
 
-    private static string ChatReferenceOf(string id) => "chat:" + id;
+    private static string ChatReferenceOf(string id)
+    {
+        return "chat:" + id;
+    }
 
-    private static SendToChatPlan Plan(string destinationId) => new(destinationId, "Story 2", null, SameScope: true, "Build the parser.");
+    private static SendToChatPlan Plan(string destinationId)
+    {
+        return new(destinationId, "Story 2", null, SameScope: true, "Build the parser.");
+    }
 
     private static async Task WaitForAsync(Func<bool> condition)
     {

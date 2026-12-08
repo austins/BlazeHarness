@@ -147,7 +147,10 @@ public sealed class ChatHostTests
 
         public TimeSpan Timeout => TestTimeouts.Default;
 
-        public string Summarize(JsonElement arguments) => "run";
+        public string Summarize(JsonElement arguments)
+        {
+            return "run";
+        }
 
         public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
         {

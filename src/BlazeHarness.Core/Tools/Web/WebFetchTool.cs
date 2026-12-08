@@ -42,7 +42,10 @@ internal sealed class WebFetchTool : IWebTool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(90);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "url");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "url");
+    }
 
     public WebRequest? Describe(JsonElement arguments)
     {

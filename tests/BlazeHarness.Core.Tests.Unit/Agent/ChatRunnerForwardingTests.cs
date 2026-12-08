@@ -74,9 +74,15 @@ public sealed class ChatRunnerForwardingTests
         finished.Output.Should().Contain("There is no tool named 'srv__nope'.");
     }
 
-    private static List<ChatMessage> NewHistory() => [new(ChatRole.User, "hi")];
+    private static List<ChatMessage> NewHistory()
+    {
+        return [new(ChatRole.User, "hi")];
+    }
 
-    private static ToolSet Tools(params ITool[] tools) => new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    private static ToolSet Tools(params ITool[] tools)
+    {
+        return new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    }
 
     private sealed class ForwardingTool(ForwardedCall call) : IForwardingTool
     {
@@ -90,11 +96,19 @@ public sealed class ChatRunnerForwardingTests
 
         public TimeSpan Timeout => TestTimeouts.Default;
 
-        public string Summarize(JsonElement arguments) => "forward";
+        public string Summarize(JsonElement arguments)
+        {
+            return "forward";
+        }
 
-        public Task<ForwardedCall> ResolveAsync(ToolArguments arguments, CancellationToken cancellationToken) => Task.FromResult(call);
+        public Task<ForwardedCall> ResolveAsync(ToolArguments arguments, CancellationToken cancellationToken)
+        {
+            return Task.FromResult(call);
+        }
 
         public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
-            => Task.FromResult(ToolResult.Error("not resolved"));
+        {
+            return Task.FromResult(ToolResult.Error("not resolved"));
+        }
     }
 }

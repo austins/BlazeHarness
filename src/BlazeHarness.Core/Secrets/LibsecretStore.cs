@@ -34,7 +34,9 @@ internal sealed class LibsecretStore(string serviceName = "blazeharness", TimePr
     /// <param name="cancellationToken">A token to cancel the probe.</param>
     /// <returns>True when the store can be used; always false on other operating systems.</returns>
     public static Task<bool> IsAvailableAsync(CancellationToken cancellationToken = default)
-        => IsAvailableAsync(null, cancellationToken);
+    {
+        return IsAvailableAsync(null, cancellationToken);
+    }
 
     /// <summary>
     /// Check whether <c>secret-tool</c> exists and a Secret Service answers on the session bus.

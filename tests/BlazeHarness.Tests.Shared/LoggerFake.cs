@@ -53,11 +53,17 @@ public class LoggerFake : ILogger
     }
 
     /// <inheritdoc />
-    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.Trace;
+    public bool IsEnabled(LogLevel logLevel)
+    {
+        return logLevel != LogLevel.Trace;
+    }
 
     /// <inheritdoc />
     public IDisposable? BeginScope<TState>(TState state)
-        where TState : notnull => null;
+        where TState : notnull
+    {
+        return null;
+    }
 }
 
 /// <summary>A <see cref="LoggerFake"/> for the category of one class.</summary>

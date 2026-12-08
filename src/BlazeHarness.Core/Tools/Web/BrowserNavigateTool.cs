@@ -46,7 +46,10 @@ internal sealed class BrowserNavigateTool : IWebTool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(60);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "url");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "url");
+    }
 
     public WebRequest? Describe(JsonElement arguments)
     {

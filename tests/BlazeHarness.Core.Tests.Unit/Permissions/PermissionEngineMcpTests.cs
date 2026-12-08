@@ -232,5 +232,8 @@ public sealed class PermissionEngineMcpTests
         return new McpTool(McpToolNames.Build(server, name, new HashSet<string>()), server, info, Substitute.For<IMcpConnection>());
     }
 
-    private PermissionDecision Evaluate(ITool tool) => _sut.Evaluate(tool, "{}", _context);
+    private PermissionDecision Evaluate(ITool tool)
+    {
+        return _sut.Evaluate(tool, "{}", _context);
+    }
 }

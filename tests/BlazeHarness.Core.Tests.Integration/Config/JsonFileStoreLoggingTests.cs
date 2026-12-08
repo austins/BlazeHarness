@@ -25,5 +25,8 @@ public sealed class JsonFileStoreLoggingTests : IDisposable
         logger.Entries.Should().OnlyContain(e => !e.Message.Contains(Secret) && (e.Exception == null || !e.Exception.ToString().Contains(Secret)));
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 }

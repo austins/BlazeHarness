@@ -225,7 +225,7 @@ internal sealed class ShellTool : ITool
 
     private static string RefusalNote(INetworkGate? gate)
     {
-        return gate is { Refusals: { Count: > 0 } refusals }
+        return gate?.GetRefusals() is { Count: > 0 } refusals
             ? $"[Blocked by the network filter: {string.Join(' ', refusals)}]\n"
             : string.Empty;
     }

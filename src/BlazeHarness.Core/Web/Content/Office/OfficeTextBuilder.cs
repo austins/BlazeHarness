@@ -81,5 +81,8 @@ internal sealed class OfficeTextBuilder
     }
 
     /// <inheritdoc />
-    public override string ToString() => _text.ToString().TrimEnd();
+    public override string ToString()
+    {
+        return _text.ToString().TrimEnd();
+    }
 }

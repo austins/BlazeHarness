@@ -38,6 +38,13 @@ internal sealed class UiLanguages
             .Select(culture => new UiLanguage(culture.Name, Capitalize(culture.NativeName, culture)));
         All = [new UiLanguage(DefaultCulture, Capitalize(CultureInfo.GetCultureInfo("en").NativeName, CultureInfo.GetCultureInfo("en"))), .. translated];
         _byCulture = All.ToDictionary(language => language.Culture, StringComparer.Ordinal);
+        SupportedCultures =
+        [
+            .. All
+                .SelectMany(language => Lineage(CultureInfo.GetCultureInfo(language.Culture)))
+                .Select(culture => culture.Name)
+                .Distinct(StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>
@@ -49,31 +56,29 @@ internal sealed class UiLanguages
     /// Gets the names of every culture that should be accepted as a UI culture: each language and its parent
     /// cultures, so a request for <c>zh</c> reaches <c>zh-Hans</c>.
     /// </summary>
-    internal IReadOnlyList<string> SupportedCultures =>
-    [
-        .. All
-            .SelectMany(language => Lineage(CultureInfo.GetCultureInfo(language.Culture)))
-            .Select(culture => culture.Name)
-            .Distinct(StringComparer.Ordinal),
-    ];
+    internal IReadOnlyList<string> SupportedCultures { get; }
 
     /// <summary>
     /// Lists the languages of the translated resources the app was built with.
     /// </summary>
     /// <returns>The available languages.</returns>
-    internal static UiLanguages Discover() =>
-        new(typeof(WebStrings).Assembly
+    internal static UiLanguages Discover()
+    {
+        return new(typeof(WebStrings).Assembly
             .GetCustomAttributes<AssemblyMetadataAttribute>()
             .Where(attribute => attribute.Key == CultureMetadataKey && !string.IsNullOrEmpty(attribute.Value))
             .Select(attribute => CultureInfo.GetCultureInfo(attribute.Value!, predefinedOnly: true)));
+    }
 
     /// <summary>
     /// Finds the language the UI is shown in for a culture.
     /// </summary>
     /// <param name="culture">The UI culture of the request.</param>
     /// <returns>The culture name of the matching language, or the default one.</returns>
-    internal string Resolve(CultureInfo culture) =>
-        Lineage(culture).FirstOrDefault(candidate => _byCulture.ContainsKey(candidate.Name))?.Name ?? DefaultCulture;
+    internal string Resolve(CultureInfo culture)
+    {
+        return Lineage(culture).FirstOrDefault(candidate => _byCulture.ContainsKey(candidate.Name))?.Name ?? DefaultCulture;
+    }
 
     private static IEnumerable<CultureInfo> Lineage(CultureInfo culture)
     {
@@ -89,6 +94,8 @@ internal sealed class UiLanguages
     /// <remarks>Native names are lowercase in some languages, such as Russian.</remarks>
     /// <param name="name">The native language name.</param>
     /// <param name="culture">The culture whose casing rules to use.</param>
-    private static string Capitalize(string name, CultureInfo culture) =>
-        name.Length == 0 ? name : char.ToUpper(name[0], culture) + name[1..];
+    private static string Capitalize(string name, CultureInfo culture)
+    {
+        return name.Length == 0 ? name : char.ToUpper(name[0], culture) + name[1..];
+    }
 }

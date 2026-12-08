@@ -67,7 +67,10 @@ public sealed class McpToolCache : IDisposable
     }
 
     /// <inheritdoc />
-    public void Dispose() => _store.Dispose();
+    public void Dispose()
+    {
+        _store.Dispose();
+    }
 
     /// <summary>
     /// Fingerprint the configuration that decides which server starts, as McpServerConfig.SameAs does.

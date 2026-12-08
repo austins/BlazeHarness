@@ -186,7 +186,13 @@ public sealed class ChatRunnerQuestionTests
         read.MaxConcurrent.Should().Be(1);
     }
 
-    private static List<ChatMessage> NewHistory() => [new(ChatRole.User, "hi")];
+    private static List<ChatMessage> NewHistory()
+    {
+        return [new(ChatRole.User, "hi")];
+    }
 
-    private static ToolSet Tools(params ITool[] others) => new([new AskUserTool(), .. others], new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    private static ToolSet Tools(params ITool[] others)
+    {
+        return new([new AskUserTool(), .. others], new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    }
 }

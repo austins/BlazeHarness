@@ -204,14 +204,17 @@ public sealed class GitChangesReader
         return $"{state}:{kind}:{entry.IsStaged}:{entry.IsUnstaged}:{count.Added}:{count.Removed}";
     }
 
-    private static string[] DiffBase(GitChangeScope scope, bool hasHead) => scope switch
+    private static string[] DiffBase(GitChangeScope scope, bool hasHead)
     {
-        GitChangeScope.Staged => ["diff", "--cached"],
-        GitChangeScope.Unstaged => ["diff"],
+        return scope switch
+        {
+            GitChangeScope.Staged => ["diff", "--cached"],
+            GitChangeScope.Unstaged => ["diff"],
 
-        // Before the first commit there is nothing to compare with, so only what is staged can be shown.
-        _ => hasHead ? ["diff", "HEAD"] : ["diff", "--cached"],
-    };
+            // Before the first commit there is nothing to compare with, so only what is staged can be shown.
+            _ => hasHead ? ["diff", "HEAD"] : ["diff", "--cached"],
+        };
+    }
 
     private static GitChangeKind KindOf(GitStatusEntry entry, GitChangeScope scope)
     {
@@ -235,13 +238,16 @@ public sealed class GitChangesReader
         };
     }
 
-    private static GitChangeKind FromLetter(char letter) => letter switch
+    private static GitChangeKind FromLetter(char letter)
     {
-        'A' => GitChangeKind.Added,
-        'D' => GitChangeKind.Deleted,
-        'T' => GitChangeKind.TypeChanged,
-        _ => GitChangeKind.Modified,
-    };
+        return letter switch
+        {
+            'A' => GitChangeKind.Added,
+            'D' => GitChangeKind.Deleted,
+            'T' => GitChangeKind.TypeChanged,
+            _ => GitChangeKind.Modified,
+        };
+    }
 
     /// <summary>
     /// Read an untracked file as a diff containing only added lines.
@@ -304,5 +310,7 @@ public sealed class GitChangesReader
     }
 
     private async Task<bool> HasHeadAsync(string root, CancellationToken cancellationToken)
-        => (await _git.RunAsync(root, ["rev-parse", "--verify", "--quiet", "HEAD"], cancellationToken)).Succeeded;
+    {
+        return (await _git.RunAsync(root, ["rev-parse", "--verify", "--quiet", "HEAD"], cancellationToken)).Succeeded;
+    }
 }

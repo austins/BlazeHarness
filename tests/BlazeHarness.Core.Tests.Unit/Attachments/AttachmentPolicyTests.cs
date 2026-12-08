@@ -79,7 +79,13 @@ public sealed class AttachmentPolicyTests
         accepts.Should().Be(expected);
     }
 
-    private static AttachmentInfo Image(string id, long size) => new(id, id + ".png", "image/png", size, 0);
+    private static AttachmentInfo Image(string id, long size)
+    {
+        return new(id, id + ".png", "image/png", size, 0);
+    }
 
-    private static AttachmentInfo Text(string id, long size) => new(id, id + ".txt", "text/plain", size, 10);
+    private static AttachmentInfo Text(string id, long size)
+    {
+        return new(id, id + ".txt", "text/plain", size, 10);
+    }
 }

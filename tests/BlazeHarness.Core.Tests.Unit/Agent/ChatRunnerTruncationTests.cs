@@ -55,10 +55,18 @@ public sealed class ChatRunnerTruncationTests
         history[^1].Role.Should().Be(ChatRole.Tool);
     }
 
-    private static ChatResponseUpdate[] CutOff(string callId) =>
-        [ScriptedChatClient.Call(callId, "write", """{"path":"a"}"""), new ChatResponseUpdate { FinishReason = ChatFinishReason.Length }];
+    private static ChatResponseUpdate[] CutOff(string callId)
+    {
+        return [ScriptedChatClient.Call(callId, "write", """{"path":"a"}"""), new ChatResponseUpdate { FinishReason = ChatFinishReason.Length }];
+    }
 
-    private static List<ChatMessage> NewHistory() => [new(ChatRole.User, "hi")];
+    private static List<ChatMessage> NewHistory()
+    {
+        return [new(ChatRole.User, "hi")];
+    }
 
-    private static ToolSet Tools(params ITool[] tools) => new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    private static ToolSet Tools(params ITool[] tools)
+    {
+        return new(tools, new ToolContext(Path.GetTempPath()), TimeProvider.System);
+    }
 }

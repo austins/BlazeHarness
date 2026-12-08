@@ -12,7 +12,10 @@ public sealed class FileLoggerProviderTests : IDisposable
 
     private string Logs => _temp.Combine("logs");
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public async Task Log_Warning_WritesALineInTodaysFileAndCreatesTheFolder()

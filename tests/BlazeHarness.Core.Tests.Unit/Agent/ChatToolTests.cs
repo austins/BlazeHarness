@@ -35,7 +35,7 @@ public sealed class ChatToolTests
         sut.Entries[1].Status.Should().Be(EntryStatus.Done);
         _log.Events.OfType<ToolCallEvent>().Single().ArgumentsJson.Should().Be("""{"a":1}""");
         _log.Events.OfType<ToolResultEvent>().Single().Status.Should().Be(ToolCallStatus.Succeeded);
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant);
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public sealed class ChatToolTests
         // Assert
         sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Cancelled);
         sut.Entries[1].Status.Should().Be(EntryStatus.Cancelled);
-        sut.History[^1].Role.Should().Be(ChatRole.Tool);
+        sut.GetHistory()[^1].Role.Should().Be(ChatRole.Tool);
         sut.Approve("c1", ApprovalChoice.AllowOnce).Should().BeFalse();
     }
 
@@ -152,9 +152,9 @@ public sealed class ChatToolTests
         // Assert
         sut.Entries.Select(e => (e.Text, e.Status)).Should().Equal(original.Entries.Select(e => (e.Text, e.Status)));
         sut.Entries[1].ToolCalls.Single().Should().BeEquivalentTo(original.Entries[1].ToolCalls.Single(), o => o.Excluding(c => c.StartedAt));
-        sut.History.Select(m => m.Role).Should().Equal(original.History.Select(m => m.Role));
-        sut.History[1].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be("c1");
-        sut.History[2].Contents.OfType<FunctionResultContent>().Single().Result.Should().Be("read done");
+        sut.GetHistory().Select(m => m.Role).Should().Equal(original.GetHistory().Select(m => m.Role));
+        sut.GetHistory()[1].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be("c1");
+        sut.GetHistory()[2].Contents.OfType<FunctionResultContent>().Single().Result.Should().Be("read done");
     }
 
     [Fact]
@@ -178,8 +178,8 @@ public sealed class ChatToolTests
         sut.Entries[1].Status.Should().Be(EntryStatus.Interrupted);
         sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Interrupted);
         sut.CanRetry.Should().BeTrue();
-        sut.History[^1].Role.Should().Be(ChatRole.Tool);
-        sut.History[^1].Contents.OfType<FunctionResultContent>().Single().CallId.Should().Be("c1");
+        sut.GetHistory()[^1].Role.Should().Be(ChatRole.Tool);
+        sut.GetHistory()[^1].Contents.OfType<FunctionResultContent>().Single().CallId.Should().Be("c1");
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public sealed class ChatToolTests
 
         // Assert
         sut.Entries.Select(e => e.Text).Should().Equal("go again", "second answer");
-        sut.History.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
+        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
     }
 
     [Fact]

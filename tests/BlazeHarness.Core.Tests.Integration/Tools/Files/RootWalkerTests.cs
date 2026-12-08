@@ -7,7 +7,10 @@ public sealed class RootWalkerTests : IDisposable
 {
     private readonly TempRoot _root = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public void Walk_Recursive_ListsFoldersBeforeTheirContentsSortedByName()

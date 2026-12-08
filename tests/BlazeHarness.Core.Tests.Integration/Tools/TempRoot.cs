@@ -22,7 +22,10 @@ internal sealed class TempRoot : IDisposable
 
     public string Root => Context.Root;
 
-    public static ToolArguments Args(object arguments) => ToolArguments.Parse(JsonSerializer.Serialize(arguments));
+    public static ToolArguments Args(object arguments)
+    {
+        return ToolArguments.Parse(JsonSerializer.Serialize(arguments));
+    }
 
     public string Write(string relative, string content)
     {
@@ -49,7 +52,10 @@ internal sealed class TempRoot : IDisposable
         return path;
     }
 
-    public string Read(string relative) => File.ReadAllText(Path.Combine(Root, relative));
+    public string Read(string relative)
+    {
+        return File.ReadAllText(Path.Combine(Root, relative));
+    }
 
     public void Dispose()
     {

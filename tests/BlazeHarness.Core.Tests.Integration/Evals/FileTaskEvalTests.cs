@@ -11,7 +11,10 @@ public sealed class FileTaskEvalTests : IDisposable
     private readonly TempFolder _folder = new("bh-eval-");
     private readonly PermissionEngine _permissions = new() { Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove) };
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+    }
 
     [Fact]
     public async Task Run_ReadThenEdit_ChangesOnlyTheTargetedText()

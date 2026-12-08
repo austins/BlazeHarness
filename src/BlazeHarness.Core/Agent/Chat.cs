@@ -119,20 +119,6 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     public TodoList Todos => TodoList.FromCached(Entries, _todoCache);
 
     /// <summary>
-    /// Gets a copy of the messages that are sent to the model.
-    /// </summary>
-    public IReadOnlyList<ChatMessage> History
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _history];
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets or sets the project instructions sent to the model as a system message, or null for none.
     /// </summary>
     /// <remarks>
@@ -265,23 +251,6 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     }
 
     /// <summary>
-    /// Gets the messages that wait to be added to the running reply, oldest first.
-    /// </summary>
-    /// <remarks>
-    /// After a reply that was stopped or failed, what was still waiting stays here until <see cref="TakeQueued"/> takes it.
-    /// </remarks>
-    public IReadOnlyList<QueuedMessage> Queued
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _queued];
-            }
-        }
-    }
-
-    /// <summary>
     /// Gets a value indicating whether the last reply failed, was stopped or was interrupted, or ended right after a message that was added to it, so it can be retried.
     /// </summary>
     public bool CanRetry => !IsRunning && Entries is [.., { Role: var role, Status: var status, Origin: var origin }]
@@ -305,11 +274,45 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     }
 
     /// <summary>
+    /// Get a copy of the messages that are sent to the model.
+    /// </summary>
+    /// <returns>The messages, oldest first.</returns>
+#pragma warning disable CA1024 // A property that copies a collection breaks S2365, and the copy has to be visible in the name.
+    public IReadOnlyList<ChatMessage> GetHistory()
+#pragma warning restore CA1024
+    {
+        lock (_gate)
+        {
+            return [.. _history];
+        }
+    }
+
+    /// <summary>
+    /// Get a copy of the messages that wait to be added to the running reply.
+    /// </summary>
+    /// <remarks>
+    /// After a reply that was stopped or failed, what was still waiting stays here until <see cref="TakeQueued"/> takes it.
+    /// </remarks>
+    /// <returns>The waiting messages, oldest first.</returns>
+#pragma warning disable CA1024 // A property that copies a collection breaks S2365, and the copy has to be visible in the name.
+    public IReadOnlyList<QueuedMessage> GetQueued()
+#pragma warning restore CA1024
+    {
+        lock (_gate)
+        {
+            return [.. _queued];
+        }
+    }
+
+    /// <summary>
     /// Set the tools and the base system prompt in one step, so a reply never sees the tools of one with the prompt of the other.
     /// </summary>
     /// <param name="tools">The tools the model may call, or null for none.</param>
     /// <param name="basePrompt">The base system prompt, or null for none.</param>
-    public void UseTools(ToolSet? tools, string? basePrompt) => Volatile.Write(ref _setup, new ToolSetup(tools, basePrompt));
+    public void UseTools(ToolSet? tools, string? basePrompt)
+    {
+        Volatile.Write(ref _setup, new ToolSetup(tools, basePrompt));
+    }
 
     /// <summary>
     /// Rebuild the conversation from a saved log.
@@ -358,7 +361,10 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// <param name="text">The message text.</param>
     /// <param name="target">The provider, model and level to use for this message.</param>
     /// <returns>A task that completes when the reply has ended; it does nothing when a reply is running or the text is empty.</returns>
-    public Task SendAsync(string text, ChatTarget target) => SendAsync(text, [], target);
+    public Task SendAsync(string text, ChatTarget target)
+    {
+        return SendAsync(text, [], target);
+    }
 
     /// <summary>
     /// Send a user message with attached files and stream the reply.
@@ -423,7 +429,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// <remarks>
     /// A <see cref="QueueMode.Steer"/> message is added to the conversation after the tool results of the current round, or when the model would otherwise finish;
     /// a <see cref="QueueMode.AfterReply"/> message only when the model would otherwise finish. Either way the reply goes on.
-    /// Messages that are added together are merged into one. A message still waiting when the reply is stopped or fails is kept in <see cref="Queued"/>.
+    /// Messages that are added together are merged into one. A message still waiting when the reply is stopped or fails is kept in <see cref="GetQueued"/>.
     /// While an <c>ask_user</c> question waits, the message is its free-text answer instead and nothing is queued.
     /// </remarks>
     /// <param name="text">The message text. Attachments are not supported.</param>
@@ -481,10 +487,10 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Remove one message that waits, so it is never added to the reply.
     /// </summary>
     /// <remarks>
-    /// The text is checked as well as the position, because the reply may have taken the waiting messages since the caller read <see cref="Queued"/>.
+    /// The text is checked as well as the position, because the reply may have taken the waiting messages since the caller read <see cref="GetQueued"/>.
     /// </remarks>
-    /// <param name="index">The message's position in <see cref="Queued"/>.</param>
-    /// <param name="text">The message's text, as read from <see cref="Queued"/>.</param>
+    /// <param name="index">The message's position in <see cref="GetQueued"/>.</param>
+    /// <param name="text">The message's text, as read from <see cref="GetQueued"/>.</param>
     /// <returns>True when the message was removed; false when it no longer waits there.</returns>
     public bool RemoveQueued(int index, string text)
     {
@@ -1045,9 +1051,15 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         while (!ReferenceEquals(Interlocked.CompareExchange(ref _setup, next, current), current));
     }
 
-    private void Publish() => Volatile.Write(ref _snapshot, _entries.ToArray());
+    private void Publish()
+    {
+        Volatile.Write(ref _snapshot, _entries.ToArray());
+    }
 
-    private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+    private void RaiseChanged()
+    {
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not save messages to the chat log; the conversation continues in memory.")]
     private partial void LogSaveFailed(Exception ex);

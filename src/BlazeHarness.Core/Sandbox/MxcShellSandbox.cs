@@ -136,9 +136,15 @@ public sealed class MxcShellSandbox : IShellSandbox
         return new SandboxStatus(true, BackendName(), detail + $" A server a command starts can only be reached from inside that command, so the browser tools need the Unrestricted access level.{missing}");
     }
 
-    private static string PowerShellQuote(string value) => "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+    private static string PowerShellQuote(string value)
+    {
+        return "'" + value.Replace("'", "''", StringComparison.Ordinal) + "'";
+    }
 
-    private static string PosixQuote(string value) => "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+    private static string PosixQuote(string value)
+    {
+        return "'" + value.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
+    }
 
     private static string ProbeCommand(ShellInfo shell, string outside)
     {
@@ -197,7 +203,10 @@ public sealed class MxcShellSandbox : IShellSandbox
     /// </summary>
     /// <remarks>The backend also sets HTTP_PROXY, HTTPS_PROXY, ALL_PROXY and their lowercase forms from this URL.</remarks>
     /// <param name="port">The proxy's listening port.</param>
-    private static string ProxyUrl(int port) => string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}");
+    private static string ProxyUrl(int port)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}");
+    }
 
     /// <summary>
     /// Build the shell prefix that bypasses the proxy for loopback hosts.

@@ -20,7 +20,10 @@ public sealed class GitWorktreesTests : IDisposable
         _path = _folder.Combine("chat", "worktree");
     }
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+    }
 
     [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
     public async Task AddAsync_FromSubfolder_ReturnsSameSubfolderInWorktree()

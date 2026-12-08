@@ -13,7 +13,10 @@ public sealed class PrivateStorageTests : IDisposable
 
     public static bool IsWindows => OperatingSystem.IsWindows();
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Theory]
     [InlineData(false)]

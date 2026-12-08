@@ -41,9 +41,15 @@ public abstract class ExternalEventComponent : ComponentBase
     /// </summary>
     /// <param name="sender">The event sender.</param>
     /// <param name="e">The event data.</param>
-    protected void RenderOnEvent(object? sender, EventArgs e) => RunOnRenderer(StateHasChanged);
+    protected void RenderOnEvent(object? sender, EventArgs e)
+    {
+        RunOnRenderer(StateHasChanged);
+    }
 
-    private static bool IsTeardown(Exception ex) => ex is OperationCanceledException or ObjectDisposedException or JSDisconnectedException;
+    private static bool IsTeardown(Exception ex)
+    {
+        return ex is OperationCanceledException or ObjectDisposedException or JSDisconnectedException;
+    }
 
     /// <summary>
     /// Run <paramref name="work"/> and handle every exception, so the returned task never faults and discarding it hides nothing.

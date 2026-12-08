@@ -114,7 +114,10 @@ public sealed record ResolvedRequestParams(SamplingParams Sampling, JsonObject B
         return json;
     }
 
-    private static string Wire(string key) => SamplingRange.All.First(r => r.Key == key).WireName;
+    private static string Wire(string key)
+    {
+        return SamplingRange.All.First(r => r.Key == key).WireName;
+    }
 
     private static JsonNode ParseLiteral(string value)
     {

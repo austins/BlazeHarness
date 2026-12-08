@@ -162,7 +162,10 @@ internal sealed class SearchChatTool : ITool
     /// </summary>
     /// <param name="entry">The message.</param>
     /// <returns>The ref: <c>m-</c> and the first eight hex digits of the message's ID.</returns>
-    internal static string RefOf(ChatEntry entry) => MessageRefPrefix + entry.Id.ToString("N", CultureInfo.InvariantCulture)[..8];
+    internal static string RefOf(ChatEntry entry)
+    {
+        return MessageRefPrefix + entry.Id.ToString("N", CultureInfo.InvariantCulture)[..8];
+    }
 
     /// <summary>
     /// Find where a word of a query is in a text, ignoring case and accents.
@@ -344,7 +347,10 @@ internal sealed class SearchChatTool : ITool
         return new Part(title, index, $"{call.Name} call", reference, $"Arguments: {call.ArgumentsJson}\n\nOutput:\n{call.Output}", 0);
     }
 
-    private static string Heading(Part part) => $"{(part.Title is null ? string.Empty : $"[{part.Title}] ")}#{part.Position + 1} {part.Label} [{part.Ref}]";
+    private static string Heading(Part part)
+    {
+        return $"{(part.Title is null ? string.Empty : $"[{part.Title}] ")}#{part.Position + 1} {part.Label} [{part.Ref}]";
+    }
 
     /// <summary>
     /// Get the searchable parts of the chats: newest message first, each message's text, then each tool call's arguments and output.

@@ -151,7 +151,9 @@ public sealed class PermissionEngine
     /// <param name="context">The working folder the call runs against.</param>
     /// <returns>The decision.</returns>
     public PermissionDecision Evaluate(ITool tool, string argumentsJson, ToolContext context)
-        => Evaluate(tool, argumentsJson, context, out _);
+    {
+        return Evaluate(tool, argumentsJson, context, out _);
+    }
 
     /// <summary>
     /// Get the paths the user's rules refuse, for the tools that walk folders and so see paths no call named.
@@ -253,7 +255,10 @@ public sealed class PermissionEngine
     }
 
 #pragma warning disable CA1308 // Host names are compared in lower case and the key is never shown.
-    private static string NetworkGrantKey(string host) => "net:" + host.ToLowerInvariant();
+    private static string NetworkGrantKey(string host)
+    {
+        return "net:" + host.ToLowerInvariant();
+    }
 #pragma warning restore CA1308
 
     private static PermissionDecision ApplyRule(PermissionRule rule, PermissionDecision decision)
@@ -382,7 +387,10 @@ public sealed class PermissionEngine
             : PermissionDecision.Allow;
     }
 
-    private static bool IsFolderGrant(string key) => key.StartsWith(FolderGrantPrefix, StringComparison.Ordinal);
+    private static bool IsFolderGrant(string key)
+    {
+        return key.StartsWith(FolderGrantPrefix, StringComparison.Ordinal);
+    }
 
     private PermissionDecision ApplyRules(ITool tool, JsonElement arguments, List<string>? resolved, ToolContext context, PermissionDecision decision)
     {

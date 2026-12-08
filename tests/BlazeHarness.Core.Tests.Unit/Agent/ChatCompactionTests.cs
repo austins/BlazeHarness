@@ -35,7 +35,7 @@ public sealed class ChatCompactionTests
         compacted.Should().BeTrue();
         sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal("one", "a", "marker", "two", "b");
         sut.Entries[2].Compaction!.Summary.Should().Be("sum");
-        sut.History.Should().HaveCount(4);
+        sut.GetHistory().Should().HaveCount(4);
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public sealed class ChatCompactionTests
         sent.Select(m => m.Text).Should().HaveCount(5);
         sent[0].Text.Should().Contain("sum");
         sent.Skip(2).Select(m => m.Text).Should().Equal("two", "b", "three");
-        sut.History.Should().HaveCount(6);
+        sut.GetHistory().Should().HaveCount(6);
     }
 
     [Fact]
@@ -392,7 +392,7 @@ public sealed class ChatCompactionTests
         _log.Events.OfType<ContextTrimEvent>().Should().ContainSingle();
         _log.Events.OfType<CompactionEvent>().Should().BeEmpty();
         sut.Entries.SelectMany(e => e.ToolCalls).Should().OnlyContain(c => c.Output == BigRead);
-        sut.History.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == BigRead);
+        sut.GetHistory().SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == BigRead);
         client.Requests[^1].SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().Contain(r => OutputStub.IsStub((string?)r.Result));
     }
 
@@ -471,7 +471,10 @@ public sealed class ChatCompactionTests
         _log.Events.OfType<CompactionEvent>().Should().ContainSingle();
     }
 
-    private static ChatTarget ToolWindow() => TestTargets.Create(contextWindow: 4_000);
+    private static ChatTarget ToolWindow()
+    {
+        return TestTargets.Create(contextWindow: 4_000);
+    }
 
     private static ScriptedChatClient ToolRounds(int rounds)
     {
@@ -523,8 +526,10 @@ public sealed class ChatCompactionTests
         }
     }
 
-    private Chat Create(ScriptedChatClient client) =>
-        new((_, _) => Task.FromResult<IChatClient>(client), _time, _log);
+    private Chat Create(ScriptedChatClient client)
+    {
+        return new((_, _) => Task.FromResult<IChatClient>(client), _time, _log);
+    }
 
     private Chat CreateWithBigReads(ScriptedChatClient client)
     {

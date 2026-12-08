@@ -53,13 +53,19 @@ public sealed record UserAnswer(AnswerKind Kind, IReadOnlyList<string> Selected,
     /// Create the answer of a user who skipped the question.
     /// </summary>
     /// <returns>The answer.</returns>
-    public static UserAnswer Skip() => new(AnswerKind.Skipped, [], string.Empty);
+    public static UserAnswer Skip()
+    {
+        return new(AnswerKind.Skipped, [], string.Empty);
+    }
 
     /// <summary>
     /// Create the answer of a user who left the decision to the model.
     /// </summary>
     /// <returns>The answer.</returns>
-    public static UserAnswer LeaveToModel() => new(AnswerKind.YouDecide, [], string.Empty);
+    public static UserAnswer LeaveToModel()
+    {
+        return new(AnswerKind.YouDecide, [], string.Empty);
+    }
 
     /// <summary>
     /// Read an answer back from the result of an <c>ask_user</c> call.

@@ -15,7 +15,10 @@ public sealed class FolderBrowserTests : IDisposable
         File.WriteAllText(Path.Combine(_temp.Root, "file.txt"), "x");
     }
 
-    public void Dispose() => _temp.Dispose();
+    public void Dispose()
+    {
+        _temp.Dispose();
+    }
 
     [Fact]
     public void List_ReturnsOnlyFoldersSortedByNameAndHidesDotFolders()

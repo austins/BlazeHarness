@@ -75,5 +75,8 @@ public static class WebSearchOutput
         return line.StartsWith(prefix, StringComparison.Ordinal) ? line[prefix.Length..] : null;
     }
 
-    private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string OneLine(string text)
+    {
+        return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
 }

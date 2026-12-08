@@ -43,7 +43,10 @@ internal sealed class BrowserDownloadTool : ITool
 
     public TimeSpan Timeout { get; } = TimeSpan.FromSeconds(90);
 
-    public string Summarize(JsonElement arguments) => ToolSupport.Text(arguments, "path");
+    public string Summarize(JsonElement arguments)
+    {
+        return ToolSupport.Text(arguments, "path");
+    }
 
     public async Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
     {

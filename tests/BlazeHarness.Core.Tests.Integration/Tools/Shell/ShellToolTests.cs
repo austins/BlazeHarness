@@ -199,5 +199,8 @@ public sealed class ShellToolTests : IDisposable
         return await run.Bounded();
     }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+    }
 }

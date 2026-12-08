@@ -186,9 +186,18 @@ public sealed class RuleMatcherTests
         rule.Should().BeNull();
     }
 
-    private static PermissionRule Mcp(PermissionVerdict action, string pattern) => new(RuleTarget.McpTool, action, pattern);
+    private static PermissionRule Mcp(PermissionVerdict action, string pattern)
+    {
+        return new(RuleTarget.McpTool, action, pattern);
+    }
 
-    private static PermissionRule Shell(PermissionVerdict action, string pattern) => new(RuleTarget.ShellCommand, action, pattern);
+    private static PermissionRule Shell(PermissionVerdict action, string pattern)
+    {
+        return new(RuleTarget.ShellCommand, action, pattern);
+    }
 
-    private static PermissionRule File(PermissionVerdict action, string pattern) => new(RuleTarget.FilePath, action, pattern);
+    private static PermissionRule File(PermissionVerdict action, string pattern)
+    {
+        return new(RuleTarget.FilePath, action, pattern);
+    }
 }

@@ -9,7 +9,10 @@ public sealed class ShowImageToolTests : IDisposable
     private readonly TempRoot _root = new();
     private readonly ShowImageTool _sut = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_PngInTheFolder_ConfirmsItIsShown()

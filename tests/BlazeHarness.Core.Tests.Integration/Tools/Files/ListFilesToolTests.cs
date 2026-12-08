@@ -10,7 +10,10 @@ public sealed class ListFilesToolTests : IDisposable
     private readonly TempRoot _root = new();
     private readonly ListFilesTool _sut = new();
 
-    public void Dispose() => _root.Dispose();
+    public void Dispose()
+    {
+        _root.Dispose();
+    }
 
     [Fact]
     public async Task ExecuteAsync_NoArguments_ListsTheTopLevelOnlyWithFoldersMarked()
@@ -194,7 +197,13 @@ public sealed class ListFilesToolTests : IDisposable
         result.Should().Be(ToolResult.Ok("[Nothing matches the pattern.]"));
     }
 
-    private static string[] Lines(ToolResult result) => result.Output.Split('\n');
+    private static string[] Lines(ToolResult result)
+    {
+        return result.Output.Split('\n');
+    }
 
-    private Task<ToolResult> RunAsync(object args) => _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    private Task<ToolResult> RunAsync(object args)
+    {
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+    }
 }

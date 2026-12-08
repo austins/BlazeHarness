@@ -97,7 +97,10 @@ internal sealed partial class HtmlToMarkdown
         return node.DescendantsAndSelf().Where(n => n.NodeType == HtmlNodeType.Text).Sum(n => n.InnerText.Count(c => !char.IsWhiteSpace(c)));
     }
 
-    private static string Collapse(string text) => WhitespaceRun().Replace(text, " ");
+    private static string Collapse(string text)
+    {
+        return WhitespaceRun().Replace(text, " ");
+    }
 
     private static bool IsHidden(HtmlNode node)
     {
@@ -110,9 +113,15 @@ internal sealed partial class HtmlToMarkdown
         return style.Length > 0 && HiddenStyle().IsMatch(style);
     }
 
-    private static bool Skipped(HtmlNode node) => Dropped.Contains(node.Name) || IsHidden(node);
+    private static bool Skipped(HtmlNode node)
+    {
+        return Dropped.Contains(node.Name) || IsHidden(node);
+    }
 
-    private static string Escape(string text) => text.Replace("|", "\\|", StringComparison.Ordinal);
+    private static string Escape(string text)
+    {
+        return text.Replace("|", "\\|", StringComparison.Ordinal);
+    }
 
     private static string Fence(string code, string language)
     {

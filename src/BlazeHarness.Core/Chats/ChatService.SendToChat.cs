@@ -136,7 +136,10 @@ public sealed partial class ChatService
         return a is null ? b is null : b is not null && FolderPaths.Comparer.Equals(a, b);
     }
 
-    private static SendToChatResolution Refuse(string error) => new(null, error);
+    private static SendToChatResolution Refuse(string error)
+    {
+        return new(null, error);
+    }
 
     private SendToChatTool? SendToChatFor(string id, Chat chat)
     {

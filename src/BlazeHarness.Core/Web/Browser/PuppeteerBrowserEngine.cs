@@ -148,7 +148,10 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
     }
 
     /// <inheritdoc />
-    public Task<bool> IsInstalledAsync(CancellationToken cancellationToken) => Task.FromResult(FindExecutable() is not null);
+    public Task<bool> IsInstalledAsync(CancellationToken cancellationToken)
+    {
+        return Task.FromResult(FindExecutable() is not null);
+    }
 
     /// <inheritdoc />
     public async Task<bool> InstallAsync(CancellationToken cancellationToken)
@@ -281,8 +284,9 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
     }
 
     /// <inheritdoc />
-    public Task<BrowserPageView> ScrollAsync(string chatId, BrowserScrollDirection direction, CancellationToken cancellationToken) =>
-        WithPageAsync(
+    public Task<BrowserPageView> ScrollAsync(string chatId, BrowserScrollDirection direction, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(
             chatId,
             async session =>
             {
@@ -293,6 +297,7 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
                 return await ViewAsync(session, null, cancellationToken);
             },
             cancellationToken);
+    }
 
     /// <inheritdoc />
     public async Task<BrowserPageView> WaitAsync(string chatId, TimeSpan duration, string? text, CancellationToken cancellationToken)
@@ -321,11 +326,13 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
     }
 
     /// <inheritdoc />
-    public Task<byte[]> ScreenshotAsync(string chatId, bool fullPage, CancellationToken cancellationToken) =>
-        WithPageAsync(
+    public Task<byte[]> ScreenshotAsync(string chatId, bool fullPage, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(
             chatId,
             session => session.Page.ScreenshotDataAsync(new ScreenshotOptions { Type = ScreenshotType.Png, FullPage = fullPage }).WaitAsync(cancellationToken),
             cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task<BrowserDownload> DownloadAsync(string chatId, string elementRef, string destination, CancellationToken cancellationToken)
@@ -362,12 +369,16 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
     }
 
     /// <inheritdoc />
-    public Task UserClickAsync(string chatId, double x, double y, CancellationToken cancellationToken) =>
-        WithPageAsync(chatId, session => session.Page.Mouse.ClickAsync(ViewportX(x), ViewportY(y)), cancellationToken);
+    public Task UserClickAsync(string chatId, double x, double y, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(chatId, session => session.Page.Mouse.ClickAsync(ViewportX(x), ViewportY(y)), cancellationToken);
+    }
 
     /// <inheritdoc />
-    public Task UserMoveAsync(string chatId, double x, double y, CancellationToken cancellationToken) =>
-        WithPageAsync(chatId, session => session.Page.Mouse.MoveAsync(ViewportX(x), ViewportY(y)), cancellationToken);
+    public Task UserMoveAsync(string chatId, double x, double y, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(chatId, session => session.Page.Mouse.MoveAsync(ViewportX(x), ViewportY(y)), cancellationToken);
+    }
 
     /// <inheritdoc />
     public Task UserKeyAsync(string chatId, string key, CancellationToken cancellationToken)
@@ -384,8 +395,9 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
     }
 
     /// <inheritdoc />
-    public Task UserScrollAsync(string chatId, double x, double y, double deltaY, CancellationToken cancellationToken) =>
-        WithPageAsync(
+    public Task UserScrollAsync(string chatId, double x, double y, double deltaY, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(
             chatId,
             async session =>
             {
@@ -393,6 +405,7 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
                 await session.Page.Mouse.WheelAsync(0, (decimal)deltaY);
             },
             cancellationToken);
+    }
 
     /// <inheritdoc />
     public void Forget(string chatId)
@@ -469,18 +482,32 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         return new BrowserPageView(new Uri(page.Url), title, status, clipped ? TextClip.Start(snapshot, MaxSnapshotChars) : snapshot, clipped, session.TakeProblems());
     }
 
-    private static long ParseRef(string elementRef) =>
-        BrowserElementRef.TryParse(elementRef, out var id)
+    private static long ParseRef(string elementRef)
+    {
+        return BrowserElementRef.TryParse(elementRef, out var id)
             ? id
             : throw new BrowserException("That is not an element ref. Use a ref such as e42 from the last browser_snapshot.");
+    }
 
-    private static decimal ViewportX(double fraction) => (decimal)(Math.Clamp(fraction, 0, 1) * (ViewportWidth - 1));
+    private static decimal ViewportX(double fraction)
+    {
+        return (decimal)(Math.Clamp(fraction, 0, 1) * (ViewportWidth - 1));
+    }
 
-    private static decimal ViewportY(double fraction) => (decimal)(Math.Clamp(fraction, 0, 1) * (ViewportHeight - 1));
+    private static decimal ViewportY(double fraction)
+    {
+        return (decimal)(Math.Clamp(fraction, 0, 1) * (ViewportHeight - 1));
+    }
 
-    private static string WithoutQuery(string url) => url.Split('?', 2)[0];
+    private static string WithoutQuery(string url)
+    {
+        return url.Split('?', 2)[0];
+    }
 
-    private static void DetachInBackground(ICDPSession client) => _ = DetachQuietlyAsync(client);
+    private static void DetachInBackground(ICDPSession client)
+    {
+        _ = DetachQuietlyAsync(client);
+    }
 
     /// <summary>
     /// Get the URL patterns that cover an approved origin for pages and web sockets.
@@ -502,14 +529,17 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private static int ScrollDelta(BrowserScrollDirection direction) => direction switch
+    private static int ScrollDelta(BrowserScrollDirection direction)
     {
-        BrowserScrollDirection.Down => ScrollStep,
-        BrowserScrollDirection.Up => -ScrollStep,
-        BrowserScrollDirection.Top => -ScrollToEnd,
-        BrowserScrollDirection.Bottom => ScrollToEnd,
-        _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null),
-    };
+        return direction switch
+        {
+            BrowserScrollDirection.Down => ScrollStep,
+            BrowserScrollDirection.Up => -ScrollStep,
+            BrowserScrollDirection.Top => -ScrollToEnd,
+            BrowserScrollDirection.Bottom => ScrollToEnd,
+            _ => throw new ArgumentOutOfRangeException(nameof(direction), direction, null),
+        };
+    }
 
     private static async Task DetachSessionClientsAsync(BrowserSession session)
     {
@@ -562,8 +592,9 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private Task<bool> WithPageAsync(string chatId, Func<BrowserSession, Task> action, CancellationToken cancellationToken) =>
-        WithPageAsync(
+    private Task<bool> WithPageAsync(string chatId, Func<BrowserSession, Task> action, CancellationToken cancellationToken)
+    {
+        return WithPageAsync(
             chatId,
             async session =>
             {
@@ -571,6 +602,7 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
                 return true;
             },
             cancellationToken);
+    }
 
     private string? FindExecutable()
     {
@@ -671,7 +703,10 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private void OnFrameInBackground(string chatId, BrowserSession session, ICDPSession client, JsonElement data) => _ = OnFrameAsync(chatId, session, client, data);
+    private void OnFrameInBackground(string chatId, BrowserSession session, ICDPSession client, JsonElement data)
+    {
+        _ = OnFrameAsync(chatId, session, client, data);
+    }
 
     private async Task OnFrameAsync(string chatId, BrowserSession session, ICDPSession client, JsonElement data)
     {
@@ -716,7 +751,10 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private void OnRequestInBackground(BrowserSession session, IRequest request) => _ = OnRequestAsync(session, request);
+    private void OnRequestInBackground(BrowserSession session, IRequest request)
+    {
+        _ = OnRequestAsync(session, request);
+    }
 
     private async Task OnRequestAsync(BrowserSession session, IRequest request)
     {
@@ -739,9 +777,15 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private void InterceptWorkerInBackground(BrowserSession session, ITarget target) => _ = InterceptWorkerAsync(session, target);
+    private void InterceptWorkerInBackground(BrowserSession session, ITarget target)
+    {
+        _ = InterceptWorkerAsync(session, target);
+    }
 
-    private void OnWorkerRequestInBackground(BrowserSession session, ICDPSession workerClient, JsonElement data) => _ = OnWorkerRequestAsync(session, workerClient, data);
+    private void OnWorkerRequestInBackground(BrowserSession session, ICDPSession workerClient, JsonElement data)
+    {
+        _ = OnWorkerRequestAsync(session, workerClient, data);
+    }
 
     private async Task InterceptWorkerAsync(BrowserSession session, ITarget target)
     {
@@ -899,7 +943,10 @@ internal sealed partial class PuppeteerBrowserEngine : IBrowserEngine
         }
     }
 
-    private void SweepInBackground() => _ = SweepAsync();
+    private void SweepInBackground()
+    {
+        _ = SweepAsync();
+    }
 
     private async Task SweepAsync()
     {

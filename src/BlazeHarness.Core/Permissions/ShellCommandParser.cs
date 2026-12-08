@@ -529,7 +529,10 @@ internal static partial class ShellCommandParser
             return text.Length;
         }
 
-        private int After(int close) => close < 0 ? text.Length : close + 1;
+        private int After(int close)
+        {
+            return close < 0 ? text.Length : close + 1;
+        }
 
         private int ReadBacktick(int i)
         {

@@ -180,8 +180,10 @@ internal static class AccessibilityTextRenderer
         }
     }
 
-    private static string AxText(JsonElement node, string property) =>
-        node.TryGetProperty(property, out var wrapper) ? Scalar(wrapper) : string.Empty;
+    private static string AxText(JsonElement node, string property)
+    {
+        return node.TryGetProperty(property, out var wrapper) ? Scalar(wrapper) : string.Empty;
+    }
 
     private static string Scalar(JsonElement axValue)
     {
@@ -200,6 +202,8 @@ internal static class AccessibilityTextRenderer
         };
     }
 
-    private static string Quote(string text) =>
-        "\"" + text.ReplaceLineEndings(" ").Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    private static string Quote(string text)
+    {
+        return "\"" + text.ReplaceLineEndings(" ").Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    }
 }

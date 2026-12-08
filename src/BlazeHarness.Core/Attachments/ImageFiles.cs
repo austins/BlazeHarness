@@ -100,11 +100,14 @@ internal static class ImageFiles
     /// </summary>
     /// <param name="mediaType">The image media type.</param>
     /// <returns>The matching file extension, starting with a dot.</returns>
-    public static string ExtensionOf(string? mediaType) => mediaType switch
+    public static string ExtensionOf(string? mediaType)
     {
-        _ when string.Equals(mediaType, "image/jpeg", StringComparison.OrdinalIgnoreCase) => ".jpg",
-        _ when string.Equals(mediaType, "image/gif", StringComparison.OrdinalIgnoreCase) => ".gif",
-        _ when string.Equals(mediaType, "image/webp", StringComparison.OrdinalIgnoreCase) => ".webp",
-        _ => ".png",
-    };
+        return mediaType switch
+        {
+            _ when string.Equals(mediaType, "image/jpeg", StringComparison.OrdinalIgnoreCase) => ".jpg",
+            _ when string.Equals(mediaType, "image/gif", StringComparison.OrdinalIgnoreCase) => ".gif",
+            _ when string.Equals(mediaType, "image/webp", StringComparison.OrdinalIgnoreCase) => ".webp",
+            _ => ".png",
+        };
+    }
 }

@@ -8,7 +8,10 @@ public sealed class SkillScannerTests : IDisposable
 {
     private readonly SkillFolders _folders = new();
 
-    public void Dispose() => _folders.Dispose();
+    public void Dispose()
+    {
+        _folders.Dispose();
+    }
 
     [Fact]
     public void Scan_MissingFolder_FindsNothing()

@@ -146,7 +146,10 @@ internal sealed class SandboxPolicy
         return entries.Where(entry => Path.IsPathFullyQualified(entry) && (home.Length == 0 || !RootedPath.IsInside(RootedPath.CanonicalRoot(entry), RootedPath.CanonicalRoot(home))));
     }
 
-    private static bool IsCovered(string path, List<string> allowed) => allowed.Exists(root => RootedPath.IsInside(root, path));
+    private static bool IsCovered(string path, List<string> allowed)
+    {
+        return allowed.Exists(root => RootedPath.IsInside(root, path));
+    }
 
     private static Dictionary<string, string> BuildEnvironment(SandboxPlatform platform, IReadOnlyDictionary<string, string> host, string home, string temp, string command)
     {

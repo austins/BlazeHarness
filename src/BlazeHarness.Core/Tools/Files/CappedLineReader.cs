@@ -96,9 +96,15 @@ internal sealed class CappedLineReader
         return count > 0;
     }
 
-    private string? Finish() => _sawText ? Complete() : null;
+    private string? Finish()
+    {
+        return _sawText ? Complete() : null;
+    }
 
-    private string Complete() => _line.ToString();
+    private string Complete()
+    {
+        return _line.ToString();
+    }
 
     /// <summary>
     /// Consume buffered text up to the end of the line or buffer.

@@ -74,7 +74,10 @@ internal sealed class BackgroundShell
     /// Stop the command and everything it started.
     /// </summary>
     /// <returns>False when it had already ended.</returns>
-    public bool Stop() => Kill(BackgroundShellStatus.Stopped);
+    public bool Stop()
+    {
+        return Kill(BackgroundShellStatus.Stopped);
+    }
 
     private bool Kill(BackgroundShellStatus reason)
     {

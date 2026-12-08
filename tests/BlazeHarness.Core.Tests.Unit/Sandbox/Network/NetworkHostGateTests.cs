@@ -36,7 +36,7 @@ public sealed class NetworkHostGateTests
 
         // Assert
         access.Allowed.Should().BeFalse();
-        sut.Refusals.Should().ContainSingle().Which.Should().Contain("evil.com");
+        sut.GetRefusals().Should().ContainSingle().Which.Should().Contain("evil.com");
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class NetworkHostGateTests
 
         // Assert
         access.Allowed.Should().BeFalse();
-        sut.Refusals.Should().ContainSingle();
+        sut.GetRefusals().Should().ContainSingle();
     }
 
     [Fact]

@@ -10,7 +10,10 @@ public sealed class GitBranchesTests : IDisposable
     private readonly TempFolder _folder = new("bh-git-branches-");
     private readonly GitBranches _sut = new(TimeProvider.System);
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _folder.Dispose();
+    }
 
     [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
     public async Task ListAsync_BranchInOtherWorktree_ReportsItsPath()

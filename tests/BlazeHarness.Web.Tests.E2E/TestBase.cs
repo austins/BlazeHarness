@@ -74,7 +74,10 @@ public abstract class TestBase : IAsyncLifetime
         GC.SuppressFinalize(this);
     }
 
-    protected static ILocatorAssertions Expect(ILocator locator) => Assertions.Expect(locator);
+    protected static ILocatorAssertions Expect(ILocator locator)
+    {
+        return Assertions.Expect(locator);
+    }
 
     protected static string Chunk(string delta, string? finishReason)
     {
@@ -121,7 +124,13 @@ public abstract class TestBase : IAsyncLifetime
     /// <summary>Gets the chunks the fake provider streams for a request body. Override to script a chat.</summary>
     /// <param name="body">The request body.</param>
     /// <returns>The server-sent event payloads of the reply.</returns>
-    protected virtual string[]? ChunksFor(string body) => [Chunk("""{"content":"Hello from the fake model."}""", null)];
+    protected virtual string[]? ChunksFor(string body)
+    {
+        return [Chunk("""{"content":"Hello from the fake model."}""", null)];
+    }
 
-    private Task CircuitReadyAsync() => Expect(Page.Locator(".app")).ToHaveAttributeAsync("data-circuit", "ready");
+    private Task CircuitReadyAsync()
+    {
+        return Expect(Page.Locator(".app")).ToHaveAttributeAsync("data-circuit", "ready");
+    }
 }
