@@ -2,7 +2,6 @@
     <Import Project="../TestProject.props"/>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
         <PackageReference Include="TUnit.AspNetCore" Version="1.90.6"/>
         <PackageReference Include="TUnit.Playwright" Version="1.90.6"/>
         <ProjectReference Include="..\..\src\BlazeHarness.Web\BlazeHarness.Web.csproj"/>
