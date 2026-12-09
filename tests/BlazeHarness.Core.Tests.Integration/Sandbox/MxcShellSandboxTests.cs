@@ -1,4 +1,3 @@
-using AwesomeAssertions.Execution;
 using BlazeHarness.Core.Permissions;
 using BlazeHarness.Core.Sandbox;
 using BlazeHarness.Core.Tests.Integration.Tools;
@@ -10,7 +9,8 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Sandbox;
 
-public sealed class MxcShellSandboxTests : IDisposable
+[Category("Sandbox")]
+internal sealed class MxcShellSandboxTests : IDisposable
 {
     private const string SkipReason = "The sandbox isn't available on this computer, or the test uses POSIX shell syntax.";
 
@@ -52,19 +52,23 @@ public sealed class MxcShellSandboxTests : IDisposable
         _scratchFolder.Dispose();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_CanChangeTheWorkingFolder()
     {
         // Act
         var result = await RunAsync("echo made > made.txt; cat made.txt", ShellMode.Writable);
 
         // Assert
-        result.Should().Be(ToolResult.Ok("made\n[exit code 0]"));
-        _root.Read("made.txt").Should().Be("made\n");
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("made\n[exit code 0]"));
+        await Assert.That(_root.Read("made.txt")).IsEqualTo("made\n");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
-    public async Task StartAsync_WorkingFolderThroughALink_UsesTheRealPath()
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
+    public async Task StartAsync_WorkingFolderThroughALink_UsesTheRealPath(CancellationToken cancellationToken)
     {
         // Arrange
         var alias = Path.Combine(_outsideFolder.Root, "work");
@@ -72,20 +76,21 @@ public sealed class MxcShellSandboxTests : IDisposable
         var shell = ShellInfo.DetectCurrent()!;
         var launch = new ShellLaunch(shell, "pwd", alias, ShellMode.Writable, _scratchFolder.Root, TimeSpan.FromSeconds(10));
         var sandbox = SandboxSupport.Shared;
-        var ct = TestContext.Current.CancellationToken;
 
         // Act
-        using var process = await sandbox.StartAsync(launch, ct);
+        using var process = await sandbox.StartAsync(launch, cancellationToken);
         using var reader = new StreamReader(process.Output);
-        var output = await reader.ReadToEndAsync(ct).Bounded();
-        var exit = await process.WaitAsync(ct).Bounded();
+        var output = await reader.ReadToEndAsync(cancellationToken).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
 
         // Assert
-        output.Trim().Should().Be(_root.Root);
-        exit.Should().Be(0);
+        await Assert.That(output.Trim()).IsEqualTo(_root.Root);
+        await Assert.That(exit).IsEqualTo(0);
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ReadOnly_CanReadButNotChangeTheWorkingFolder()
     {
         // Arrange
@@ -95,25 +100,29 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("cat keep.txt; echo changed > keep.txt; echo new > new.txt", ShellMode.ReadOnly);
 
         // Assert
-        result.Output.Should().Contain("original");
-        result.IsError.Should().BeTrue();
-        _root.Read("keep.txt").Should().Be("original");
-        File.Exists(Path.Combine(_root.Root, "new.txt")).Should().BeFalse();
+        await Assert.That(result.Output).Contains("original");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(_root.Read("keep.txt")).IsEqualTo("original");
+        await Assert.That(File.Exists(Path.Combine(_root.Root, "new.txt"))).IsFalse();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_CannotReadAFolderOutsideTheAllowList()
     {
         // Act
         var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Writable);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain("top-secret");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("top-secret");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
-    public async Task Run_ApprovedReadFolder_CanBeReadButNotChanged()
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
+    public async Task Run_ApprovedReadFolder_CanBeReadButNotChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var file = Path.Combine(RootedPath.CanonicalRoot(_outsideFolder.Root), "secret.txt");
@@ -125,12 +134,14 @@ public sealed class MxcShellSandboxTests : IDisposable
             readFolders: [_outsideFolder.Root]);
 
         // Assert
-        result.Output.Should().Contain("top-secret");
-        result.IsError.Should().BeTrue();
-        (await File.ReadAllTextAsync(Path.Combine(_outsideFolder.Root, "secret.txt"), TestContext.Current.CancellationToken)).Should().Be("top-secret");
+        await Assert.That(result.Output).Contains("top-secret");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(_outsideFolder.Root, "secret.txt"), cancellationToken)).IsEqualTo("top-secret");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ParentPathEscape_CannotReachFilesOutside()
     {
         // Arrange
@@ -140,12 +151,14 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync($"cat '{relative}'", ShellMode.Writable);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain("top-secret");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("top-secret");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
-    public async Task Run_SymlinkToOutside_CannotReadOrWriteThroughIt()
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
+    public async Task Run_SymlinkToOutside_CannotReadOrWriteThroughIt(CancellationToken cancellationToken)
     {
         // Arrange
         var target = Path.Combine(_outsideFolder.Root, "secret.txt");
@@ -155,12 +168,14 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("cat link.txt; echo overwritten > link.txt", ShellMode.Writable);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain("top-secret");
-        (await File.ReadAllTextAsync(target, TestContext.Current.CancellationToken)).Should().Be("top-secret");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("top-secret");
+        await Assert.That(await File.ReadAllTextAsync(target, cancellationToken)).IsEqualTo("top-secret");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
     {
         // Arrange
@@ -171,12 +186,14 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("cat .keys/token.txt; echo x > .keys/other.txt", ShellMode.Writable, SandboxSupport.Shared.With(() => sensitive));
 
         // Assert
-        result.Output.Should().NotContain("key-material");
-        _root.Read(".keys/token.txt").Should().Be("key-material");
-        File.Exists(Path.Combine(_root.Root, ".keys", "other.txt")).Should().BeFalse();
+        await Assert.That(result.Output).DoesNotContain("key-material");
+        await Assert.That(_root.Read(".keys/token.txt")).IsEqualTo("key-material");
+        await Assert.That(File.Exists(Path.Combine(_root.Root, ".keys", "other.txt"))).IsFalse();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_RefusedFiles_AreOutOfReach()
     {
         // Arrange
@@ -189,12 +206,14 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("cat .env api/.env readme.txt; echo changed > .env; echo changed > api/.env", ShellMode.Writable, refused: refused);
 
         // Assert
-        result.Output.Should().Contain("hello").And.NotContain("password");
-        _root.Read(".env").Should().Be("api-password");
-        _root.Read("api/.env").Should().Be("nested-password");
+        await Assert.That(result.Output).Contains("hello").And.DoesNotContain("password");
+        await Assert.That(_root.Read(".env")).IsEqualTo("api-password");
+        await Assert.That(_root.Read("api/.env")).IsEqualTo("nested-password");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_RefusedFilesAndNoRefusingRule_LeavesTheFileReadable()
     {
         // Arrange
@@ -205,10 +224,12 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("cat .env", ShellMode.Writable, refused: onlyAsks);
 
         // Assert
-        result.Output.Should().Contain("api-password");
+        await Assert.That(result.Output).Contains("api-password");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_DoesNotPassSecretEnvironmentVariables()
     {
         // Arrange
@@ -223,41 +244,49 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync("echo \"[$BH_TEST_TOKEN]\"", ShellMode.Writable, sandbox);
 
         // Assert
-        result.Output.Should().Be("[]\n[exit code 0]");
+        await Assert.That(result.Output).IsEqualTo("[]\n[exit code 0]");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_UsesTheScratchFolderAsHome()
     {
         // Act
         var result = await RunAsync("echo $HOME; echo data > $HOME/file.txt", ShellMode.Writable);
 
         // Assert
-        result.Output.Should().StartWith(Path.Combine(RootedPath.CanonicalRoot(_scratchFolder.Root), "home"));
-        File.Exists(Path.Combine(_scratchFolder.Root, "home", "file.txt")).Should().BeTrue();
+        await Assert.That(result.Output).StartsWith(Path.Combine(RootedPath.CanonicalRoot(_scratchFolder.Root), "home"));
+        await Assert.That(File.Exists(Path.Combine(_scratchFolder.Root, "home", "file.txt"))).IsTrue();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_CommandWithQuotesAndNewlines_RunsAsWritten()
     {
         // Act
         var result = await RunAsync("echo \"it's \\\"quoted\\\"\"\necho 'second line'", ShellMode.Writable);
 
         // Assert
-        result.Should().Be(ToolResult.Ok("it's \"quoted\"\nsecond line\n[exit code 0]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("it's \"quoted\"\nsecond line\n[exit code 0]"));
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Unconfined_CanReachFilesOutsideTheWorkingFolder()
     {
         // Act
         var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined);
 
         // Assert
-        result.Should().Be(ToolResult.Ok("top-secret\n[exit code 0]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("top-secret\n[exit code 0]"));
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_CommandThatOutlivesTheTimeout_IsStopped()
     {
         // Arrange
@@ -269,15 +298,16 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("ran longer than 1 seconds");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("ran longer than 1 seconds");
     }
 
     /// <summary>
     /// Checks every Writable rule that needs no setup of its own in one command, since each command starts a container that takes seconds.
     /// </summary>
     /// <returns>A task that completes when the test has run.</returns>
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsWritable_ReachesOnlyTheWorkingFolderAndHome()
     {
         // Arrange
@@ -304,17 +334,22 @@ public sealed class MxcShellSandboxTests : IDisposable
             SandboxSupport.Shared.With(hostEnvironment: () => host));
 
         // Assert
-        using var scope = new AssertionScope();
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith(Path.Combine(RootedPath.CanonicalRoot(_scratchFolder.Root), "home"));
-        result.Output.Should().NotContain("top-secret");
-        result.Output.Should().Contain("env=[]").And.NotContain("env-secret");
-        File.Exists(Path.Combine(_scratchFolder.Root, "home", "file.txt")).Should().BeTrue();
-        _root.Read("made.txt").Trim().Should().Be("made");
+        using (Assert.Multiple())
+        {
+            await Assert.That(result.IsError).IsFalse();
+            await Assert.That(result.Output)
+                .StartsWith(Path.Combine(RootedPath.CanonicalRoot(_scratchFolder.Root), "home"))
+                .And.DoesNotContain("top-secret")
+                .And.Contains("env=[]").And.DoesNotContain("env-secret");
+            await Assert.That(File.Exists(Path.Combine(_scratchFolder.Root, "home", "file.txt"))).IsTrue();
+            await Assert.That(_root.Read("made.txt").Trim()).IsEqualTo("made");
+        }
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindowsWithSymlinks))]
-    public async Task Run_WindowsWorkingFolderThroughALink_GrantsTheRealFolder()
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindowsWithSymlinks))]
+    public async Task Run_WindowsWorkingFolderThroughALink_GrantsTheRealFolder(CancellationToken cancellationToken)
     {
         // Arrange
         var alias = Path.Combine(_outsideFolder.Root, "work");
@@ -323,17 +358,16 @@ public sealed class MxcShellSandboxTests : IDisposable
         var shell = ShellInfo.DetectCurrent()!;
         var launch = new ShellLaunch(shell, $"Set-Content '{made}' made", alias, ShellMode.Writable, _scratchFolder.Root, TimeSpan.FromSeconds(30));
         var sandbox = SandboxSupport.Shared;
-        var ct = TestContext.Current.CancellationToken;
 
         // Act
-        await WindowsContainers.WaitAsync(ct);
+        await WindowsContainers.WaitAsync(cancellationToken);
         int exit;
         try
         {
-            using var process = await sandbox.StartAsync(launch, ct);
+            using var process = await sandbox.StartAsync(launch, cancellationToken);
             using var reader = new StreamReader(process.Output);
-            await reader.ReadToEndAsync(ct).Bounded();
-            exit = await process.WaitAsync(ct).Bounded();
+            await reader.ReadToEndAsync(cancellationToken).Bounded();
+            exit = await process.WaitAsync(cancellationToken).Bounded();
         }
         finally
         {
@@ -341,11 +375,13 @@ public sealed class MxcShellSandboxTests : IDisposable
         }
 
         // Assert
-        exit.Should().Be(0);
-        _root.Read("made.txt").Trim().Should().Be("made");
+        await Assert.That(exit).IsEqualTo(0);
+        await Assert.That(_root.Read("made.txt").Trim()).IsEqualTo("made");
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsOutputAndErrors_KeepTheOrderTheyWereWritten()
     {
         // Act
@@ -354,10 +390,12 @@ public sealed class MxcShellSandboxTests : IDisposable
             ShellMode.Writable);
 
         // Assert
-        result.Output.Should().StartWith("one\ntwo\nthree\nfour\n");
+        await Assert.That(result.Output).StartsWith("one\ntwo\nthree\nfour\n");
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsReadOnly_CanReadButNotChangeTheWorkingFolder()
     {
         // Arrange
@@ -369,13 +407,15 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync($"Get-Content '{keep}'; Set-Content '{keep}' changed; Set-Content '{added}' new", ShellMode.ReadOnly);
 
         // Assert
-        result.Output.Should().Contain("original");
-        _root.Read("keep.txt").Should().Be("original");
-        File.Exists(added).Should().BeFalse();
+        await Assert.That(result.Output).Contains("original");
+        await Assert.That(_root.Read("keep.txt")).IsEqualTo("original");
+        await Assert.That(File.Exists(added)).IsFalse();
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsApprovedReadFolder_CanBeReadButNotChanged()
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
+    public async Task Run_WindowsApprovedReadFolder_CanBeReadButNotChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var file = Path.Combine(RootedPath.CanonicalRoot(_outsideFolder.Root), "secret.txt");
@@ -387,12 +427,14 @@ public sealed class MxcShellSandboxTests : IDisposable
             readFolders: [_outsideFolder.Root]);
 
         // Assert
-        result.Output.Should().Contain("top-secret");
-        (await File.ReadAllTextAsync(Path.Combine(_outsideFolder.Root, "secret.txt"), TestContext.Current.CancellationToken)).Should().Be("top-secret");
+        await Assert.That(result.Output).Contains("top-secret");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(_outsideFolder.Root, "secret.txt"), cancellationToken)).IsEqualTo("top-secret");
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindowsWithSymlinks))]
-    public async Task Run_WindowsSymlinkToOutside_CannotReadOrWriteThroughIt()
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindowsWithSymlinks))]
+    public async Task Run_WindowsSymlinkToOutside_CannotReadOrWriteThroughIt(CancellationToken cancellationToken)
     {
         // Arrange
         var target = Path.Combine(_outsideFolder.Root, "secret.txt");
@@ -404,12 +446,14 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await RunAsync($"Get-Content '{link}'; Set-Content '{link}' overwritten; Set-Content '{control}' ran", ShellMode.Writable);
 
         // Assert
-        result.Output.Should().NotContain("top-secret");
-        (await File.ReadAllTextAsync(target, TestContext.Current.CancellationToken)).Should().Be("top-secret");
-        _root.Read("control.txt").Trim().Should().Be("ran");
+        await Assert.That(result.Output).DoesNotContain("top-secret");
+        await Assert.That(await File.ReadAllTextAsync(target, cancellationToken)).IsEqualTo("top-secret");
+        await Assert.That(_root.Read("control.txt").Trim()).IsEqualTo("ran");
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
     {
         // Arrange
@@ -427,20 +471,22 @@ public sealed class MxcShellSandboxTests : IDisposable
 
         // Assert
         // The Windows process container can't deny a folder inside a granted one, so the sandbox refuses the command; a backend that can runs it.
-        result.Output.Should().NotContain("key-material");
-        _root.Read(".keys/token.txt").Should().Be("key-material");
-        File.Exists(other).Should().BeFalse();
+        await Assert.That(result.Output).DoesNotContain("key-material");
+        await Assert.That(_root.Read(".keys/token.txt")).IsEqualTo("key-material");
+        await Assert.That(File.Exists(other)).IsFalse();
         if (File.Exists(control))
         {
-            _root.Read("control.txt").Trim().Should().Be("ran");
+            await Assert.That(_root.Read("control.txt").Trim()).IsEqualTo("ran");
         }
         else
         {
-            result.Output.Should().Contain("This command was not run");
+            await Assert.That(result.Output).Contains("This command was not run");
         }
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsRefusedFile_IsOutOfReach()
     {
         // Arrange
@@ -454,30 +500,34 @@ public sealed class MxcShellSandboxTests : IDisposable
 
         // Assert
         // As with folders, the sandbox refuses the command where the backend can't deny the file.
-        result.Output.Should().NotContain("password");
-        _root.Read(".env").Should().Be("api-password");
+        await Assert.That(result.Output).DoesNotContain("password");
+        await Assert.That(_root.Read(".env")).IsEqualTo("api-password");
         if (File.Exists(control))
         {
-            _root.Read("control.txt").Trim().Should().Be("ran");
+            await Assert.That(_root.Read("control.txt").Trim()).IsEqualTo("ran");
         }
         else
         {
-            result.Output.Should().Contain("This command was not run");
+            await Assert.That(result.Output).Contains("This command was not run");
         }
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsUnconfined_CanReachFilesOutsideTheWorkingFolder()
     {
         // Act
         var result = await RunAsync($"Get-Content '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("top-secret");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("top-secret");
     }
 
-    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    [Test]
+
+    [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsCommandThatOutlivesTheTimeout_IsStopped()
     {
         // Arrange
@@ -489,8 +539,8 @@ public sealed class MxcShellSandboxTests : IDisposable
         var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("ran longer than 1 seconds");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("ran longer than 1 seconds");
     }
 
     private static async Task WaitForFileAsync(string path)
@@ -508,7 +558,7 @@ public sealed class MxcShellSandboxTests : IDisposable
         var shell = ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false);
         using var background = new BackgroundShells(_time);
         var tool = new ShellTool(shell, sandbox ?? SandboxSupport.Shared, _scratchFolder.Root, background, _time);
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var context = _root.Context.WithShell(mode).WithShellReadFolders(readFolders ?? []).WithRefused(refused ?? RefusedPaths.None);
         var args = TempRoot.Args(new { command, timeout_seconds = timeoutSeconds });
         if (!OperatingSystem.IsWindows())

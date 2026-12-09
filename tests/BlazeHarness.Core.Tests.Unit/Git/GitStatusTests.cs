@@ -2,14 +2,14 @@ using BlazeHarness.Core.Git;
 
 namespace BlazeHarness.Core.Tests.Unit.Git;
 
-public sealed class GitStatusTests
+internal sealed class GitStatusTests
 {
     private static readonly GitChangedFile A = new("a.txt", GitChangeKind.Modified, false, true, 1, 1, false, "1:2");
 
     private static readonly GitChangedFile B = new("b.txt", GitChangeKind.Added, true, false, 3, 0, false, "3:4");
 
-    [Fact]
-    public void IsSameAs_EqualStatusesWithSeparateLists_ReturnsTrue()
+    [Test]
+    public async Task IsSameAs_EqualStatusesWithSeparateLists_ReturnsTrue()
     {
         // Arrange
         var first = new GitStatus("/repo", [A, B], 2, 1, 1);
@@ -19,11 +19,11 @@ public sealed class GitStatusTests
         var result = first.IsSameAs(second);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void IsSameAs_Null_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_Null_ReturnsFalse()
     {
         // Arrange
         var status = new GitStatus("/repo", [A], 1, 0, 1);
@@ -32,75 +32,75 @@ public sealed class GitStatusTests
         var result = status.IsSameAs(null);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsSameAs_DifferentRoot_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_DifferentRoot_ReturnsFalse()
     {
         // Act
         var result = new GitStatus("/repo", [A], 1, 0, 1).IsSameAs(new GitStatus("/other", [A], 1, 0, 1));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Theory]
-    [InlineData(2, 0, 1)]
-    [InlineData(1, 1, 1)]
-    [InlineData(1, 0, 2)]
-    public void IsSameAs_DifferentCount_ReturnsFalse(int all, int staged, int unstaged)
+    [Test]
+    [Arguments(2, 0, 1)]
+    [Arguments(1, 1, 1)]
+    [Arguments(1, 0, 2)]
+    public async Task IsSameAs_DifferentCount_ReturnsFalse(int all, int staged, int unstaged)
     {
         // Act
         var result = new GitStatus("/repo", [A], 1, 0, 1).IsSameAs(new GitStatus("/repo", [A], all, staged, unstaged));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsSameAs_FileWithDifferentStamp_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_FileWithDifferentStamp_ReturnsFalse()
     {
         // Act
         var result = new GitStatus("/repo", [A], 1, 0, 1).IsSameAs(new GitStatus("/repo", [A with { Stamp = "9:9" }], 1, 0, 1));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsSameAs_SameFilesInAnotherOrder_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_SameFilesInAnotherOrder_ReturnsFalse()
     {
         // Act
         var result = new GitStatus("/repo", [A, B], 2, 1, 1).IsSameAs(new GitStatus("/repo", [B, A], 2, 1, 1));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsSameAs_FewerFiles_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_FewerFiles_ReturnsFalse()
     {
         // Act
         var result = new GitStatus("/repo", [A, B], 2, 1, 1).IsSameAs(new GitStatus("/repo", [A], 2, 1, 1));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsSameAs_DifferentTruncation_ReturnsFalse()
+    [Test]
+    public async Task IsSameAs_DifferentTruncation_ReturnsFalse()
     {
         // Act
         var result = new GitStatus("/repo", [A], 1, 0, 1, IsTruncated: false)
             .IsSameAs(new GitStatus("/repo", [A], 1, 0, 1, IsTruncated: true));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void StampOf_WithoutStat_UsesGitFieldsWithoutDiskLookup()
+    [Test]
+    public async Task StampOf_WithoutStat_UsesGitFieldsWithoutDiskLookup()
     {
         // Arrange
         var entry = new GitStatusEntry("missing/file.cs", 'M', ' ');
@@ -109,13 +109,14 @@ public sealed class GitStatusTests
         var stamp = GitChangesReader.StampOf("/nonexistent-root", entry, GitChangeKind.Modified, (4, 2), statFile: false);
 
         // Assert
-        stamp.Should().StartWith("git:");
-        stamp.Should().Contain("Modified");
-        stamp.Should().Contain(":4:2");
+        await Assert.That(stamp)
+            .StartsWith("git:")
+            .And.Contains("Modified")
+            .And.Contains(":4:2");
     }
 
-    [Fact]
-    public void EnsureDiskStamp_GitOnlyStamp_UpgradesToMatchStatStamp()
+    [Test]
+    public async Task EnsureDiskStamp_GitOnlyStamp_UpgradesToMatchStatStamp()
     {
         // Arrange
         var entry = new GitStatusEntry("missing/file.cs", 'M', ' ');
@@ -128,23 +129,21 @@ public sealed class GitStatusTests
         var alreadyStated = GitChangesReader.EnsureDiskStamp("/nonexistent-root", upgraded);
 
         // Assert
-        upgraded.Stamp.Should().Be(expected);
-        alreadyStated.Should().BeSameAs(upgraded);
+        await Assert.That(upgraded.Stamp).IsEqualTo(expected);
+        await Assert.That(alreadyStated).IsSameReferenceAs(upgraded);
     }
 
-    [Fact]
-    public async Task GetStatusAsync_RequestsLargerOutputLimitForStatusAndNumstat()
+    [Test]
+    public async Task GetStatusAsync_RequestsLargerOutputLimitForStatusAndNumstat(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Environment.CurrentDirectory;
-        var git = Substitute.For<IGitRunner>();
+        var git = IGitRunner.Mock();
         int? statusLimit = null;
         int? numstatLimit = null;
-        git.RunAsync(Arg.Any<string>(), Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>(), Arg.Any<TimeSpan?>(), Arg.Any<int?>())
-            .Returns(call =>
+        git.RunAsync(Any<string>(), Any<IReadOnlyList<string>>(), Any<CancellationToken>(), Any<TimeSpan?>(), Any<int?>())
+            .Returns((string _, IReadOnlyList<string> args, CancellationToken _, TimeSpan? _, int? limit) =>
             {
-                var args = call.Arg<IReadOnlyList<string>>();
-                var limit = call.Arg<int?>();
                 if (args[0] == "rev-parse" && args.Contains("--show-toplevel"))
                 {
                     return Task.FromResult(new GitResult(0, folder + "\n", false));
@@ -169,15 +168,15 @@ public sealed class GitStatusTests
 
                 return Task.FromResult(GitResult.Unavailable);
             });
-        var reader = new GitChangesReader(git);
+        var reader = new GitChangesReader(git.Object);
 
         // Act
-        var result = await reader.GetStatusAsync(folder, GitChangeScope.All, TestContext.Current.CancellationToken);
+        var result = await reader.GetStatusAsync(folder, GitChangeScope.All, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Files.Should().ContainSingle(f => f.Path == "a.txt");
-        statusLimit.Should().Be(GitChangesReader.StatusMaxOutputBytes);
-        numstatLimit.Should().Be(GitChangesReader.StatusMaxOutputBytes);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result.Files.Where(f => f.Path == "a.txt")).HasSingleItem();
+        await Assert.That(statusLimit).IsEqualTo(GitChangesReader.StatusMaxOutputBytes);
+        await Assert.That(numstatLimit).IsEqualTo(GitChangesReader.StatusMaxOutputBytes);
     }
 }

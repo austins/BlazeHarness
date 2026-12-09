@@ -5,7 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Folders;
 
-public sealed class FolderRegistryTests : IDisposable
+internal sealed class FolderRegistryTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-folders-");
     private readonly string _home;
@@ -27,105 +27,110 @@ public sealed class FolderRegistryTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task OpenAsync_ExistingFolder_IsListedWithItsNameAndSaved()
+    [Test]
+    public async Task OpenAsync_ExistingFolder_IsListedWithItsNameAndSaved(CancellationToken cancellationToken)
     {
         // Arrange
         var project = MakeFolder("my-project");
 
         // Act
-        var result = await _sut.OpenAsync(project, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(project, cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.None);
-        result.Folder!.Name.Should().Be("my-project");
-        _sut.List().Should().ContainSingle().Which.Should().Be(result.Folder);
-        File.Exists(_paths.FoldersFile).Should().BeTrue();
+        await Assert.That(result.Error).IsEqualTo(FolderError.None);
+        await Assert.That(result.Folder!.Name).IsEqualTo("my-project");
+        var listed = await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(listed).IsEqualTo(result.Folder);
+        await Assert.That(File.Exists(_paths.FoldersFile)).IsTrue();
     }
 
-    [Fact]
-    public async Task OpenAsync_HomeFolderItself_IsRefused()
+    [Test]
+    public async Task OpenAsync_HomeFolderItself_IsRefused(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync(_home, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(_home, cancellationToken);
 
         // Assert
-        result.Should().Be(new OpenFolderResult(null, FolderError.NotAllowed));
-        _sut.List().Should().BeEmpty();
+        await Assert.That(result).IsEqualTo(new OpenFolderResult(null, FolderError.NotAllowed));
+        await Assert.That(_sut.List()).IsEmpty();
     }
 
-    [Fact]
-    public async Task OpenAsync_TildeForTheHomeFolder_IsRefused()
+    [Test]
+    public async Task OpenAsync_TildeForTheHomeFolder_IsRefused(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync("~", TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync("~", cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotAllowed);
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotAllowed);
     }
 
-    [Fact]
-    public async Task OpenAsync_FileSystemRoot_IsRefused()
+    [Test]
+    public async Task OpenAsync_FileSystemRoot_IsRefused(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync(Path.GetPathRoot(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(Path.GetPathRoot(_temp.Root), cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotAllowed);
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotAllowed);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("keys")]
-    public async Task OpenAsync_AppDataFolderOrInsideIt_IsRefused(string inside)
+    [Test]
+    [Arguments("")]
+    [Arguments("keys")]
+    public async Task OpenAsync_AppDataFolderOrInsideIt_IsRefused(string inside, CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Path.Combine(_paths.Home, inside);
         Directory.CreateDirectory(folder);
 
         // Act
-        var result = await _sut.OpenAsync(folder, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(folder, cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotAllowed);
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotAllowed);
     }
 
-    [Fact]
-    public async Task OpenAsync_SameFolderTwiceWithATrailingSeparator_IsOneEntryOpenedAgain()
+    [Test]
+    public async Task OpenAsync_SameFolderTwiceWithATrailingSeparator_IsOneEntryOpenedAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var project = MakeFolder("app");
-        var first = await _sut.OpenAsync(project, TestContext.Current.CancellationToken);
+        var first = await _sut.OpenAsync(project, cancellationToken);
         _time.Advance(TimeSpan.FromHours(1));
 
         // Act
-        var second = await _sut.OpenAsync(project + Path.DirectorySeparatorChar, TestContext.Current.CancellationToken);
+        var second = await _sut.OpenAsync(project + Path.DirectorySeparatorChar, cancellationToken);
 
         // Assert
-        _sut.List().Should().ContainSingle();
-        second.Folder!.Path.Should().Be(first.Folder!.Path);
-        second.Folder.LastOpenedAt.Should().Be(first.Folder.LastOpenedAt.AddHours(1));
+        await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(second.Folder!.Path).IsEqualTo(first.Folder!.Path);
+        await Assert.That(second.Folder.LastOpenedAt).IsEqualTo(first.Folder.LastOpenedAt.AddHours(1));
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task OpenAsync_FolderReachedThroughALink_IsTheSameEntryAsTheRealFolder()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task OpenAsync_FolderReachedThroughALink_IsTheSameEntryAsTheRealFolder(CancellationToken cancellationToken)
     {
         // Arrange
         var real = MakeFolder("real");
         var link = Path.Combine(_temp.Root, "link");
         CreateLink(link, real);
-        await _sut.OpenAsync(real, TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(real, cancellationToken);
 
         // Act
-        var viaLink = await _sut.OpenAsync(link, TestContext.Current.CancellationToken);
+        var viaLink = await _sut.OpenAsync(link, cancellationToken);
 
         // Assert
-        _sut.List().Should().ContainSingle();
-        viaLink.Folder!.Path.Should().Be(_sut.Find(real)!.Path);
+        await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(viaLink.Folder!.Path).IsEqualTo(_sut.Find(real)!.Path);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task OpenAsync_TypedLinkName_IsUsedAsTheDisplayName()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task OpenAsync_TypedLinkName_IsUsedAsTheDisplayName(CancellationToken cancellationToken)
     {
         // Arrange
         var real = MakeFolder("some-long-checkout-name");
@@ -133,135 +138,137 @@ public sealed class FolderRegistryTests : IDisposable
         CreateLink(link, real);
 
         // Act
-        var result = await _sut.OpenAsync(link, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(link, cancellationToken);
 
         // Assert
-        result.Folder!.Name.Should().Be("short");
+        await Assert.That(result.Folder!.Name).IsEqualTo("short");
     }
 
-    [Fact]
-    public async Task OpenAsync_TildePath_MeansTheHomeFolder()
+    [Test]
+    public async Task OpenAsync_TildePath_MeansTheHomeFolder(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateDirectory(Path.Combine(_home, "code"));
 
         // Act
-        var result = await _sut.OpenAsync("~/code", TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync("~/code", cancellationToken);
 
         // Assert
-        result.Folder!.Name.Should().Be("code");
+        await Assert.That(result.Folder!.Name).IsEqualTo("code");
     }
 
-    [Theory]
-    [InlineData("", FolderError.Empty)]
-    [InlineData("relative/path", FolderError.NotAbsolute)]
-    public async Task OpenAsync_UnusablePath_ReportsTheProblemAndSavesNothing(string typed, FolderError expected)
+    [Test]
+    [Arguments("", FolderError.Empty)]
+    [Arguments("relative/path", FolderError.NotAbsolute)]
+    public async Task OpenAsync_UnusablePath_ReportsTheProblemAndSavesNothing(string typed, FolderError expected, CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync(typed, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(typed, cancellationToken);
 
         // Assert
-        result.Folder.Should().BeNull();
-        result.Error.Should().Be(expected);
-        _sut.List().Should().BeEmpty();
+        await Assert.That(result.Folder).IsNull();
+        await Assert.That(result.Error).IsEqualTo(expected);
+        await Assert.That(_sut.List()).IsEmpty();
     }
 
-    [Fact]
-    public async Task OpenAsync_MissingPath_ReportsNotFound()
+    [Test]
+    public async Task OpenAsync_MissingPath_ReportsNotFound(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync(Path.Combine(_temp.Root, "nope"), TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(Path.Combine(_temp.Root, "nope"), cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotFound);
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotFound);
     }
 
-    [Fact]
-    public async Task OpenAsync_PathOfAFile_ReportsNotAFolder()
+    [Test]
+    public async Task OpenAsync_PathOfAFile_ReportsNotAFolder(CancellationToken cancellationToken)
     {
         // Arrange
         var file = Path.Combine(_temp.Root, "file.txt");
-        await File.WriteAllTextAsync(file, "x", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(file, "x", cancellationToken);
 
         // Act
-        var result = await _sut.OpenAsync(file, TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(file, cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotAFolder);
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotAFolder);
     }
 
-    [Fact]
-    public async Task List_PutsTheMostRecentlyOpenedFirst()
+    [Test]
+    public async Task List_PutsTheMostRecentlyOpenedFirst(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.OpenAsync(MakeFolder("a"), TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(MakeFolder("a"), cancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
-        await _sut.OpenAsync(MakeFolder("b"), TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(MakeFolder("b"), cancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
 
         // Act
-        await _sut.TouchAsync(Path.Combine(_temp.Root, "a"), TestContext.Current.CancellationToken);
+        await _sut.TouchAsync(Path.Combine(_temp.Root, "a"), cancellationToken);
 
         // Assert
-        _sut.List().Select(f => f.Name).Should().Equal("a", "b");
+        string[] expected = ["a", "b"];
+        await Assert.That(_sut.List().Select(f => f.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RemoveAsync_ListedFolder_IsRemovedAndTheFolderOnDiskIsKept()
+    [Test]
+    public async Task RemoveAsync_ListedFolder_IsRemovedAndTheFolderOnDiskIsKept(CancellationToken cancellationToken)
     {
         // Arrange
         var project = MakeFolder("app");
-        await _sut.OpenAsync(project, TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(project, cancellationToken);
 
         // Act
-        var removed = await _sut.RemoveAsync(project, TestContext.Current.CancellationToken);
+        var removed = await _sut.RemoveAsync(project, cancellationToken);
 
         // Assert
-        removed.Should().BeTrue();
-        _sut.List().Should().BeEmpty();
-        Directory.Exists(project).Should().BeTrue();
+        await Assert.That(removed).IsTrue();
+        await Assert.That(_sut.List()).IsEmpty();
+        await Assert.That(Directory.Exists(project)).IsTrue();
     }
 
-    [Fact]
-    public async Task RemoveAsync_UnlistedFolder_ReturnsFalse()
+    [Test]
+    public async Task RemoveAsync_UnlistedFolder_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Act
-        var removed = await _sut.RemoveAsync(MakeFolder("app"), TestContext.Current.CancellationToken);
+        var removed = await _sut.RemoveAsync(MakeFolder("app"), cancellationToken);
 
         // Assert
-        removed.Should().BeFalse();
+        await Assert.That(removed).IsFalse();
     }
 
-    [Fact]
-    public async Task List_FolderDeletedLater_StaysListedAndIsUnavailable()
+    [Test]
+    public async Task List_FolderDeletedLater_StaysListedAndIsUnavailable(CancellationToken cancellationToken)
     {
         // Arrange
         var project = MakeFolder("gone");
-        var opened = await _sut.OpenAsync(project, TestContext.Current.CancellationToken);
+        var opened = await _sut.OpenAsync(project, cancellationToken);
 
         // Act
         Directory.Delete(project);
 
         // Assert
-        _sut.List().Should().ContainSingle();
-        FolderRegistry.IsAvailable(opened.Folder!).Should().BeFalse();
+        await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(FolderRegistry.IsAvailable(opened.Folder!)).IsFalse();
     }
 
-    [Fact]
-    public async Task Constructor_SavedFolders_AreLoadedFromDisk()
+    [Test]
+    public async Task Constructor_SavedFolders_AreLoadedFromDisk(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.OpenAsync(MakeFolder("kept"), TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(MakeFolder("kept"), cancellationToken);
 
         // Act
         using var reopened = Create();
 
         // Assert
-        reopened.List().Should().ContainSingle().Which.Name.Should().Be("kept");
+        var kept = await Assert.That(reopened.List()).HasSingleItem();
+        await Assert.That(kept.Name).IsEqualTo("kept");
     }
 
-    [Fact]
-    public async Task OpenAsync_And_RemoveAsync_RaiseChanged()
+    [Test]
+    public async Task OpenAsync_And_RemoveAsync_RaiseChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var raised = 0;
@@ -269,60 +276,63 @@ public sealed class FolderRegistryTests : IDisposable
         var project = MakeFolder("app");
 
         // Act
-        await _sut.OpenAsync(project, TestContext.Current.CancellationToken);
-        await _sut.RemoveAsync(project, TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(project, cancellationToken);
+        await _sut.RemoveAsync(project, cancellationToken);
 
         // Assert
-        raised.Should().Be(2);
+        await Assert.That(raised).IsEqualTo(2);
     }
 
-    [Fact]
-    public async Task RelocateAsync_MissingFolder_IsReplacedByTheNewOne()
+    [Test]
+    public async Task RelocateAsync_MissingFolder_IsReplacedByTheNewOne(CancellationToken cancellationToken)
     {
         // Arrange
         var old = MakeFolder("old-name");
-        var opened = await _sut.OpenAsync(old, TestContext.Current.CancellationToken);
+        var opened = await _sut.OpenAsync(old, cancellationToken);
         Directory.Delete(old);
         var moved = MakeFolder("new-name");
 
         // Act
-        var result = await _sut.RelocateAsync(opened.Folder!.Path, moved, TestContext.Current.CancellationToken);
+        var result = await _sut.RelocateAsync(opened.Folder!.Path, moved, cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.None);
-        result.Folder!.Name.Should().Be("new-name");
-        _sut.List().Should().ContainSingle().Which.Should().Be(result.Folder);
+        await Assert.That(result.Error).IsEqualTo(FolderError.None);
+        await Assert.That(result.Folder!.Name).IsEqualTo("new-name");
+        var listed = await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(listed).IsEqualTo(result.Folder);
     }
 
-    [Fact]
-    public async Task RelocateAsync_NewFolderAlreadyListed_MergesIntoOneEntry()
+    [Test]
+    public async Task RelocateAsync_NewFolderAlreadyListed_MergesIntoOneEntry(CancellationToken cancellationToken)
     {
         // Arrange
         var old = MakeFolder("old");
         var existing = MakeFolder("existing");
-        await _sut.OpenAsync(old, TestContext.Current.CancellationToken);
-        await _sut.OpenAsync(existing, TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(old, cancellationToken);
+        await _sut.OpenAsync(existing, cancellationToken);
 
         // Act
-        await _sut.RelocateAsync(old, existing, TestContext.Current.CancellationToken);
+        await _sut.RelocateAsync(old, existing, cancellationToken);
 
         // Assert
-        _sut.List().Should().ContainSingle().Which.Name.Should().Be("existing");
+        var listed = await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(listed.Name).IsEqualTo("existing");
     }
 
-    [Fact]
-    public async Task RelocateAsync_NewPathDoesNotExist_KeepsTheOldEntryAndReportsTheError()
+    [Test]
+    public async Task RelocateAsync_NewPathDoesNotExist_KeepsTheOldEntryAndReportsTheError(CancellationToken cancellationToken)
     {
         // Arrange
         var old = MakeFolder("old");
-        await _sut.OpenAsync(old, TestContext.Current.CancellationToken);
+        await _sut.OpenAsync(old, cancellationToken);
 
         // Act
-        var result = await _sut.RelocateAsync(old, Path.Combine(_temp.Root, "nope"), TestContext.Current.CancellationToken);
+        var result = await _sut.RelocateAsync(old, Path.Combine(_temp.Root, "nope"), cancellationToken);
 
         // Assert
-        result.Error.Should().Be(FolderError.NotFound);
-        _sut.List().Should().ContainSingle().Which.Name.Should().Be("old");
+        await Assert.That(result.Error).IsEqualTo(FolderError.NotFound);
+        var listed = await Assert.That(_sut.List()).HasSingleItem();
+        await Assert.That(listed.Name).IsEqualTo("old");
     }
 
     private static void CreateLink(string link, string target)

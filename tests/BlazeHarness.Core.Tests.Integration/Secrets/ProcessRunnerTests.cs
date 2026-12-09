@@ -4,9 +4,9 @@ using System.Diagnostics;
 
 namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
-public sealed class ProcessRunnerTests : IDisposable
+internal sealed class ProcessRunnerTests : IDisposable
 {
-    private readonly CancellationTokenSource _cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+    private readonly CancellationTokenSource _cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
     private readonly TempFolder _temp = new("bh-proc-");
 
     public ProcessRunnerTests()
@@ -22,52 +22,60 @@ public sealed class ProcessRunnerTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact(Skip = "Needs a POSIX shell.", SkipWhen = nameof(IsWindows))]
-    public async Task RunAsync_Completes_ReturnsExitCodeAndBothStreams()
+    [Test]
+
+    [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
+    public async Task RunAsync_Completes_ReturnsExitCodeAndBothStreams(CancellationToken cancellationToken)
     {
         // Act
-        var result = await ProcessRunner.RunAsync("sh", ["-c", "echo out; echo err >&2; exit 4"], null, TestContext.Current.CancellationToken).Bounded();
+        var result = await ProcessRunner.RunAsync("sh", ["-c", "echo out; echo err >&2; exit 4"], null, cancellationToken).Bounded();
 
         // Assert
-        result.ExitCode.Should().Be(4);
-        result.StdOut.Trim().Should().Be("out");
-        result.StdErr.Trim().Should().Be("err");
+        await Assert.That(result.ExitCode).IsEqualTo(4);
+        await Assert.That(result.StdOut.Trim()).IsEqualTo("out");
+        await Assert.That(result.StdErr.Trim()).IsEqualTo("err");
     }
 
-    [Fact(Skip = "Needs a POSIX shell.", SkipWhen = nameof(IsWindows))]
-    public async Task RunAsync_WithStdin_PassesItToTheProcess()
+    [Test]
+
+    [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
+    public async Task RunAsync_WithStdin_PassesItToTheProcess(CancellationToken cancellationToken)
     {
         // Act
-        var result = await ProcessRunner.RunAsync("sh", ["-c", "cat"], "p@ss \"word\"\nline2", TestContext.Current.CancellationToken).Bounded();
+        var result = await ProcessRunner.RunAsync("sh", ["-c", "cat"], "p@ss \"word\"\nline2", cancellationToken).Bounded();
 
         // Assert
-        result.StdOut.Should().Be("p@ss \"word\"\nline2");
+        await Assert.That(result.StdOut).IsEqualTo("p@ss \"word\"\nline2");
     }
 
-    [Fact(Skip = "Needs a POSIX shell.", SkipWhen = nameof(IsWindows))]
-    public async Task RunAsync_ArgumentsWithSpacesAndQuotes_ArePassedVerbatim()
+    [Test]
+
+    [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
+    public async Task RunAsync_ArgumentsWithSpacesAndQuotes_ArePassedVerbatim(CancellationToken cancellationToken)
     {
         // Act
-        var result = await ProcessRunner.RunAsync("sh", ["-c", "printf '%s' \"$1\"", "sh", "a b \"c\" $HOME"], null, TestContext.Current.CancellationToken).Bounded();
+        var result = await ProcessRunner.RunAsync("sh", ["-c", "printf '%s' \"$1\"", "sh", "a b \"c\" $HOME"], null, cancellationToken).Bounded();
 
         // Assert
-        result.StdOut.Should().Be("a b \"c\" $HOME");
+        await Assert.That(result.StdOut).IsEqualTo("a b \"c\" $HOME");
     }
 
-    [Fact(Skip = "Needs a POSIX shell.", SkipWhen = nameof(IsWindows))]
-    public async Task RunAsync_Cancelled_KillsTheProcess()
+    [Test]
+
+    [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
+    public async Task RunAsync_Cancelled_KillsTheProcess(CancellationToken cancellationToken)
     {
         // Arrange
         var pidFile = Path.Combine(_temp.Root, "pid");
-        var run = Task.Run(async () => await ProcessRunner.RunAsync("sh", ["-c", "echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\" && exec sleep 300", "sh", pidFile], null, _cts.Token), TestContext.Current.CancellationToken);
-        using var pidWait = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var run = Task.Run(async () => await ProcessRunner.RunAsync("sh", ["-c", "echo $$ > \"$1.tmp\" && mv \"$1.tmp\" \"$1\" && exec sleep 300", "sh", pidFile], null, _cts.Token), cancellationToken);
+        using var pidWait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         pidWait.CancelAfter(TestTimeouts.Default);
         while (!File.Exists(pidFile))
         {
             await Task.Delay(10, pidWait.Token);
         }
 
-        var pid = int.Parse((await File.ReadAllTextAsync(pidFile, TestContext.Current.CancellationToken)).Trim(), System.Globalization.CultureInfo.InvariantCulture);
+        var pid = int.Parse((await File.ReadAllTextAsync(pidFile, cancellationToken)).Trim(), System.Globalization.CultureInfo.InvariantCulture);
         using var shell = Process.GetProcessById(pid);
 
         // Act
@@ -77,8 +85,8 @@ public sealed class ProcessRunnerTests : IDisposable
 #pragma warning restore VSTHRD003
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>().WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
-        await shell.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
-        shell.HasExited.Should().BeTrue();
+        await Assert.That(act).Throws<OperationCanceledException>();
+        await shell.WaitForExitAsync(cancellationToken).WaitAsync(TestTimeouts.Default, cancellationToken);
+        await Assert.That(shell.HasExited).IsTrue();
     }
 }

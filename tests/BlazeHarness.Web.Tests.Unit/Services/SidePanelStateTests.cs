@@ -2,7 +2,7 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class SidePanelStateTests
+internal sealed class SidePanelStateTests
 {
     private readonly SidePanelState _sut = new();
     private int _changes;
@@ -12,16 +12,16 @@ public sealed class SidePanelStateTests
         _sut.Changed += (_, _) => _changes++;
     }
 
-    [Fact]
-    public void Current_NothingAvailable_IsNull()
+    [Test]
+    public async Task Current_NothingAvailable_IsNull()
     {
         // Assert
-        _sut.Current.Should().BeNull();
-        _sut.IsVisible.Should().BeFalse();
+        await Assert.That(_sut.Current).IsNull();
+        await Assert.That(_sut.IsVisible).IsFalse();
     }
 
-    [Fact]
-    public void Open_OnlyChangesAvailable_ShowsChanges()
+    [Test]
+    public async Task Open_OnlyChangesAvailable_ShowsChanges()
     {
         // Arrange
         _sut.SetChangeCount(2);
@@ -30,12 +30,12 @@ public sealed class SidePanelStateTests
         _sut.Open();
 
         // Assert
-        _sut.Current.Should().Be(SidePanelTab.Changes);
-        _sut.IsVisible.Should().BeTrue();
+        await Assert.That(_sut.Current).IsEqualTo(SidePanelTab.Changes);
+        await Assert.That(_sut.IsVisible).IsTrue();
     }
 
-    [Fact]
-    public void Current_SelectedTabHasNothing_FallsBackToTheOther()
+    [Test]
+    public async Task Current_SelectedTabHasNothing_FallsBackToTheOther()
     {
         // Arrange
         _sut.SetBrowser(true);
@@ -46,11 +46,11 @@ public sealed class SidePanelStateTests
         _sut.SetChangeCount(0);
 
         // Assert
-        _sut.Current.Should().Be(SidePanelTab.Browser);
+        await Assert.That(_sut.Current).IsEqualTo(SidePanelTab.Browser);
     }
 
-    [Fact]
-    public void SetChangeCount_LastViewDisappears_ClosesSoItDoesNotReopenByItself()
+    [Test]
+    public async Task SetChangeCount_LastViewDisappears_ClosesSoItDoesNotReopenByItself()
     {
         // Arrange
         _sut.SetChangeCount(1);
@@ -61,23 +61,23 @@ public sealed class SidePanelStateTests
         _sut.SetChangeCount(3);
 
         // Assert
-        _sut.IsOpen.Should().BeFalse();
-        _sut.IsVisible.Should().BeFalse();
+        await Assert.That(_sut.IsOpen).IsFalse();
+        await Assert.That(_sut.IsVisible).IsFalse();
     }
 
-    [Fact]
-    public void SetChangeCount_ChangesAppear_DoesNotOpenThePanel()
+    [Test]
+    public async Task SetChangeCount_ChangesAppear_DoesNotOpenThePanel()
     {
         // Act
         _sut.SetChangeCount(4);
 
         // Assert
-        _sut.HasChanges.Should().BeTrue();
-        _sut.IsVisible.Should().BeFalse();
+        await Assert.That(_sut.HasChanges).IsTrue();
+        await Assert.That(_sut.IsVisible).IsFalse();
     }
 
-    [Fact]
-    public void Toggle_VisiblePanel_ClosesAndThenReopens()
+    [Test]
+    public async Task Toggle_VisiblePanel_ClosesAndThenReopens()
     {
         // Arrange
         _sut.SetBrowser(true);
@@ -89,12 +89,12 @@ public sealed class SidePanelStateTests
         _sut.Toggle();
 
         // Assert
-        closed.Should().BeFalse();
-        _sut.IsVisible.Should().BeTrue();
+        await Assert.That(closed).IsFalse();
+        await Assert.That(_sut.IsVisible).IsTrue();
     }
 
-    [Fact]
-    public void Open_AlreadyOpenOnThatView_RaisesNothing()
+    [Test]
+    public async Task Open_AlreadyOpenOnThatView_RaisesNothing()
     {
         // Arrange
         _sut.SetBrowser(true);
@@ -105,11 +105,11 @@ public sealed class SidePanelStateTests
         _sut.Open(SidePanelTab.Browser);
 
         // Assert
-        _changes.Should().Be(before);
+        await Assert.That(_changes).IsEqualTo(before);
     }
 
-    [Fact]
-    public void Reset_AfterUse_ForgetsEverything()
+    [Test]
+    public async Task Reset_AfterUse_ForgetsEverything()
     {
         // Arrange
         _sut.SetBrowser(true);
@@ -120,16 +120,17 @@ public sealed class SidePanelStateTests
         _sut.Reset();
 
         // Assert
-        (_sut.IsOpen, _sut.HasBrowser, _sut.ChangeCount, _sut.Selected).Should().Be((false, false, 0, SidePanelTab.Browser));
+        await Assert.That((_sut.IsOpen, _sut.HasBrowser, _sut.ChangeCount, _sut.Selected))
+            .IsEqualTo((false, false, 0, SidePanelTab.Browser));
     }
 
-    [Fact]
-    public void SetChangeCount_Negative_CountsAsNone()
+    [Test]
+    public async Task SetChangeCount_Negative_CountsAsNone()
     {
         // Act
         _sut.SetChangeCount(-3);
 
         // Assert
-        _sut.ChangeCount.Should().Be(0);
+        await Assert.That(_sut.ChangeCount).IsEqualTo(0);
     }
 }

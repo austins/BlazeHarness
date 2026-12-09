@@ -2,12 +2,12 @@ using BlazeHarness.Core.Agent;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class RepeatedFailuresTests
+internal sealed class RepeatedFailuresTests
 {
     private readonly RepeatedFailures _sut = new();
 
-    [Fact]
-    public void Refuses_CallFailedTheMaximumTimes_ReturnsTrue()
+    [Test]
+    public async Task Refuses_CallFailedTheMaximumTimes_ReturnsTrue()
     {
         // Arrange
         for (var i = 0; i < RepeatedFailures.MaxFailures; i++)
@@ -19,11 +19,11 @@ public sealed class RepeatedFailuresTests
         var refused = _sut.Refuses("read", """{"b":[{"x":1,"y":2}],"a":1}""");
 
         // Assert
-        refused.Should().BeTrue();
+        await Assert.That(refused).IsTrue();
     }
 
-    [Fact]
-    public void Refuses_OneFewerFailure_ReturnsFalse()
+    [Test]
+    public async Task Refuses_OneFewerFailure_ReturnsFalse()
     {
         // Arrange
         for (var i = 1; i < RepeatedFailures.MaxFailures; i++)
@@ -35,11 +35,11 @@ public sealed class RepeatedFailuresTests
         var refused = _sut.Refuses("read", "{}");
 
         // Assert
-        refused.Should().BeFalse();
+        await Assert.That(refused).IsFalse();
     }
 
-    [Fact]
-    public void Refuses_OtherArguments_ReturnsFalse()
+    [Test]
+    public async Task Refuses_OtherArguments_ReturnsFalse()
     {
         // Arrange
         for (var i = 0; i < RepeatedFailures.MaxFailures; i++)
@@ -51,11 +51,11 @@ public sealed class RepeatedFailuresTests
         var refused = _sut.Refuses("read", """{"a":2}""");
 
         // Assert
-        refused.Should().BeFalse();
+        await Assert.That(refused).IsFalse();
     }
 
-    [Fact]
-    public void Refuses_AfterAWriteSucceeded_ReturnsFalse()
+    [Test]
+    public async Task Refuses_AfterAWriteSucceeded_ReturnsFalse()
     {
         // Arrange
         for (var i = 0; i < RepeatedFailures.MaxFailures; i++)
@@ -69,11 +69,11 @@ public sealed class RepeatedFailuresTests
         var refused = _sut.Refuses("read", "{}");
 
         // Assert
-        refused.Should().BeFalse();
+        await Assert.That(refused).IsFalse();
     }
 
-    [Fact]
-    public void Refuses_AfterAnotherReadSucceeded_ReturnsTrue()
+    [Test]
+    public async Task Refuses_AfterAnotherReadSucceeded_ReturnsTrue()
     {
         // Arrange
         for (var i = 0; i < RepeatedFailures.MaxFailures; i++)
@@ -87,6 +87,6 @@ public sealed class RepeatedFailuresTests
         var refused = _sut.Refuses("read", "{}");
 
         // Assert
-        refused.Should().BeTrue();
+        await Assert.That(refused).IsTrue();
     }
 }

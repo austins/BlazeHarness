@@ -3,10 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Providers;
 
-public sealed class ReasoningReplayChatClientTests
+internal sealed class ReasoningReplayChatClientTests
 {
-    [Fact]
-    public void WithReasoning_UserMessageInBetween_KeepsTheEarlierThinking()
+    [Test]
+    public async Task WithReasoning_UserMessageInBetween_KeepsTheEarlierThinking()
     {
         // Arrange
         List<ChatMessage> messages = [new(ChatRole.User, "hi"), Step("c1"), Result("c1"), new(ChatRole.User, "more"), Step("c2"), Result("c2")];
@@ -15,12 +15,12 @@ public sealed class ReasoningReplayChatClientTests
         var result = ReasoningReplayChatClient.WithReasoning(messages);
 
         // Assert
-        result[1].RawRepresentation.Should().NotBeNull();
-        result[4].RawRepresentation.Should().NotBeNull();
+        await Assert.That(result[1].RawRepresentation).IsNotNull();
+        await Assert.That(result[4].RawRepresentation).IsNotNull();
     }
 
-    [Fact]
-    public void WithReasoning_NoThinking_LeavesTheMessage()
+    [Test]
+    public async Task WithReasoning_NoThinking_LeavesTheMessage()
     {
         // Arrange
         List<ChatMessage> messages = [new(ChatRole.User, "hi"), new(ChatRole.Assistant, "answer")];
@@ -29,7 +29,7 @@ public sealed class ReasoningReplayChatClientTests
         var result = ReasoningReplayChatClient.WithReasoning(messages);
 
         // Assert
-        result[1].Should().BeSameAs(messages[1]);
+        await Assert.That(result[1]).IsSameReferenceAs(messages[1]);
     }
 
     private static ChatMessage Step(string callId)

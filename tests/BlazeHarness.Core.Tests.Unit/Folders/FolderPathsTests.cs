@@ -2,13 +2,13 @@ using BlazeHarness.Core.Folders;
 
 namespace BlazeHarness.Core.Tests.Unit.Folders;
 
-public sealed class FolderPathsTests
+internal sealed class FolderPathsTests
 {
     private static readonly string Home = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "bh-home"));
     private static readonly string Root = Path.GetPathRoot(Home)!;
 
-    [Fact]
-    public void ToFullPath_TrailingSeparatorAndDotParts_AreRemoved()
+    [Test]
+    public async Task ToFullPath_TrailingSeparatorAndDotParts_AreRemoved()
     {
         // Arrange
         var typed = Path.Combine(Root, "work", "app", "..", "app") + Path.DirectorySeparatorChar;
@@ -17,50 +17,50 @@ public sealed class FolderPathsTests
         var result = FolderPaths.ToFullPath("  " + typed + "  ", Home);
 
         // Assert
-        result.Should().Be(Path.Combine(Root, "work", "app"));
+        await Assert.That(result).IsEqualTo(Path.Combine(Root, "work", "app"));
     }
 
-    [Theory]
-    [InlineData("~")]
-    [InlineData("~/code/app")]
-    public void ToFullPath_Tilde_MeansTheHomeFolder(string typed)
+    [Test]
+    [Arguments("~")]
+    [Arguments("~/code/app")]
+    public async Task ToFullPath_Tilde_MeansTheHomeFolder(string typed)
     {
         // Act
         var result = FolderPaths.ToFullPath(typed, Home);
 
         // Assert
-        result.Should().StartWith(Home);
-        result.Should().Be(typed == "~" ? Home : Path.Combine(Home, "code", "app"));
+        await Assert.That(result).StartsWith(Home);
+        await Assert.That(result).IsEqualTo(typed == "~" ? Home : Path.Combine(Home, "code", "app"));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("code/app")]
-    [InlineData("./app")]
-    [InlineData("~user/app")]
-    public void ToFullPath_EmptyOrRelative_IsRejected(string? typed)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("   ")]
+    [Arguments("code/app")]
+    [Arguments("./app")]
+    [Arguments("~user/app")]
+    public async Task ToFullPath_EmptyOrRelative_IsRejected(string? typed)
     {
         // Act
         var result = FolderPaths.ToFullPath(typed, Home);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public void ToFullPath_TheRoot_KeepsItsSeparator()
+    [Test]
+    public async Task ToFullPath_TheRoot_KeepsItsSeparator()
     {
         // Act
         var result = FolderPaths.ToFullPath(Root, Home);
 
         // Assert
-        result.Should().Be(Root);
+        await Assert.That(result).IsEqualTo(Root);
     }
 
-    [Fact]
-    public void Normalize_PathThatDoesNotExist_IsStillMadeCanonical()
+    [Test]
+    public async Task Normalize_PathThatDoesNotExist_IsStillMadeCanonical()
     {
         // Arrange
         var typed = Path.Combine(Root, "no-such-folder", "x") + Path.DirectorySeparatorChar;
@@ -69,28 +69,28 @@ public sealed class FolderPathsTests
         var result = FolderPaths.Normalize(typed, Home);
 
         // Assert
-        result.Should().Be(Path.Combine(Root, "no-such-folder", "x"));
+        await Assert.That(result).IsEqualTo(Path.Combine(Root, "no-such-folder", "x"));
     }
 
-    [Fact]
-    public void DisplayName_UsesTheLastPart_OrTheRootItself()
+    [Test]
+    public async Task DisplayName_UsesTheLastPart_OrTheRootItself()
     {
         // Act
         var name = FolderPaths.DisplayName(Path.Combine(Root, "work", "my-app") + Path.DirectorySeparatorChar);
         var root = FolderPaths.DisplayName(Root);
 
         // Assert
-        name.Should().Be("my-app");
-        root.Should().Be(Root);
+        await Assert.That(name).IsEqualTo("my-app");
+        await Assert.That(root).IsEqualTo(Root);
     }
 
-    [Fact]
-    public void Comparer_MatchesTheFileSystemCaseRules()
+    [Test]
+    public async Task Comparer_MatchesTheFileSystemCaseRules()
     {
         // Act
         var same = FolderPaths.Comparer.Equals("/Work/App", "/work/app");
 
         // Assert
-        same.Should().Be(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
+        await Assert.That(same).IsEqualTo(OperatingSystem.IsWindows() || OperatingSystem.IsMacOS());
     }
 }

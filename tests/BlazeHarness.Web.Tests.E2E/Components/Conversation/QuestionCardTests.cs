@@ -2,11 +2,11 @@ using System.Text.Json;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Conversation;
 
-public sealed class QuestionCardTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class QuestionCardTests : TestBase
 {
     private string? _toolRequest;
 
-    [Fact]
+    [Test]
     public async Task SingleChoice_ClickingThePickedOptionAgain_UnpicksItAndAllowsANoteOnlyAnswer()
     {
         // Arrange
@@ -32,10 +32,11 @@ public sealed class QuestionCardTests(BrowserFixture browser) : TestBase(browser
         await send.ClickAsync();
         await Expect(Page.Locator("[data-role=assistant]").Last).ToContainTextAsync("Thanks.");
         await Expect(Page.Locator("[data-role=assistant]").Last).ToHaveAttributeAsync("data-status", "done");
-        _toolRequest.Should().Contain("The user answered: just a note").And.NotContain("The user chose");
+        await Assert.That(_toolRequest).Contains("The user answered: just a note");
+        await Assert.That(_toolRequest).DoesNotContain("The user chose");
     }
 
-    [Fact]
+    [Test]
     public async Task MultiSelect_ClickingAPickedOption_StillTogglesIt()
     {
         // Arrange

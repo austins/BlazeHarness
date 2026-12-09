@@ -2,10 +2,10 @@ using BlazeHarness.Core.Tools.Files;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Files;
 
-public sealed class CappedLineReaderTests
+internal sealed class CappedLineReaderTests
 {
-    [Fact]
-    public void ReadLine_MixedLineEndings_SplitsLikeAStreamReader()
+    [Test]
+    public async Task ReadLine_MixedLineEndings_SplitsLikeAStreamReader()
     {
         // Arrange
         var sut = new CappedLineReader(new StringReader("a\nb\r\nc\rd\n\ne"), 100);
@@ -14,11 +14,11 @@ public sealed class CappedLineReaderTests
         var lines = ReadAll(sut);
 
         // Assert
-        lines.Should().Equal("a", "b", "c", "d", string.Empty, "e");
+        await Assert.That(lines).IsEquivalentTo(new[] { "a", "b", "c", "d", string.Empty, "e" }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void ReadLine_TrailingLineEnding_DoesNotAddAnEmptyLine()
+    [Test]
+    public async Task ReadLine_TrailingLineEnding_DoesNotAddAnEmptyLine()
     {
         // Arrange
         var sut = new CappedLineReader(new StringReader("a\n"), 100);
@@ -27,42 +27,42 @@ public sealed class CappedLineReaderTests
         var lines = ReadAll(sut);
 
         // Assert
-        lines.Should().Equal("a");
+        await Assert.That(lines).IsEquivalentTo(["a"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void ReadLine_EmptyText_ReturnsNull()
+    [Test]
+    public async Task ReadLine_EmptyText_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new CappedLineReader(new StringReader(string.Empty), 100);
 
         // Act
-        var line = sut.ReadLine();
+        var line = await sut.ReadLineAsync(cancellationToken);
 
         // Assert
-        line.Should().BeNull();
+        await Assert.That(line).IsNull();
     }
 
-    [Fact]
-    public void ReadLine_LineLongerThanTheCap_KeepsTheStartAndCountsWhatWasDropped()
+    [Test]
+    public async Task ReadLine_LineLongerThanTheCap_KeepsTheStartAndCountsWhatWasDropped(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new CappedLineReader(new StringReader(new string('x', 10_000) + "\nnext\n"), 100);
 
         // Act
-        var first = sut.ReadLine();
+        var first = await sut.ReadLineAsync(cancellationToken);
         var dropped = sut.DroppedCharacters;
-        var second = sut.ReadLine();
+        var second = await sut.ReadLineAsync(cancellationToken);
 
         // Assert
-        first.Should().Be(new string('x', 100));
-        dropped.Should().Be(9_900);
-        second.Should().Be("next");
-        sut.DroppedCharacters.Should().Be(0);
+        await Assert.That(first).IsEqualTo(new string('x', 100));
+        await Assert.That(dropped).IsEqualTo(9_900);
+        await Assert.That(second).IsEqualTo("next");
+        await Assert.That(sut.DroppedCharacters).IsEqualTo(0);
     }
 
-    [Fact]
-    public void ReadLine_CarriageReturnAndLineFeedSplitAcrossReads_IsOneLineEnd()
+    [Test]
+    public async Task ReadLine_CarriageReturnAndLineFeedSplitAcrossReads_IsOneLineEnd()
     {
         // Arrange
         var sut = new CappedLineReader(new OneCharacterAtATimeReader("a\r\nb"), 100);
@@ -71,28 +71,28 @@ public sealed class CappedLineReaderTests
         var lines = ReadAll(sut);
 
         // Assert
-        lines.Should().Equal("a", "b");
+        await Assert.That(lines).IsEquivalentTo(["a", "b"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ReadLineAsync_MixedLineEndingsAndALongLine_MatchesTheSyncReader()
+    [Test]
+    public async Task ReadLineAsync_MixedLineEndingsAndALongLine_MatchesTheSyncReader(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new CappedLineReader(new StringReader("a\r\n" + new string('y', 5_000) + "\r\nlast"), 10);
 
         // Act
-        var first = await sut.ReadLineAsync(TestContext.Current.CancellationToken);
-        var second = await sut.ReadLineAsync(TestContext.Current.CancellationToken);
+        var first = await sut.ReadLineAsync(cancellationToken);
+        var second = await sut.ReadLineAsync(cancellationToken);
         var secondDropped = sut.DroppedCharacters;
-        var third = await sut.ReadLineAsync(TestContext.Current.CancellationToken);
-        var end = await sut.ReadLineAsync(TestContext.Current.CancellationToken);
+        var third = await sut.ReadLineAsync(cancellationToken);
+        var end = await sut.ReadLineAsync(cancellationToken);
 
         // Assert
-        first.Should().Be("a");
-        second.Should().Be(new string('y', 10));
-        secondDropped.Should().Be(4_990);
-        third.Should().Be("last");
-        end.Should().BeNull();
+        await Assert.That(first).IsEqualTo("a");
+        await Assert.That(second).IsEqualTo(new string('y', 10));
+        await Assert.That(secondDropped).IsEqualTo(4_990);
+        await Assert.That(third).IsEqualTo("last");
+        await Assert.That(end).IsNull();
     }
 
     private static List<string> ReadAll(CappedLineReader reader)

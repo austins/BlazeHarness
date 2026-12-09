@@ -2,33 +2,33 @@ using McpToolNames = BlazeHarness.Core.Mcp.Tools.McpToolNames;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Tools;
 
-public sealed class McpToolNamesTests
+internal sealed class McpToolNamesTests
 {
-    [Fact]
-    public void Build_ServerAndTool_JoinsThemWithTheSeparator()
+    [Test]
+    public async Task Build_ServerAndTool_JoinsThemWithTheSeparator()
     {
         // Act
         var name = McpToolNames.Build("files", "read", new HashSet<string>());
 
         // Assert
-        name.Should().Be("files__read");
+        await Assert.That(name).IsEqualTo("files__read");
     }
 
-    [Theory]
-    [InlineData("search docs", "^files__search_docs_[0-9A-F]{6}$")]
-    [InlineData("a.b/c", "^files__a_b_c_[0-9A-F]{6}$")]
-    [InlineData("naïve", "^files__na_ve_[0-9A-F]{6}$")]
-    public void Build_UnsafeCharacters_AreReplacedAndHashed(string tool, string expected)
+    [Test]
+    [Arguments("search docs", "^files__search_docs_[0-9A-F]{6}$")]
+    [Arguments("a.b/c", "^files__a_b_c_[0-9A-F]{6}$")]
+    [Arguments("naïve", "^files__na_ve_[0-9A-F]{6}$")]
+    public async Task Build_UnsafeCharacters_AreReplacedAndHashed(string tool, string expected)
     {
         // Act
         var name = McpToolNames.Build("files", tool, new HashSet<string>());
 
         // Assert
-        name.Should().MatchRegex(expected);
+        await Assert.That(name).Matches(expected);
     }
 
-    [Fact]
-    public void Build_TooLong_IsShortenedWithAHashAndStaysUnique()
+    [Test]
+    public async Task Build_TooLong_IsShortenedWithAHashAndStaysUnique()
     {
         // Arrange
         var taken = new HashSet<string>();
@@ -40,14 +40,14 @@ public sealed class McpToolNamesTests
         var two = McpToolNames.Build("files", second, taken);
 
         // Assert
-        one.Length.Should().Be(McpToolNames.MaxLength);
-        two.Length.Should().Be(McpToolNames.MaxLength);
-        one.Should().NotBe(two);
-        one.Should().MatchRegex("^[A-Za-z0-9_-]+$");
+        await Assert.That(one.Length).IsEqualTo(McpToolNames.MaxLength);
+        await Assert.That(two.Length).IsEqualTo(McpToolNames.MaxLength);
+        await Assert.That(one).IsNotEqualTo(two);
+        await Assert.That(one).Matches("^[A-Za-z0-9_-]+$");
     }
 
-    [Fact]
-    public void Build_SameNameAfterCleaning_IsDistinctWhateverTheOrder()
+    [Test]
+    public async Task Build_SameNameAfterCleaning_IsDistinctWhateverTheOrder()
     {
         // Act
         var forward = new HashSet<string>();
@@ -58,23 +58,23 @@ public sealed class McpToolNamesTests
         var oneAgain = McpToolNames.Build("files", "a b", backward);
 
         // Assert
-        one.Should().NotBe(two);
-        oneAgain.Should().Be(one);
-        twoAgain.Should().Be(two);
+        await Assert.That(one).IsNotEqualTo(two);
+        await Assert.That(oneAgain).IsEqualTo(one);
+        await Assert.That(twoAgain).IsEqualTo(two);
     }
 
-    [Fact]
-    public void Build_NameThatNeedsNoCleaning_IsKeptAsItIs()
+    [Test]
+    public async Task Build_NameThatNeedsNoCleaning_IsKeptAsItIs()
     {
         // Act
         var name = McpToolNames.Build("files", "a_b", new HashSet<string>());
 
         // Assert
-        name.Should().Be("files__a_b");
+        await Assert.That(name).IsEqualTo("files__a_b");
     }
 
-    [Fact]
-    public void Build_LongNameWithAServerAtTheLimit_KeepsTheSeparator()
+    [Test]
+    public async Task Build_LongNameWithAServerAtTheLimit_KeepsTheSeparator()
     {
         // Arrange
         var server = new string('s', McpToolNames.MaxServerLength);
@@ -83,12 +83,12 @@ public sealed class McpToolNamesTests
         var name = McpToolNames.Build(server, new string('t', 100), new HashSet<string>());
 
         // Assert
-        McpToolNames.TrySplit(name, out var found, out _).Should().BeTrue();
-        found.Should().Be(server);
+        await Assert.That(McpToolNames.TrySplit(name, out var found, out _)).IsTrue();
+        await Assert.That(found).IsEqualTo(server);
     }
 
-    [Fact]
-    public void Build_SuffixOnALongName_StaysWithinTheLimit()
+    [Test]
+    public async Task Build_SuffixOnALongName_StaysWithinTheLimit()
     {
         // Arrange
         var taken = new HashSet<string>();
@@ -99,39 +99,39 @@ public sealed class McpToolNamesTests
         var again = McpToolNames.Build("files", tool, taken);
 
         // Assert
-        again.Length.Should().BeLessThanOrEqualTo(McpToolNames.MaxLength);
-        taken.Should().HaveCount(2);
+        await Assert.That(again.Length).IsLessThanOrEqualTo(McpToolNames.MaxLength);
+        await Assert.That(taken).Count().IsEqualTo(2);
     }
 
-    [Theory]
-    [InlineData("files__read", "files", "read")]
-    [InlineData("files__read__more", "files", "read__more")]
-    [InlineData("my_server__x", "my_server", "x")]
-    [InlineData("files___x", "files", "_x")]
-    public void TrySplit_NamespacedName_FindsTheServer(string name, string server, string tool)
+    [Test]
+    [Arguments("files__read", "files", "read")]
+    [Arguments("files__read__more", "files", "read__more")]
+    [Arguments("my_server__x", "my_server", "x")]
+    [Arguments("files___x", "files", "_x")]
+    public async Task TrySplit_NamespacedName_FindsTheServer(string name, string server, string tool)
     {
         // Act
         var split = McpToolNames.TrySplit(name, out var foundServer, out var foundTool);
 
         // Assert
-        split.Should().BeTrue();
-        foundServer.Should().Be(server);
-        foundTool.Should().Be(tool);
+        await Assert.That(split).IsTrue();
+        await Assert.That(foundServer).IsEqualTo(server);
+        await Assert.That(foundTool).IsEqualTo(tool);
     }
 
-    [Theory]
-    [InlineData("read_file")]
-    [InlineData("__x")]
-    [InlineData("files__")]
-    [InlineData("")]
-    public void TrySplit_BuiltInName_HasNoServer(string name)
+    [Test]
+    [Arguments("read_file")]
+    [Arguments("__x")]
+    [Arguments("files__")]
+    [Arguments("")]
+    public async Task TrySplit_BuiltInName_HasNoServer(string name)
     {
         // Act
         var split = McpToolNames.TrySplit(name, out var server, out var tool);
 
         // Assert
-        split.Should().BeFalse();
-        server.Should().BeEmpty();
-        tool.Should().Be(name);
+        await Assert.That(split).IsFalse();
+        await Assert.That(server).IsEmpty();
+        await Assert.That(tool).IsEqualTo(name);
     }
 }

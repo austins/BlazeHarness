@@ -5,7 +5,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Sandbox;
 
-public sealed class SandboxPolicyTests : IDisposable
+internal sealed class SandboxPolicyTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-policy-");
     private readonly string _work;
@@ -27,40 +27,41 @@ public sealed class SandboxPolicyTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Create_Writable_GivesTheWorkingFolderAndScratchWriteAccess()
+    [Test]
+    public async Task Create_Writable_GivesTheWorkingFolderAndScratchWriteAccess()
     {
         // Act
         var policy = Create(ShellMode.Writable);
 
         // Assert
-        policy.ReadWrite.Should().HaveCount(2).And.Contain(Canonical(_scratch)).And.Contain(Canonical(_work));
-        policy.ReadOnly.Should().NotContain(Canonical(_work));
+        await Assert.That(policy.ReadWrite).Count().IsEqualTo(2).And.Contains(Canonical(_scratch)).And.Contains(Canonical(_work));
+        await Assert.That(policy.ReadOnly).DoesNotContain(Canonical(_work));
     }
 
-    [Fact]
-    public void Create_ReadOnly_OnlyLetsTheCommandReadTheWorkingFolder()
+    [Test]
+    public async Task Create_ReadOnly_OnlyLetsTheCommandReadTheWorkingFolder()
     {
         // Act
         var policy = Create(ShellMode.ReadOnly);
 
         // Assert
-        policy.ReadWrite.Should().ContainSingle().Which.Should().Be(Canonical(_scratch));
-        policy.ReadOnly.Should().Contain(Canonical(_work));
+        await Assert.That(policy.ReadWrite).HasSingleItem();
+        await Assert.That(policy.ReadWrite.Single()).IsEqualTo(Canonical(_scratch));
+        await Assert.That(policy.ReadOnly).Contains(Canonical(_work));
     }
 
-    [Fact]
-    public void Create_FoldersOnThePath_AreReadOnly()
+    [Test]
+    public async Task Create_FoldersOnThePath_AreReadOnly()
     {
         // Act
         var policy = Create(ShellMode.Writable, host: new Dictionary<string, string> { ["PATH"] = _toolBin });
 
         // Assert
-        policy.ReadOnly.Should().Contain(Canonical(_toolBin));
+        await Assert.That(policy.ReadOnly).Contains(Canonical(_toolBin));
     }
 
-    [Fact]
-    public void Create_RelativeFolderOnThePath_IsNotMounted()
+    [Test]
+    public async Task Create_RelativeFolderOnThePath_IsNotMounted()
     {
         // Arrange
         const string Relative = ".";
@@ -69,11 +70,11 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, host: new Dictionary<string, string> { ["PATH"] = Relative });
 
         // Assert
-        policy.ReadOnly.Should().NotContain(Canonical(Environment.CurrentDirectory));
+        await Assert.That(policy.ReadOnly).DoesNotContain(Canonical(Environment.CurrentDirectory));
     }
 
-    [Fact]
-    public void Create_HomeFolderOrItsParentOnThePath_IsNotMounted()
+    [Test]
+    public async Task Create_HomeFolderOrItsParentOnThePath_IsNotMounted()
     {
         // Arrange
         var home = Directory.CreateDirectory(Path.Combine(_temp.Root, "users", "me")).FullName;
@@ -84,11 +85,11 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, host: new Dictionary<string, string> { ["PATH"] = path, ["HOME"] = home });
 
         // Assert
-        policy.ReadOnly.Should().Contain(Canonical(bin)).And.NotContain(Canonical(home)).And.NotContain(Canonical(Path.GetDirectoryName(home)!));
+        await Assert.That(policy.ReadOnly).Contains(Canonical(bin)).And.DoesNotContain(Canonical(home)).And.DoesNotContain(Canonical(Path.GetDirectoryName(home)!));
     }
 
-    [Fact]
-    public void Create_ApprovedReadFolders_AreReadOnly()
+    [Test]
+    public async Task Create_ApprovedReadFolders_AreReadOnly()
     {
         // Arrange
         var approved = Directory.CreateDirectory(Path.Combine(_temp.Root, "approved")).FullName;
@@ -97,12 +98,12 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, readFolders: [approved, Path.Combine(_temp.Root, "missing")]);
 
         // Assert
-        policy.ReadOnly.Should().Contain(Canonical(approved)).And.NotContain(Path.Combine(_temp.Root, "missing"));
-        policy.ReadWrite.Should().NotContain(Canonical(approved));
+        await Assert.That(policy.ReadOnly).Contains(Canonical(approved)).And.DoesNotContain(Path.Combine(_temp.Root, "missing"));
+        await Assert.That(policy.ReadWrite).DoesNotContain(Canonical(approved));
     }
 
-    [Fact]
-    public void Create_ProtectedFolderInsideAnApprovedReadFolder_IsDenied()
+    [Test]
+    public async Task Create_ProtectedFolderInsideAnApprovedReadFolder_IsDenied()
     {
         // Arrange
         var approved = Directory.CreateDirectory(Path.Combine(_temp.Root, "approved")).FullName;
@@ -112,11 +113,12 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, protectedFolders: [keys], readFolders: [approved]);
 
         // Assert
-        policy.Denied.Should().ContainSingle().Which.Should().Be(Canonical(keys));
+        await Assert.That(policy.Denied).HasSingleItem();
+        await Assert.That(policy.Denied.Single()).IsEqualTo(Canonical(keys));
     }
 
-    [Fact]
-    public void Create_Environment_KeepsOnlyListedVariablesAndRedirectsHome()
+    [Test]
+    public async Task Create_Environment_KeepsOnlyListedVariablesAndRedirectsHome()
     {
         // Arrange
         var host = new Dictionary<string, string>
@@ -132,16 +134,16 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, host: host, command: "echo hi");
 
         // Assert
-        policy.Environment.Should().NotContainKey("PROVIDER_API_KEY").And.NotContainKey("SERVICE_TOKEN");
-        policy.Environment["PATH"].Should().Be(_toolBin);
-        policy.Environment["LANG"].Should().Be("en_US.UTF-8");
-        policy.Environment["HOME"].Should().Be(Path.Combine(Canonical(_scratch), "home"));
-        policy.Environment["TMPDIR"].Should().Be(Path.Combine(Canonical(_scratch), "tmp"));
-        policy.Environment[SandboxPolicy.CommandVariable].Should().Be("echo hi");
+        await Assert.That(policy.Environment).DoesNotContainKey("PROVIDER_API_KEY").And.DoesNotContainKey("SERVICE_TOKEN");
+        await Assert.That(policy.Environment["PATH"]).IsEqualTo(_toolBin);
+        await Assert.That(policy.Environment["LANG"]).IsEqualTo("en_US.UTF-8");
+        await Assert.That(policy.Environment["HOME"]).IsEqualTo(Path.Combine(Canonical(_scratch), "home"));
+        await Assert.That(policy.Environment["TMPDIR"]).IsEqualTo(Path.Combine(Canonical(_scratch), "tmp"));
+        await Assert.That(policy.Environment[SandboxPolicy.CommandVariable]).IsEqualTo("echo hi");
     }
 
-    [Fact]
-    public void Create_WindowsEnvironment_KeepsSystemVariablesAndRedirectsProfile()
+    [Test]
+    public async Task Create_WindowsEnvironment_KeepsSystemVariablesAndRedirectsProfile()
     {
         // Arrange
         var host = new Dictionary<string, string> { ["SystemRoot"] = @"C:\Windows", ["USERPROFILE"] = @"C:\Users\someone", ["AWS_SECRET_ACCESS_KEY"] = "x" };
@@ -150,13 +152,13 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, SandboxPlatform.Windows, host);
 
         // Assert
-        policy.Environment["SystemRoot"].Should().Be(@"C:\Windows");
-        policy.Environment["USERPROFILE"].Should().Be(Path.Combine(Canonical(_scratch), "home"));
-        policy.Environment.Should().NotContainKey("AWS_SECRET_ACCESS_KEY");
+        await Assert.That(policy.Environment["SystemRoot"]).IsEqualTo(@"C:\Windows");
+        await Assert.That(policy.Environment["USERPROFILE"]).IsEqualTo(Path.Combine(Canonical(_scratch), "home"));
+        await Assert.That(policy.Environment).DoesNotContainKey("AWS_SECRET_ACCESS_KEY");
     }
 
-    [Fact]
-    public void Create_ProtectedFolderInsideTheWorkingFolder_IsDenied()
+    [Test]
+    public async Task Create_ProtectedFolderInsideTheWorkingFolder_IsDenied()
     {
         // Arrange
         var inside = Directory.CreateDirectory(Path.Combine(_work, ".keys")).FullName;
@@ -166,47 +168,52 @@ public sealed class SandboxPolicyTests : IDisposable
         var policy = Create(ShellMode.Writable, protectedFolders: [inside, elsewhere, Path.Combine(_work, "missing")]);
 
         // Assert
-        policy.Denied.Should().ContainSingle().Which.Should().Be(Canonical(inside));
+        await Assert.That(policy.Denied).HasSingleItem();
+        await Assert.That(policy.Denied.Single()).IsEqualTo(Canonical(inside));
     }
 
-    [Fact]
-    public void Create_ProtectedFileInsideTheWorkingFolder_IsDenied()
+    [Test]
+    public async Task Create_ProtectedFileInsideTheWorkingFolder_IsDenied(CancellationToken cancellationToken)
     {
         // Arrange
         var file = Path.Combine(_work, ".netrc");
-        File.WriteAllText(file, "machine x");
+        await File.WriteAllTextAsync(file, "machine x", cancellationToken);
 
         // Act
         var policy = Create(ShellMode.Writable, protectedFolders: [file]);
 
         // Assert
-        policy.Denied.Should().ContainSingle().Which.Should().Be(Canonical(file));
+        await Assert.That(policy.Denied).HasSingleItem();
+        await Assert.That(policy.Denied.Single()).IsEqualTo(Canonical(file));
     }
 
-    [Fact]
-    public void Create_RefusedFiles_AreDeniedWhenTheyAreInsideAFolderTheCommandReaches()
+    [Test]
+    public async Task Create_RefusedFiles_AreDeniedWhenTheyAreInsideAFolderTheCommandReaches(CancellationToken cancellationToken)
     {
         // Arrange
         var inside = Path.Combine(_work, ".env");
-        File.WriteAllText(inside, "x");
+        await File.WriteAllTextAsync(inside, "x", cancellationToken);
         var outside = Path.Combine(_temp.Root, "other.env");
-        File.WriteAllText(outside, "x");
+        await File.WriteAllTextAsync(outside, "x", cancellationToken);
 
         // Act
         var policy = Create(ShellMode.Writable, refused: [inside, outside, Path.Combine(_work, "missing.env")]);
 
         // Assert
-        policy.Denied.Should().ContainSingle().Which.Should().Be(Canonical(inside));
+        await Assert.That(policy.Denied).HasSingleItem();
+        await Assert.That(policy.Denied.Single()).IsEqualTo(Canonical(inside));
     }
 
-    [Theory(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Create_DeniedFileThroughALink_IsDenied(bool refused)
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task Create_DeniedFileThroughALink_IsDenied(bool refused, CancellationToken cancellationToken)
     {
         // Arrange
         var file = Path.Combine(_work, ".env");
-        File.WriteAllText(file, "x");
+        await File.WriteAllTextAsync(file, "x", cancellationToken);
         var alias = Path.Combine(_temp.Root, "alias");
         Directory.CreateSymbolicLink(alias, _work);
         var aliasedFile = Path.Combine(alias, ".env");
@@ -217,27 +224,28 @@ public sealed class SandboxPolicyTests : IDisposable
             : Create(ShellMode.Writable, protectedFolders: [aliasedFile]);
 
         // Assert
-        policy.Denied.Should().ContainSingle().Which.Should().Be(Canonical(file));
+        await Assert.That(policy.Denied).HasSingleItem();
+        await Assert.That(policy.Denied.Single()).IsEqualTo(Canonical(file));
     }
 
-    [Fact]
-    public void Create_PosixCommandLine_QuotesTheShellPathAndReadsTheCommandFromTheEnvironment()
+    [Test]
+    public async Task Create_PosixCommandLine_QuotesTheShellPathAndReadsTheCommandFromTheEnvironment()
     {
         // Act
         var policy = Create(ShellMode.Writable, shell: new ShellInfo("bash", "/opt/it's/bash", IsPowerShell: false));
 
         // Assert
-        policy.CommandLine.Should().Be("'/opt/it'\\''s/bash' -c 'eval \"$BLAZEHARNESS_COMMAND\"'");
+        await Assert.That(policy.CommandLine).IsEqualTo("'/opt/it'\\''s/bash' -c 'eval \"$BLAZEHARNESS_COMMAND\"'");
     }
 
-    [Fact]
-    public void Create_WindowsCommandLine_RunsPowerShellOnTheCommandFromTheEnvironment()
+    [Test]
+    public async Task Create_WindowsCommandLine_RunsPowerShellOnTheCommandFromTheEnvironment()
     {
         // Act
         var policy = Create(ShellMode.Writable, SandboxPlatform.Windows, shell: new ShellInfo("pwsh", @"C:\Program Files\PowerShell\7\pwsh.exe", IsPowerShell: true));
 
         // Assert
-        policy.CommandLine.Should().Be("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command Invoke-Expression $env:BLAZEHARNESS_COMMAND");
+        await Assert.That(policy.CommandLine).IsEqualTo("\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo -NoProfile -NonInteractive -Command Invoke-Expression $env:BLAZEHARNESS_COMMAND");
     }
 
     private static string Canonical(string path)

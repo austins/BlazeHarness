@@ -17,8 +17,8 @@ internal static class TestGit
         var result = await new GitProcessRunner(TimeProvider.System).RunAsync(
             folder,
             ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", .. arguments],
-            TestContext.Current.CancellationToken);
-        result.Succeeded.Should().BeTrue("git {0} should succeed", string.Join(' ', arguments));
+            TestContext.Current!.Execution.CancellationToken);
+        await Assert.That(result.Succeeded).IsTrue().Because($"git {string.Join(' ', arguments)} should succeed");
     }
 
     /// <summary>Create an empty repository that keeps line endings as written.</summary>
@@ -40,7 +40,7 @@ internal static class TestGit
     public static async Task InitAsync(string folder)
     {
         await InitEmptyAsync(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "one\ntwo\nthree\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "one\ntwo\nthree\n", TestContext.Current!.Execution.CancellationToken);
         await RunAsync(folder, "add", "-A");
         await RunAsync(folder, "commit", "-q", "-m", "first");
     }

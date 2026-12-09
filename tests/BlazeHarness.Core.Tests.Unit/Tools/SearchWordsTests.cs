@@ -2,106 +2,106 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class SearchWordsTests
+internal sealed class SearchWordsTests
 {
-    [Fact]
-    public void Tokenize_MixedText_SplitsCaseAndPunctuationAndDropsFiller()
+    [Test]
+    public async Task Tokenize_MixedText_SplitsCaseAndPunctuationAndDropsFiller()
     {
         // Act
         var words = SearchWords.Tokenize("getUserNames-from_the_db");
 
         // Assert
-        words.Should().Equal("get", "user", "name", "db");
+        await Assert.That(words).IsEquivalentTo(["get", "user", "name", "db"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_AccentedLatin_MatchesTheUnaccentedWord()
+    [Test]
+    public async Task Tokenize_AccentedLatin_MatchesTheUnaccentedWord()
     {
         // Act
         var words = SearchWords.Tokenize("Café NAÏVE résumé");
 
         // Assert
-        words.Should().Equal("cafe", "naive", "resume");
+        await Assert.That(words).IsEquivalentTo(["cafe", "naive", "resume"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_DecomposedAccents_MatchTheComposedForm()
+    [Test]
+    public async Task Tokenize_DecomposedAccents_MatchTheComposedForm()
     {
         // Act
         var words = SearchWords.Tokenize("cafe\u0301");
 
         // Assert
-        words.Should().Equal("cafe");
+        await Assert.That(words).IsEquivalentTo(["cafe"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_Devanagari_KeepsVowelSignsInTheWord()
+    [Test]
+    public async Task Tokenize_Devanagari_KeepsVowelSignsInTheWord()
     {
         // Act
         var words = SearchWords.Tokenize("हिन्दी भाषा");
 
         // Assert
-        words.Should().Equal("हिन्दी", "भाषा");
+        await Assert.That(words).IsEquivalentTo(["हिन्दी", "भाषा"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_Cyrillic_LowerCasesAndFoldsTheShortI()
+    [Test]
+    public async Task Tokenize_Cyrillic_LowerCasesAndFoldsTheShortI()
     {
         // Act
         var words = SearchWords.Tokenize("Мой ФАЙЛ");
 
         // Assert
-        words.Should().Equal("мои", "фаил");
+        await Assert.That(words).IsEquivalentTo(["мои", "фаил"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_Chinese_MatchesPairsOfCharacters()
+    [Test]
+    public async Task Tokenize_Chinese_MatchesPairsOfCharacters()
     {
         // Act
         var words = SearchWords.Tokenize("查询新闻");
 
         // Assert
-        words.Should().Equal("查询", "询新", "新闻");
+        await Assert.That(words).IsEquivalentTo(["查询", "询新", "新闻"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_Thai_KeepsMarksWithTheirLetters()
+    [Test]
+    public async Task Tokenize_Thai_KeepsMarksWithTheirLetters()
     {
         // Act
         var words = SearchWords.Tokenize("ที่");
 
         // Assert
-        words.Should().Equal("ที่");
+        await Assert.That(words).IsEquivalentTo(["ที่"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_CharactersOutsideTheBasicPlane_StayWhole()
+    [Test]
+    public async Task Tokenize_CharactersOutsideTheBasicPlane_StayWhole()
     {
         // Act
         var words = SearchWords.Tokenize("𠀀𠀁 plan🙂ning 𝐀𝐁");
 
         // Assert
-        words.Should().Equal("𠀀𠀁", "plan", "ning", "𝐀𝐁");
+        await Assert.That(words).IsEquivalentTo(["𠀀𠀁", "plan", "ning", "𝐀𝐁"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_CustomStopWords_LeavesOnlyThoseOut()
+    [Test]
+    public async Task Tokenize_CustomStopWords_LeavesOnlyThoseOut()
     {
         // Act
         var words = SearchWords.Tokenize("the tool for files", new HashSet<string>(StringComparer.Ordinal) { "tool" });
 
         // Assert
-        words.Should().Equal("the", "for", "file");
+        await Assert.That(words).IsEquivalentTo(["the", "for", "file"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Tokenize_TurkishCapitalDottedI_MatchesTheLowerCaseWord()
+    [Test]
+    public async Task Tokenize_TurkishCapitalDottedI_MatchesTheLowerCaseWord()
     {
         // Act
         var upper = SearchWords.Tokenize("İstanbul");
         var lower = SearchWords.Tokenize("istanbul");
 
         // Assert
-        upper.Should().Equal(lower);
+        await Assert.That(upper).IsEquivalentTo(lower, CollectionOrdering.Matching);
     }
 }

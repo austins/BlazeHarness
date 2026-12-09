@@ -5,20 +5,25 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Web;
 
-public sealed class BrowserClickToolTests
+internal sealed class BrowserClickToolTests : IDisposable
 {
     private const string Chat = "chat1";
 
-    private readonly IBrowserEngine _engine = Substitute.For<IBrowserEngine>();
+    private readonly Mock<IBrowserEngine> _engine = IBrowserEngine.Mock();
     private readonly BrowserClickTool _sut;
 
     public BrowserClickToolTests()
     {
-        _sut = new BrowserClickTool(_engine, Chat);
+        _sut = new BrowserClickTool(_engine.Object, Chat);
     }
 
-    [Fact]
-    public void Describe_Always_NeedsNoApprovalOfItsOwn()
+    public void Dispose()
+    {
+        _engine.Object.Dispose();
+    }
+
+    [Test]
+    public async Task Describe_Always_NeedsNoApprovalOfItsOwn()
     {
         // Arrange
         using var arguments = JsonDocument.Parse("""{"ref":"e1"}""");
@@ -27,34 +32,34 @@ public sealed class BrowserClickToolTests
         var result = _sut.Describe(arguments.RootElement);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_Ref_ClicksAndRendersThePage()
+    [Test]
+    public async Task ExecuteAsync_Ref_ClicksAndRendersThePage(CancellationToken cancellationToken)
     {
         // Arrange
         var view = new BrowserPageView(new Uri("http://localhost:3000/x"), "T", null, "- text: \"Saved\"", false, []);
-        _engine.ClickAsync(Chat, "e42", Arg.Any<CancellationToken>()).Returns(view);
+        _engine.ClickAsync(Chat, "e42", Any<CancellationToken>()).Returns(view);
 
         // Act
-        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e42"}"""), new ToolContext(Path.GetTempPath()), TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e42"}"""), new ToolContext(Path.GetTempPath()), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("Saved");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("Saved");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ElementGone_ReturnsError()
+    [Test]
+    public async Task ExecuteAsync_ElementGone_ReturnsError(CancellationToken cancellationToken)
     {
         // Arrange
-        _engine.ClickAsync(Chat, "e42", Arg.Any<CancellationToken>()).Returns<BrowserPageView>(_ => throw new BrowserException("gone"));
+        _engine.ClickAsync(Chat, "e42", Any<CancellationToken>()).Throws(new BrowserException("gone"));
 
         // Act
-        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e42"}"""), new ToolContext(Path.GetTempPath()), TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e42"}"""), new ToolContext(Path.GetTempPath()), cancellationToken);
 
         // Assert
-        result.Should().Be(ToolResult.Error("gone"));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("gone"));
     }
 }

@@ -7,56 +7,56 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerCompactionTests
+internal sealed class ChatRunnerCompactionTests
 {
-    private readonly ISummarizer _summarizer = Substitute.For<ISummarizer>();
+    private readonly Mock<ISummarizer> _summarizer = ISummarizer.Mock();
 
     public ChatRunnerCompactionTests()
     {
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns("the summary");
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Returns("the summary");
     }
 
-    [Fact]
-    public async Task RunAsync_OverTheLimitBeforeTheFirstCall_CompactsAndSendsTheSummary()
+    [Test]
+    public async Task RunAsync_OverTheLimitBeforeTheFirstCall_CompactsAndSendsTheSummary(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var history = Conversation(10);
-        var context = new ConversationContext(1_000, _summarizer);
+        var context = new ConversationContext(1_000, _summarizer.Object);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, context: context);
 
         // Assert
-        events.Should().HaveCount(3);
-        events[0].Should().BeOfType<ContextCompacted>().Which.FirstKept.Should().Be(8);
-        events[2].Should().Be(new Done(StopReason.Completed));
+        await Assert.That(events).Count().IsEqualTo(3);
+        await Assert.That(events[0] is ContextCompacted { FirstKept: 8 }).IsTrue();
+        await Assert.That(events[2]).IsEqualTo(new Done(StopReason.Completed));
         var sent = client.Requests.Single();
-        sent.Should().HaveCount(4);
-        sent[0].Text.Should().Contain("the summary");
-        sent[1].Role.Should().Be(ChatRole.Assistant);
-        sent[2].Should().BeSameAs(history[8]);
-        history.Should().HaveCount(11);
+        await Assert.That(sent).Count().IsEqualTo(4);
+        await Assert.That(sent[0].Text).Contains("the summary");
+        await Assert.That(sent[1].Role).IsEqualTo(ChatRole.Assistant);
+        await Assert.That(sent[2]).IsSameReferenceAs(history[8]);
+        await Assert.That(history).Count().IsEqualTo(11);
     }
 
-    [Fact]
-    public async Task RunAsync_UnderTheLimit_SendsEverythingAndNeverSummarizes()
+    [Test]
+    public async Task RunAsync_UnderTheLimit_SendsEverythingAndNeverSummarizes(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
-        var context = new ConversationContext(100_000, _summarizer);
+        var context = new ConversationContext(100_000, _summarizer.Object);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), cancellationToken, context: context);
 
         // Assert
-        events.OfType<ContextCompacted>().Should().BeEmpty();
-        client.Requests.Single().Should().HaveCount(10);
-        await _summarizer.DidNotReceiveWithAnyArgs().SummarizeAsync(null, [], TestContext.Current.CancellationToken);
+        await Assert.That(events.OfType<ContextCompacted>()).IsEmpty();
+        await Assert.That(client.Requests.Single()).Count().IsEqualTo(10);
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task RunAsync_UsageGrowsDuringTheRun_CompactsBeforeTheNextCallAndBeforeItsNewResponse()
+    [Test]
+    public async Task RunAsync_UsageGrowsDuringTheRun_CompactsBeforeTheNextCallAndBeforeItsNewResponse(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -64,124 +64,124 @@ public sealed class ChatRunnerCompactionTests
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "read"), new ChatResponseUpdate(ChatRole.Assistant, [usage])])
             .Enqueue([ScriptedChatClient.Text("fin")]);
         var history = Conversation(6);
-        var context = new ConversationContext(1_000, _summarizer);
+        var context = new ConversationContext(1_000, _summarizer.Object);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, context: context, tools: new ToolSet([read], new ToolContext(Path.GetTempPath()), TimeProvider.System));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, context: context, tools: new ToolSet([read], new ToolContext(Path.GetTempPath()), TimeProvider.System));
 
         // Assert
         var types = events.Select(e => e.GetType()).ToList();
-        types.IndexOf(typeof(ContextCompacted)).Should().BeLessThan(types.IndexOf(typeof(NewResponse)));
-        events.OfType<ContextCompacted>().Should().ContainSingle();
-        client.Requests[1][0].Text.Should().Contain("the summary");
-        client.Requests[1][^1].Role.Should().Be(ChatRole.Tool);
+        await Assert.That(types.IndexOf(typeof(ContextCompacted))).IsLessThan(types.IndexOf(typeof(NewResponse)));
+        await Assert.That(events.OfType<ContextCompacted>()).HasSingleItem();
+        await Assert.That(client.Requests[1][0].Text).Contains("the summary");
+        await Assert.That(client.Requests[1][^1].Role).IsEqualTo(ChatRole.Tool);
     }
 
-    [Fact]
-    public async Task RunAsync_WhenSummarizingFails_ReportsItAndCarriesOnWithTheFullHistory()
+    [Test]
+    public async Task RunAsync_WhenSummarizingFails_ReportsItAndCarriesOnWithTheFullHistory(CancellationToken cancellationToken)
     {
         // Arrange
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns<string>(_ => throw new InvalidOperationException("no summary"));
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Throws(new InvalidOperationException("no summary"));
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
-        var context = new ConversationContext(1_000, _summarizer);
+        var context = new ConversationContext(1_000, _summarizer.Object);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), cancellationToken, context: context);
 
         // Assert
-        events[0].Should().Be(new ContextCompactionFailed("no summary"));
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        client.Requests.Single().Should().HaveCount(10);
+        await Assert.That(events[0]).IsEqualTo(new ContextCompactionFailed("no summary"));
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(client.Requests.Single()).Count().IsEqualTo(10);
     }
 
-    [Fact]
-    public async Task RunAsync_SummarizingFailsAndTheHistoryIsOverTheInputLimit_StopsBeforeTheRequest()
+    [Test]
+    public async Task RunAsync_SummarizingFailsAndTheHistoryIsOverTheInputLimit_StopsBeforeTheRequest(CancellationToken cancellationToken)
     {
         // Arrange
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns<string>(_ => throw new InvalidOperationException("no summary"));
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Throws(new InvalidOperationException("no summary"));
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
-        var context = new ConversationContext(1_000, _summarizer) { InputLimit = 1_000 };
+        var context = new ConversationContext(1_000, _summarizer.Object) { InputLimit = 1_000 };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), cancellationToken, context: context);
 
         // Assert
-        events.Should().Equal(new ContextCompactionFailed("no summary"), new ContextTooLarge(), new Done(StopReason.Error));
-        client.Requests.Should().BeEmpty();
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new ContextCompactionFailed("no summary"), new ContextTooLarge(), new Done(StopReason.Error) }, CollectionOrdering.Matching);
+        await Assert.That(client.Requests).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_SummarizingFailsUnderTheInputLimit_CarriesOn()
+    [Test]
+    public async Task RunAsync_SummarizingFailsUnderTheInputLimit_CarriesOn(CancellationToken cancellationToken)
     {
         // Arrange
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns<string>(_ => throw new InvalidOperationException("no summary"));
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Throws(new InvalidOperationException("no summary"));
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
-        var context = new ConversationContext(1_000, _summarizer) { InputLimit = 1_000_000 };
+        var context = new ConversationContext(1_000, _summarizer.Object) { InputLimit = 1_000_000 };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), cancellationToken, context: context);
 
         // Assert
-        events.OfType<ContextTooLarge>().Should().BeEmpty();
-        client.Requests.Should().ContainSingle();
+        await Assert.That(events.OfType<ContextTooLarge>()).IsEmpty();
+        await Assert.That(client.Requests).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task RunAsync_StoppedBeforeSummarizingFinishes_EndsAsCancelled()
     {
         // Arrange
         using var stop = new CancellationTokenSource();
         await stop.CancelAsync();
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>())
-            .Returns<string>(call => throw new OperationCanceledException(call.Arg<CancellationToken>()));
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>())
+            .Returns((string? _, IReadOnlyList<ChatMessage> _, CancellationToken ct) => throw new OperationCanceledException(ct));
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
-        var context = new ConversationContext(1_000, _summarizer);
+        var context = new ConversationContext(1_000, _summarizer.Object);
 
         // Act
         var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), stop.Token, context: context);
 
         // Assert
-        events.Should().Equal(new Done(StopReason.Cancelled));
-        client.Requests.Should().BeEmpty();
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Cancelled) }, CollectionOrdering.Matching);
+        await Assert.That(client.Requests).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_OldToolOutputIsEnoughToFitTheLimit_TrimsItInsteadOfSummarizing()
+    [Test]
+    public async Task RunAsync_OldToolOutputIsEnoughToFitTheLimit_TrimsItInsteadOfSummarizing(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var history = ToolConversation(6);
-        var context = new ConversationContext(5_000, _summarizer);
+        var context = new ConversationContext(5_000, _summarizer.Object);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, context: context);
 
         // Assert
-        events.OfType<ContextCompacted>().Should().BeEmpty();
-        var trimmed = events.OfType<ContextTrimmed>().Should().ContainSingle().Subject;
-        trimmed.TrimmedBefore.Should().Be(11);
-        trimmed.TokensAfter.Should().BeLessThan(trimmed.TokensBefore);
-        await _summarizer.DidNotReceiveWithAnyArgs().SummarizeAsync(null, [], TestContext.Current.CancellationToken);
+        await Assert.That(events.OfType<ContextCompacted>()).IsEmpty();
+        var trimmed = await Assert.That(events.OfType<ContextTrimmed>()).HasSingleItem();
+        await Assert.That(trimmed.TrimmedBefore).IsEqualTo(11);
+        await Assert.That(trimmed.TokensAfter).IsLessThan(trimmed.TokensBefore);
+        _summarizer.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).WasNeverCalled();
         var sent = client.Requests.Single();
-        sent.Should().HaveCount(13);
-        sent.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Count(r => OutputStub.IsStub((string?)r.Result)).Should().Be(5);
-        history.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => !OutputStub.IsStub((string?)r.Result));
+        await Assert.That(sent).Count().IsEqualTo(13);
+        await Assert.That(sent.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Count(r => OutputStub.IsStub((string?)r.Result))).IsEqualTo(5);
+        await Assert.That(history.SelectMany(m => m.Contents.OfType<FunctionResultContent>())).All(r => !OutputStub.IsStub((string?)r.Result));
     }
 
-    [Fact]
-    public async Task RunAsync_TrimmingAloneCannotReachTheTarget_SummarizesWithoutATrimMarker()
+    [Test]
+    public async Task RunAsync_TrimmingAloneCannotReachTheTarget_SummarizesWithoutATrimMarker(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var history = ToolConversation(6);
-        var context = new ConversationContext(5_000, _summarizer, overheadTokens: 2_900);
+        var context = new ConversationContext(5_000, _summarizer.Object, overheadTokens: 2_900);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, context: context);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, context: context);
 
         // Assert
-        events.OfType<ContextTrimmed>().Should().BeEmpty();
-        events.OfType<ContextCompacted>().Should().ContainSingle();
+        await Assert.That(events.OfType<ContextTrimmed>()).IsEmpty();
+        await Assert.That(events.OfType<ContextCompacted>()).HasSingleItem();
     }
 
     private static List<ChatMessage> ToolConversation(int rounds)

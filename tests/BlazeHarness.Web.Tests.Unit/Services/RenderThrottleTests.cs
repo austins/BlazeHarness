@@ -4,15 +4,15 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class RenderThrottleTests
+internal sealed class RenderThrottleTests
 {
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(50);
 
     private readonly FakeTimeProvider _time = new();
-    private readonly LoggerFake<RenderThrottle> _logger = new();
+    private readonly MockLogger<RenderThrottle> _logger = Mock.Logger<RenderThrottle>();
 
-    [Fact]
-    public async Task Request_ManyCallsInOneInterval_RendersOnce()
+    [Test]
+    public async Task Request_ManyCallsInOneInterval_RendersOnce(CancellationToken cancellationToken)
     {
         // Arrange
         var renders = 0;
@@ -35,14 +35,14 @@ public sealed class RenderThrottleTests
         }
 
         _time.Advance(Interval);
-        await rendered.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await rendered.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         _time.Advance(Interval * 4);
 
         // Assert
-        renders.Should().Be(1);
+        await Assert.That(renders).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task Request_BeforeTheIntervalPasses_DoesNotRender()
     {
         // Arrange
@@ -63,11 +63,11 @@ public sealed class RenderThrottleTests
         await Task.Yield();
 
         // Assert
-        renders.Should().Be(0);
+        await Assert.That(renders).IsEqualTo(0);
     }
 
-    [Fact]
-    public async Task Request_AfterARender_SchedulesAnotherRender()
+    [Test]
+    public async Task Request_AfterARender_SchedulesAnotherRender(CancellationToken cancellationToken)
     {
         // Arrange
         var renders = 0;
@@ -86,16 +86,16 @@ public sealed class RenderThrottleTests
         // Act
         sut.Request();
         _time.Advance(Interval);
-        await first.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await first.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         sut.Request();
         _time.Advance(Interval);
 
         // Assert
-        await second.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
-        renders.Should().Be(2);
+        await second.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
+        await Assert.That(renders).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task Dispose_WhileWaiting_SkipsTheRender()
     {
         // Arrange
@@ -119,11 +119,11 @@ public sealed class RenderThrottleTests
         await Task.Yield();
 
         // Assert
-        renders.Should().Be(0);
+        await Assert.That(renders).IsEqualTo(0);
     }
 
-    [Fact]
-    public async Task Request_RenderThrows_LogsTheExceptionAndRendersAgainOnTheNextRequest()
+    [Test]
+    public async Task Request_RenderThrows_LogsTheExceptionAndRendersAgainOnTheNextRequest(CancellationToken cancellationToken)
     {
         // Arrange
         var renders = 0;
@@ -148,13 +148,14 @@ public sealed class RenderThrottleTests
         // Act
         sut.Request();
         _time.Advance(Interval);
-        await failed.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await failed.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         SpinWait.SpinUntil(() => _logger.Entries.Count > 0, TestTimeouts.Default);
         sut.Request();
         _time.Advance(Interval);
-        await second.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await second.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        _logger.Entries.Should().ContainSingle().Which.Exception.Should().BeOfType<InvalidOperationException>();
+        var entry = await Assert.That(_logger.Entries).HasSingleItem();
+        await Assert.That(entry.Exception).IsTypeOf<InvalidOperationException>();
     }
 }

@@ -64,6 +64,7 @@ public sealed class FakeOpenAiServer : IDisposable
     public Uri BaseUrl { get; }
 
     /// <summary>Gets a copy of the bodies of the requests received so far.</summary>
+#pragma warning disable S2365 // A locked snapshot is the point: callers read a stable list while the fake keeps appending.
     public IReadOnlyList<string> RequestBodies
     {
         get
@@ -74,6 +75,7 @@ public sealed class FakeOpenAiServer : IDisposable
             }
         }
     }
+#pragma warning restore S2365
 
     /// <summary>Gets the number of requests received so far.</summary>
     public int RequestCount => Volatile.Read(ref _requestCount);

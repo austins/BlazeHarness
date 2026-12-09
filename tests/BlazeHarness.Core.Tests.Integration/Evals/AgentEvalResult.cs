@@ -10,10 +10,10 @@ namespace BlazeHarness.Core.Tests.Integration.Evals;
 internal sealed record AgentEvalResult(IReadOnlyList<AgentEvent> Events, IReadOnlyList<ChatMessage> History)
 {
     /// <summary>Gets the names of the tools the model called, in order.</summary>
-    public IReadOnlyList<string> ToolNames => [.. Events.OfType<ToolCallRequested>().Select(e => e.Name)];
+    public IEnumerable<string> ToolNames => Events.OfType<ToolCallRequested>().Select(e => e.Name);
 
     /// <summary>Gets how each tool call ended, in order.</summary>
-    public IReadOnlyList<ToolCallStatus> Statuses => [.. Events.OfType<ToolCallFinished>().Select(e => e.Status)];
+    public IEnumerable<ToolCallStatus> Statuses => Events.OfType<ToolCallFinished>().Select(e => e.Status);
 
     /// <summary>Gets why the run ended.</summary>
     public StopReason Stop => Events.OfType<Done>().Single().Reason;

@@ -2,23 +2,23 @@ using BlazeHarness.Core.Permissions;
 
 namespace BlazeHarness.Core.Tests.Unit.Permissions;
 
-public sealed class SensitivePathsTests
+internal sealed class SensitivePathsTests
 {
     private readonly AppPaths _paths = new(Path.Combine(Path.GetTempPath(), "bh-home"), Path.Combine(Path.GetTempPath(), "bh-user"));
 
-    [Theory]
-    [InlineData(".ssh/id_ed25519")]
-    [InlineData(".aws/credentials")]
-    [InlineData(".gnupg")]
-    [InlineData(".microsoft/usersecrets/abc/secrets.json")]
-    [InlineData(".config/gh/hosts.yml")]
-    [InlineData(".config/gcloud/credentials.db")]
-    [InlineData(".password-store/mail.gpg")]
-    [InlineData(".local/share/keyrings/login.keyring")]
-    [InlineData(".netrc")]
-    [InlineData(".git-credentials")]
-    [InlineData(".npmrc")]
-    public void IsProtected_CredentialFolderOrFileInHome_IsTrue(string relative)
+    [Test]
+    [Arguments(".ssh/id_ed25519")]
+    [Arguments(".aws/credentials")]
+    [Arguments(".gnupg")]
+    [Arguments(".microsoft/usersecrets/abc/secrets.json")]
+    [Arguments(".config/gh/hosts.yml")]
+    [Arguments(".config/gcloud/credentials.db")]
+    [Arguments(".password-store/mail.gpg")]
+    [Arguments(".local/share/keyrings/login.keyring")]
+    [Arguments(".netrc")]
+    [Arguments(".git-credentials")]
+    [Arguments(".npmrc")]
+    public async Task IsProtected_CredentialFolderOrFileInHome_IsTrue(string relative)
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths);
@@ -27,11 +27,11 @@ public sealed class SensitivePathsTests
         var result = sut.IsProtected(Path.Combine(_paths.UserHome, relative));
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void IsProtected_AppDataFolder_IsTrue()
+    [Test]
+    public async Task IsProtected_AppDataFolder_IsTrue()
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths);
@@ -40,11 +40,11 @@ public sealed class SensitivePathsTests
         var result = sut.IsProtected(_paths.ConfigFile);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void IsProtected_CurrentChatWorkFolders_IsFalse()
+    [Test]
+    public async Task IsProtected_CurrentChatWorkFolders_IsFalse()
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths, "s1");
@@ -56,17 +56,17 @@ public sealed class SensitivePathsTests
         var other = sut.IsProtected(Path.Combine(_paths.ChatOutputsDirectory("s2"), "a.txt"));
 
         // Assert
-        outputs.Should().BeFalse();
-        attachment.Should().BeFalse();
-        worktree.Should().BeFalse();
-        other.Should().BeTrue();
+        await Assert.That(outputs).IsFalse();
+        await Assert.That(attachment).IsFalse();
+        await Assert.That(worktree).IsFalse();
+        await Assert.That(other).IsTrue();
     }
 
-    [Theory]
-    [InlineData("chat.json")]
-    [InlineData("messages.jsonl")]
-    [InlineData("tool-outputs")]
-    public void IsProtected_CurrentChatOwnState_IsTrue(string name)
+    [Test]
+    [Arguments("chat.json")]
+    [Arguments("messages.jsonl")]
+    [Arguments("tool-outputs")]
+    public async Task IsProtected_CurrentChatOwnState_IsTrue(string name)
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths, "s1");
@@ -75,11 +75,11 @@ public sealed class SensitivePathsTests
         var result = sut.IsProtected(Path.Combine(_paths.ChatDirectory("s1"), name));
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void IsProtected_OrdinaryProjectFolder_IsFalse()
+    [Test]
+    public async Task IsProtected_OrdinaryProjectFolder_IsFalse()
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths);
@@ -88,11 +88,11 @@ public sealed class SensitivePathsTests
         var result = sut.IsProtected(Path.Combine(_paths.UserHome, "projects", "app", "a.cs"));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void IsProtected_NameSharingAPrefix_IsFalse()
+    [Test]
+    public async Task IsProtected_NameSharingAPrefix_IsFalse()
     {
         // Arrange
         var sut = SensitivePaths.Default(_paths);
@@ -101,16 +101,16 @@ public sealed class SensitivePathsTests
         var result = sut.IsProtected(Path.Combine(_paths.UserHome, ".ssh-notes", "a.txt"));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void None_ProtectsNothing()
+    [Test]
+    public async Task None_ProtectsNothing()
     {
         // Act
         var result = SensitivePaths.None.IsProtected(Path.Combine(_paths.UserHome, ".ssh"));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 }

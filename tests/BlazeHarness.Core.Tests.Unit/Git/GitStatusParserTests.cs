@@ -2,10 +2,10 @@ using BlazeHarness.Core.Git;
 
 namespace BlazeHarness.Core.Tests.Unit.Git;
 
-public sealed class GitStatusParserTests
+internal sealed class GitStatusParserTests
 {
-    [Fact]
-    public void Parse_MixedEntries_ReadsPathAndBothLetters()
+    [Test]
+    public async Task Parse_MixedEntries_ReadsPathAndBothLetters()
     {
         // Arrange
         var output = " M a.txt\0A  b/c.cs\0AM d.txt\0?? e f.txt\0";
@@ -14,39 +14,43 @@ public sealed class GitStatusParserTests
         var result = GitStatusParser.Parse(output);
 
         // Assert
-        result.Should().Equal(
-            new GitStatusEntry("a.txt", ' ', 'M'),
-            new GitStatusEntry("b/c.cs", 'A', ' '),
-            new GitStatusEntry("d.txt", 'A', 'M'),
-            new GitStatusEntry("e f.txt", '?', '?'));
+        await Assert.That(result).IsEquivalentTo(
+            [
+                new GitStatusEntry("a.txt", ' ', 'M'),
+                new GitStatusEntry("b/c.cs", 'A', ' '),
+                new GitStatusEntry("d.txt", 'A', 'M'),
+                new GitStatusEntry("e f.txt", '?', '?'),
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Parse_IgnoredAndMalformedEntries_AreSkipped()
+    [Test]
+    public async Task Parse_IgnoredAndMalformedEntries_AreSkipped()
     {
         // Act
         var result = GitStatusParser.Parse("!! ignored.log\0xx\0 M ok.txt\0");
 
         // Assert
-        result.Should().ContainSingle().Which.Path.Should().Be("ok.txt");
+        var entry = await Assert.That(result).HasSingleItem();
+        await Assert.That(entry.Path).IsEqualTo("ok.txt");
     }
 
-    [Theory]
-    [InlineData(' ', 'M', false, true, false)]
-    [InlineData('M', ' ', true, false, false)]
-    [InlineData('M', 'M', true, true, false)]
-    [InlineData('?', '?', false, true, false)]
-    [InlineData('U', 'U', false, true, true)]
-    [InlineData('A', 'A', false, true, true)]
-    [InlineData('D', 'D', false, true, true)]
-    public void Entry_Letters_SetScopeFlags(char index, char workTree, bool staged, bool unstaged, bool conflicted)
+    [Test]
+    [Arguments(' ', 'M', false, true, false)]
+    [Arguments('M', ' ', true, false, false)]
+    [Arguments('M', 'M', true, true, false)]
+    [Arguments('?', '?', false, true, false)]
+    [Arguments('U', 'U', false, true, true)]
+    [Arguments('A', 'A', false, true, true)]
+    [Arguments('D', 'D', false, true, true)]
+    public async Task Entry_Letters_SetScopeFlags(char index, char workTree, bool staged, bool unstaged, bool conflicted)
     {
         // Act
         var entry = new GitStatusEntry("x", index, workTree);
 
         // Assert
-        entry.IsStaged.Should().Be(staged);
-        entry.IsUnstaged.Should().Be(unstaged);
-        entry.IsConflicted.Should().Be(conflicted);
+        await Assert.That(entry.IsStaged).IsEqualTo(staged);
+        await Assert.That(entry.IsUnstaged).IsEqualTo(unstaged);
+        await Assert.That(entry.IsConflicted).IsEqualTo(conflicted);
     }
 }

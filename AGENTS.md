@@ -3,7 +3,7 @@
 ## Commands
 
 - `dotnet build` is the lint: analyzers run in the build and warnings are errors.
-- `dotnet test` runs everything. One project: `dotnet test --project tests/BlazeHarness.Core.Tests.Unit`. One class: `dotnet test --project tests/BlazeHarness.Core.Tests.Unit -- --filter-class "*ResolvedRequestParamsTests"`.
+- `dotnet test` runs everything. One project: `dotnet test --project tests/BlazeHarness.Core.Tests.Unit`. One class: `dotnet test --project tests/BlazeHarness.Core.Tests.Unit -- --treenode-filter "/*/*/ResolvedRequestParamsTests/*"`.
 - A failed CI run: `gh run view <run-id> --log-failed | grep -n '##\[error\]'` lists each failed test with its stack; the rest of the log is skipped-test noise.
 - Running the app and its environment variables: see [README.md](README.md).
 
@@ -83,22 +83,23 @@ To seed a chat without a model server, write `providers.json`, `chats/<32-hex>/c
 
 - One project per source project and kind: `<Project>.Tests.Unit` (no file I/O, processes or network) and `<Project>.Tests.Integration` (real file system, processes, fake HTTP servers). Test projects explicitly import `tests/TestProject.props`; the shared helper library does not.
 - Mirror the source folder and namespace (`Secrets/ApiKeyResolverTests.cs` -> `BlazeHarness.Core.Tests.Unit.Secrets`). One test class per file.
-- Put helpers used by multiple test projects in `tests/BlazeHarness.Tests.Shared` (`LoggerFake<T>`, `ScriptedChatClient`, `FakeOpenAiServer`, `TempFolder`, `TestTargets`, `TestTimeouts.Default` with `.Bounded()`, `RecordingChatLog`, `LocalHttpListener`); keep single-project helpers in that project.
+- Put helpers used by multiple test projects in `tests/BlazeHarness.Tests.Shared` (`ScriptedChatClient`, `FakeOpenAiServer`, `TempFolder`, `TestTargets`, `TestTimeouts.Default` with `.Bounded()`, `RecordingChatLog`, `LocalHttpListener`); keep single-project helpers in that project.
 
 ### Style
 
-- xUnit v3 on Microsoft.Testing.Platform, NSubstitute, AwesomeAssertions (`.Should()`). `Method_Scenario_Expected` names, `// Arrange` / `// Act` / `// Assert` (omit a marker whose section would be empty), class under test in `_sut`.
-- Prefer the real class when cheap and deterministic (`TempFolder`, `FakeTimeProvider`, real file tools), NSubstitute for simple interface stubs, and a shared hand-written fake when it needs its own state or logic.
-- Use `LoggerFake<T>` for loggers, and pass `TestContext.Current.CancellationToken` to async calls.
-- `BlazeHarness.Web.Tests.E2E` is the Playwright smoke suite: derive from `TestBase`, open the app with `LaunchAsync()`, reload with `ReloadAsync()` (both wait for the Blazor circuit), and assert with `Expect(...)`. Any test host that runs `Program` must set `HostLauncher.NoBrowserSettingKey` (plus `Staging` and `UseStaticWebAssets()` when serving static assets) so it does not open a browser.
+- TUnit on Microsoft.Testing.Platform, with TUnit.Mocks and TUnit.Assertions (`await Assert.That(x).IsEqualTo(y)`). `Method_Scenario_Expected` names, `// Arrange` / `// Act` / `// Assert` (omit a marker whose section would be empty), class under test in `_sut`.
+- Prefer the real class when cheap and deterministic (`TempFolder`, `FakeTimeProvider`, real file tools), TUnit.Mocks (`Mock.Of<T>()`) for simple interface stubs, and a shared hand-written fake when it needs its own state or logic.
+- Chain three or more assertions on the same value with `.And` (`await Assert.That(s).Contains("a").And.Contains("b")`); a chain stops at the first failure, so use `using (Assert.Multiple())` to report all of them.
+- Use `Mock.Logger<T>()` (TUnit.Mocks.Logging) for loggers, and take a `CancellationToken cancellationToken` test parameter and pass it to async calls (`TestContext.Current` only in static helpers). Test classes are `internal`; test methods stay `public`.
+- `BlazeHarness.Web.Tests.E2E` is the Playwright smoke suite: derive from `TestBase` (an `internal sealed` class; the browser starts once per session in `BrowserFixture`), open the app with `LaunchAsync()`, reload with `ReloadAsync()` (both wait for the Blazor circuit), and assert with `Expect(...)`. Any test host that runs `Program` must set `HostLauncher.NoBrowserSettingKey` (plus `Staging` and `UseStaticWebAssets()` when serving static assets) so it does not open a browser.
 - Real OS keyring tests are opt-in via `BLAZEHARNESS_TEST_KEYRING=1`.
 
 ### Isolation
 
-All test projects run with `ParallelMode.All`, so keep tests deterministic and isolated:
+TUnit runs tests in parallel by default, so keep tests deterministic and isolated:
 
 - Wait with `FakeTimeProvider.Advance`, a `TaskCompletionSource`, or polling bounded by `TestTimeouts.Default`. Keep a tool's own timeout short or injectable when testing the timeout path.
 - Share no state: a `TempFolder` per test, port 0 for servers (`LocalHttpListener` for an `HttpListener`), and no shared files, environment variables or mutable static fields. A static that caches a probe or a stateless service (`SandboxSupport.Shared`) is fine and saves a slow setup in every test.
 - A test ends on the reply's end state: `data-status="done"` in E2E, `!chat.IsReplying` in Core tests. A writer still running blocks `TempFolder` deletion on Windows only, so CI is the first place it shows. `.Bounded()` stops waiting but leaves the work running, so when that work starts a process, cancel it with a token from `CancelAfter(TestTimeouts.Default)` instead, and the process stops before cleanup.
 - `GatedChatClient` (`Core.Tests.Integration/Chats`) holds a reply open; use it to test a race deterministically.
-- Gate an OS-specific test on a probed capability (`SymlinkSupport.CanCreate`, `SandboxSupport.IsAvailableOnWindows`, `TestChrome.IsAvailable`) or on its own shell syntax, rather than the OS name, so CI runs every test its runner can. After adding or changing a skip, read each OS job's skipped list in the run summary; Windows runs `MxcShellSandboxTests` in a job of its own (`test.yml`). Fix flakes at the cause.
+- Gate an OS-specific test on a probed capability (`[SkipUnless]`/`[SkipWhen]` from `Tests.Shared` with a reason and a static bool member, e.g. `SymlinkSupport.CanCreate`, `SandboxSupport.IsAvailableOnWindows`, `TestChrome.IsAvailable`) or on its own shell syntax, rather than the OS name, so CI runs every test its runner can. After adding or changing a skip, read each OS job's skipped list in the run summary; Windows runs the `[Category("Sandbox")]` tests (`MxcShellSandboxTests`) in a job of its own, selected with `--treenode-filter "/*/*/*/*[Category=Sandbox]"` (`test.yml`). Fix flakes at the cause.

@@ -9,10 +9,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerToolTests
+internal sealed class ChatRunnerToolTests
 {
-    [Fact]
-    public async Task RunAsync_ReadOnlyCall_RunsItAndAnswersInSecondRound()
+    [Test]
+    public async Task RunAsync_ReadOnlyCall_RunsItAndAnswersInSecondRound(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -21,24 +21,31 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read));
 
         // Assert
-        events.Should().Equal(
-            new ToolCallRequested("c1", "read", """{"a":1}""", "fake read"),
-            new ToolCallRunning("c1"),
-            new ToolCallFinished("c1", "read", "read done", ToolCallStatus.Succeeded),
-            new NewResponse(),
-            new TextDelta("All done"),
-            new Done(StopReason.Completed));
-        history.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant);
-        history[1].Contents.OfType<FunctionCallContent>().Should().ContainSingle().Which.CallId.Should().Be("c1");
-        history[2].Contents.OfType<FunctionResultContent>().Should().ContainSingle().Which.Result.Should().Be("read done");
-        client.Options[0]!.Tools.Should().ContainSingle().Which.Name.Should().Be("read");
+        await Assert.That(events).IsEquivalentTo(
+            new AgentEvent[]
+            {
+                new ToolCallRequested("c1", "read", """{"a":1}""", "fake read"),
+                new ToolCallRunning("c1"),
+                new ToolCallFinished("c1", "read", "read done", ToolCallStatus.Succeeded),
+                new NewResponse(),
+                new TextDelta("All done"),
+                new Done(StopReason.Completed),
+            },
+            CollectionOrdering.Matching);
+        await Assert.That(history.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant }, CollectionOrdering.Matching);
+        var call = await Assert.That(history[1].Contents.OfType<FunctionCallContent>()).HasSingleItem();
+        await Assert.That(call.CallId).IsEqualTo("c1");
+        var result = await Assert.That(history[2].Contents.OfType<FunctionResultContent>()).HasSingleItem();
+        await Assert.That(result.Result).IsEqualTo("read done");
+        var definition = await Assert.That(client.Options[0]!.Tools!).HasSingleItem();
+        await Assert.That(definition.Name).IsEqualTo("read");
     }
 
-    [Fact]
-    public async Task RunAsync_CallReturnsAnImage_SendsItInAUserMessageAfterTheResults()
+    [Test]
+    public async Task RunAsync_CallReturnsAnImage_SendsItInAUserMessageAfterTheResults(CancellationToken cancellationToken)
     {
         // Arrange
         var image = new DataContent(new byte[] { 1, 2, 3 }, "image/png");
@@ -48,19 +55,21 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(shot));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(shot));
 
         // Assert
-        events.OfType<ToolCallFinished>().Single().Images.Should().ContainSingle().Which.Content.Should().BeSameAs(image);
-        history.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.User, ChatRole.Assistant);
-        history[3].Contents.Should().HaveCount(4);
-        history[3].Text.Should().Be("<tool_response>\n[Picture from shot call c1:]\n</tool_response>");
-        history[3].Contents[2].Should().BeSameAs(image);
-        client.Requests[1].Should().Contain(history[3]);
+        var shotCall = events.OfType<ToolCallFinished>().Single();
+        var picture = await Assert.That(shotCall.Images!).HasSingleItem();
+        await Assert.That(picture.Content).IsSameReferenceAs(image);
+        await Assert.That(history.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.User, ChatRole.Assistant }, CollectionOrdering.Matching);
+        await Assert.That(history[3].Contents).Count().IsEqualTo(4);
+        await Assert.That(history[3].Text).IsEqualTo("<tool_response>\n[Picture from shot call c1:]\n</tool_response>");
+        await Assert.That(history[3].Contents[2]).IsSameReferenceAs(image);
+        await Assert.That(client.Requests[1]).Contains(history[3]);
     }
 
-    [Fact]
-    public async Task RunAsync_CallReturnsImages_KeepsOnlyTheOnesWithoutACopyAndLabelsThemWithTheirIds()
+    [Test]
+    public async Task RunAsync_CallReturnsImages_KeepsOnlyTheOnesWithoutACopyAndLabelsThemWithTheirIds(CancellationToken cancellationToken)
     {
         // Arrange
         var fresh = new DataContent(new byte[] { 1, 2, 3 }, "image/png");
@@ -69,23 +78,24 @@ public sealed class ChatRunnerToolTests
         {
             Images = [new ToolImage(fresh), new ToolImage(new DataContent(new byte[] { 4, 5, 6 }, "image/png"), saved)],
         }));
-        var keeper = Substitute.For<IToolImageKeeper>();
+        var keeper = IToolImageKeeper.Mock();
         keeper.KeepAsync("shot", fresh).Returns(new AttachmentInfo("aaaaaaaa", "shot.png", "image/png", 3, 0));
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "shot")])
             .Enqueue([ScriptedChatClient.Text("Looks fine")]);
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(shot), images: keeper);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(shot), images: keeper.Object);
 
         // Assert
-        await keeper.ReceivedWithAnyArgs(1).KeepAsync(default!, default!);
-        events.OfType<ToolCallFinished>().Single().Images!.Select(i => i.Attachment!.Id).Should().Equal("aaaaaaaa", "bbbbbbbb");
-        history[3].Text.Should().Contain("[Picture 1 of 2 from shot call c1, attachment aaaaaaaa:]").And.Contain("[Picture 2 of 2 from shot call c1, attachment bbbbbbbb:]");
+        keeper.KeepAsync(Any<string>(), Any<DataContent>()).WasCalled(Times.Once);
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Images!.Select(i => i.Attachment!.Id)).IsEquivalentTo(["aaaaaaaa", "bbbbbbbb"], CollectionOrdering.Matching);
+        await Assert.That(history[3].Text).Contains("[Picture 1 of 2 from shot call c1, attachment aaaaaaaa:]");
+        await Assert.That(history[3].Text).Contains("[Picture 2 of 2 from shot call c1, attachment bbbbbbbb:]");
     }
 
-    [Fact]
-    public async Task RunAsync_TwoReadOnlyCalls_RunThemAtTheSameTime()
+    [Test]
+    public async Task RunAsync_TwoReadOnlyCalls_RunThemAtTheSameTime(CancellationToken cancellationToken)
     {
         // Arrange
         var bothStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -105,15 +115,15 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(read));
 
         // Assert
-        read.MaxConcurrent.Should().Be(2);
-        events.OfType<ToolCallFinished>().Select(e => e.Status).Should().Equal(ToolCallStatus.Succeeded, ToolCallStatus.Succeeded);
+        await Assert.That(read.MaxConcurrent).IsEqualTo(2);
+        await Assert.That(events.OfType<ToolCallFinished>().Select(e => e.Status)).IsEquivalentTo(new[] { ToolCallStatus.Succeeded, ToolCallStatus.Succeeded }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RunAsync_ReadThenWriteThenRead_AsksOnlyForTheWriteAndKeepsOrder()
+    [Test]
+    public async Task RunAsync_ReadThenWriteThenRead_AsksOnlyForTheWriteAndKeepsOrder(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -125,19 +135,20 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read, write), approver: approver);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read, write), approver: approver.Object);
 
         // Assert
-        await approver.Received(1).RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
-        await approver.Received(1).RequestAsync(Arg.Is<ApprovalRequest>(r => r.ToolName == "write"), Arg.Any<CancellationToken>());
-        events.OfType<ToolCallFinished>().Select(e => e.CallId).Should().Equal("c1", "c2", "c3");
-        events.OfType<ToolAwaitingApproval>().Should().ContainSingle().Which.CallId.Should().Be("c2");
-        events.Should().ContainInOrder(events.OfType<ToolAwaitingApproval>().Single(), new ToolCallRunning("c2"));
-        history[2].Contents.OfType<FunctionResultContent>().Select(r => r.CallId).Should().Equal("c1", "c2", "c3");
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasCalled(Times.Once);
+        approver.RequestAsync(Is<ApprovalRequest>(r => r.ToolName == "write"), Any<CancellationToken>()).WasCalled(Times.Once);
+        await Assert.That(events.OfType<ToolCallFinished>().Select(e => e.CallId)).IsEquivalentTo(["c1", "c2", "c3"], CollectionOrdering.Matching);
+        var awaiting = await Assert.That(events.OfType<ToolAwaitingApproval>()).HasSingleItem();
+        await Assert.That(awaiting.CallId).IsEqualTo("c2");
+        await Assert.That(ContainsInOrder(events, awaiting, new ToolCallRunning("c2"))).IsTrue();
+        await Assert.That(history[2].Contents.OfType<FunctionResultContent>().Select(r => r.CallId)).IsEquivalentTo(["c1", "c2", "c3"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RunAsync_ApprovalDenied_DoesNotRunAndTellsTheModel()
+    [Test]
+    public async Task RunAsync_ApprovalDenied_DoesNotRunAndTellsTheModel(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -146,16 +157,17 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(write), approver: Approver(ApprovalChoice.Deny));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(write), approver: Approver(ApprovalChoice.Deny).Object);
 
         // Assert
-        write.Started.Should().Be(0);
-        events.OfType<ToolCallFinished>().Should().ContainSingle().Which.Status.Should().Be(ToolCallStatus.Denied);
-        history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString().Should().Contain("denied");
+        await Assert.That(write.Started).IsEqualTo(0);
+        var finished = await Assert.That(events.OfType<ToolCallFinished>()).HasSingleItem();
+        await Assert.That(finished.Status).IsEqualTo(ToolCallStatus.Denied);
+        await Assert.That(history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()).Contains("denied");
     }
 
-    [Fact]
-    public async Task RunAsync_NoApprover_DeniesCallThatIsNotReadOnly()
+    [Test]
+    public async Task RunAsync_NoApprover_DeniesCallThatIsNotReadOnly(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -163,16 +175,16 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write));
 
         // Assert
-        write.Started.Should().Be(0);
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Denied);
-        events.OfType<ToolAwaitingApproval>().Should().BeEmpty();
+        await Assert.That(write.Started).IsEqualTo(0);
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Denied);
+        await Assert.That(events.OfType<ToolAwaitingApproval>()).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_UnknownTool_FailsTheCallAndListsTheTools()
+    [Test]
+    public async Task RunAsync_UnknownTool_FailsTheCallAndListsTheTools(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -181,17 +193,18 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read));
 
         // Assert
         var finished = events.OfType<ToolCallFinished>().Single();
-        finished.Status.Should().Be(ToolCallStatus.Failed);
-        finished.Output.Should().Contain("nope").And.Contain("read");
-        history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString().Should().StartWith("Error: ");
+        await Assert.That(finished.Status).IsEqualTo(ToolCallStatus.Failed);
+        await Assert.That(finished.Output).Contains("nope");
+        await Assert.That(finished.Output).Contains("read");
+        await Assert.That(history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()).StartsWith("Error: ");
     }
 
-    [Fact]
-    public async Task RunAsync_ToolReturnsError_MarksTheCallFailed()
+    [Test]
+    public async Task RunAsync_ToolReturnsError_MarksTheCallFailed(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no such file")));
@@ -199,14 +212,14 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(read));
 
         // Assert
-        events.OfType<ToolCallFinished>().Single().Should().Be(new ToolCallFinished("c1", "read", "no such file", ToolCallStatus.Failed));
+        await Assert.That(events.OfType<ToolCallFinished>().Single()).IsEqualTo(new ToolCallFinished("c1", "read", "no such file", ToolCallStatus.Failed));
     }
 
-    [Fact]
-    public async Task RunAsync_ToolThrows_MarksTheCallFailedAndContinues()
+    [Test]
+    public async Task RunAsync_ToolThrows_MarksTheCallFailedAndContinues(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true, (_, _) => throw new InvalidOperationException("kaput"));
@@ -214,15 +227,15 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(read));
 
         // Assert
-        events.OfType<ToolCallFinished>().Single().Output.Should().Contain("kaput");
-        events[^1].Should().Be(new Done(StopReason.Completed));
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Output).Contains("kaput");
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
     }
 
-    [Fact]
-    public async Task RunAsync_NoLimitGiven_KeepsCallingPastFiftyRounds()
+    [Test]
+    public async Task RunAsync_NoLimitGiven_KeepsCallingPastFiftyRounds(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -235,15 +248,15 @@ public sealed class ChatRunnerToolTests
         client.Enqueue([ScriptedChatClient.Text("done")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(read));
 
         // Assert
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        client.Requests.Should().HaveCount(61);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(client.Requests).Count().IsEqualTo(61);
     }
 
-    [Fact]
-    public async Task RunAsync_ReplyIsOnlyATextToolCall_TellsTheModelAndAsksAgain()
+    [Test]
+    public async Task RunAsync_ReplyIsOnlyATextToolCall_TellsTheModelAndAsksAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -254,18 +267,17 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read));
 
         // Assert
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        events.OfType<ToolCallFinished>().Should().ContainSingle();
-        history.Select(m => m.Role).Should().Equal(
-            ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant);
-        history[2].Text.Should().Contain("tool interface");
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(events.OfType<ToolCallFinished>()).HasSingleItem();
+        await Assert.That(history.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant }, CollectionOrdering.Matching);
+        await Assert.That(history[2].Text).Contains("tool interface");
     }
 
-    [Fact]
-    public async Task RunAsync_ModelKeepsWritingTextToolCalls_GivesUpAfterThreeNotices()
+    [Test]
+    public async Task RunAsync_ModelKeepsWritingTextToolCalls_GivesUpAfterThreeNotices(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -276,14 +288,14 @@ public sealed class ChatRunnerToolTests
         }
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(read));
 
         // Assert
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        client.Requests.Should().HaveCount(4);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(client.Requests).Count().IsEqualTo(4);
     }
 
-    [Fact]
+    [Test]
     public async Task RunAsync_CancelledWhileToolRuns_AnswersEveryCallInHistory()
     {
         // Arrange
@@ -300,20 +312,23 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token, tools: Tools(read, write), approver: Approver(ApprovalChoice.AllowOnce));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token, tools: Tools(read, write), approver: Approver(ApprovalChoice.AllowOnce).Object);
 
         // Assert
-        events.OfType<ToolCallFinished>().Select(e => (e.CallId, e.Status)).Should().Equal(
-            ("c1", ToolCallStatus.Succeeded),
-            ("c2", ToolCallStatus.Cancelled),
-            ("c3", ToolCallStatus.Cancelled));
-        events[^1].Should().Be(new Done(StopReason.Cancelled));
-        history[^1].Contents.OfType<FunctionResultContent>().Select(r => r.CallId).Should().Equal("c1", "c2", "c3");
-        client.Requests.Should().ContainSingle();
+        await Assert.That(events.OfType<ToolCallFinished>().Select(e => (e.CallId, e.Status))).IsEquivalentTo(
+            [
+                ("c1", ToolCallStatus.Succeeded),
+                ("c2", ToolCallStatus.Cancelled),
+                ("c3", ToolCallStatus.Cancelled),
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Cancelled));
+        await Assert.That(history[^1].Contents.OfType<FunctionResultContent>().Select(r => r.CallId)).IsEquivalentTo(["c1", "c2", "c3"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests).HasSingleItem();
     }
 
-    [Fact]
-    public async Task RunAsync_WriteWhenReadOnly_DeniesWithoutAsking()
+    [Test]
+    public async Task RunAsync_WriteWhenReadOnly_DeniesWithoutAsking(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -324,23 +339,23 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: permissions);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(write), approver: approver.Object, permissions: permissions);
 
         // Assert
-        write.Started.Should().Be(0);
-        await approver.DidNotReceive().RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Denied);
-        history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString().Should().Contain("Read only");
+        await Assert.That(write.Started).IsEqualTo(0);
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasNeverCalled();
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Denied);
+        await Assert.That(history[2].Contents.OfType<FunctionResultContent>().Single().Result!.ToString()).Contains("Read only");
     }
 
-    [Fact]
-    public async Task RunAsync_AccessDowngradedDuringApproval_DoesNotRunTheCall()
+    [Test]
+    public async Task RunAsync_AccessDowngradedDuringApproval_DoesNotRunTheCall(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
         var permissions = new PermissionEngine();
-        var approver = Substitute.For<IToolApprover>();
-        approver.RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>()).Returns(_ =>
+        var approver = IToolApprover.Mock();
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns((ApprovalRequest _, CancellationToken _) =>
         {
             permissions.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst);
             return Task.FromResult(ApprovalChoice.AllowForChat);
@@ -349,17 +364,17 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("done")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: permissions);
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object, permissions: permissions);
 
         // Assert
-        write.Started.Should().Be(0);
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Denied);
+        await Assert.That(write.Started).IsEqualTo(0);
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Denied);
         permissions.Settings = PermissionSettings.Default;
-        permissions.Evaluate(write, "{}", Tools(write).Context).Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(permissions.Evaluate(write, "{}", Tools(write).Context).Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public async Task RunAsync_WriteWhenAutoApprove_RunsWithoutAsking()
+    [Test]
+    public async Task RunAsync_WriteWhenAutoApprove_RunsWithoutAsking(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -369,15 +384,15 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: permissions);
+        await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object, permissions: permissions);
 
         // Assert
-        write.Started.Should().Be(1);
-        await approver.DidNotReceive().RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
+        await Assert.That(write.Started).IsEqualTo(1);
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task RunAsync_AllowedForTheChat_AsksOnlyOnce()
+    [Test]
+    public async Task RunAsync_AllowedForTheChat_AsksOnlyOnce(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -387,16 +402,16 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver);
+        await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object);
 
         // Assert
-        write.Started.Should().Be(2);
-        await approver.Received(1).RequestAsync(Arg.Is<ApprovalRequest>(r => r.CanRemember), Arg.Any<CancellationToken>());
-        await approver.Received(1).RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
+        await Assert.That(write.Started).IsEqualTo(2);
+        approver.RequestAsync(Is<ApprovalRequest>(r => r.CanRemember), Any<CancellationToken>()).WasCalled(Times.Once);
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task RunAsync_AllowForChatWithoutAGrantKey_IsNotRemembered()
+    [Test]
+    public async Task RunAsync_AllowForChatWithoutAGrantKey_IsNotRemembered(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false, pathArguments: ["path"]);
@@ -407,16 +422,16 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: permissions);
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object, permissions: permissions);
 
         // Assert
-        write.Started.Should().Be(2);
-        await approver.Received(2).RequestAsync(Arg.Is<ApprovalRequest>(r => !r.CanRemember), Arg.Any<CancellationToken>());
-        events.OfType<ToolAwaitingApproval>().Should().OnlyContain(e => !e.CanRemember);
+        await Assert.That(write.Started).IsEqualTo(2);
+        approver.RequestAsync(Is<ApprovalRequest>(r => !r.CanRemember), Any<CancellationToken>()).WasCalled(Times.Exactly(2));
+        await Assert.That(events.OfType<ToolAwaitingApproval>()).All(e => !e.CanRemember);
     }
 
-    [Fact]
-    public async Task RunAsync_DeniedOnce_StillAsksAgainForALaterCall()
+    [Test]
+    public async Task RunAsync_DeniedOnce_StillAsksAgainForALaterCall(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -426,15 +441,15 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver);
+        await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object);
 
         // Assert
-        write.Started.Should().Be(0);
-        await approver.Received(2).RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
+        await Assert.That(write.Started).IsEqualTo(0);
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasCalled(Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task RunAsync_AllowedForTheChat_IsNotSharedWithAnotherEngine()
+    [Test]
+    public async Task RunAsync_AllowedForTheChat_IsNotSharedWithAnotherEngine(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -443,15 +458,15 @@ public sealed class ChatRunnerToolTests
         using var second = new ScriptedChatClient([ScriptedChatClient.Call("c2", "write")]).Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(first, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: new PermissionEngine());
-        await ChatRunnerCollector.CollectAsync(second, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver, permissions: new PermissionEngine());
+        await ChatRunnerCollector.CollectAsync(first, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object, permissions: new PermissionEngine());
+        await ChatRunnerCollector.CollectAsync(second, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object, permissions: new PermissionEngine());
 
         // Assert
-        await approver.Received(2).RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>());
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasCalled(Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task RunAsync_AllowedOnce_AsksAgainNextTime()
+    [Test]
+    public async Task RunAsync_AllowedOnce_AsksAgainNextTime(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -461,14 +476,14 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: approver);
+        await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: approver.Object);
 
         // Assert
-        await approver.Received(2).RequestAsync(Arg.Is<ApprovalRequest>(r => r.ToolName == "write"), Arg.Any<CancellationToken>());
+        approver.RequestAsync(Is<ApprovalRequest>(r => r.ToolName == "write"), Any<CancellationToken>()).WasCalled(Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task RunAsync_AskedWithAReason_TellsTheUser()
+    [Test]
+    public async Task RunAsync_AskedWithAReason_TellsTheUser(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -476,22 +491,22 @@ public sealed class ChatRunnerToolTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(write), approver: Approver(ApprovalChoice.AllowOnce));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(write), approver: Approver(ApprovalChoice.AllowOnce).Object);
 
         // Assert
-        var awaiting = events.OfType<ToolAwaitingApproval>().Single();
-        awaiting.Reason.Should().NotBeEmpty();
-        awaiting.CanRemember.Should().BeTrue();
+        var awaiting = await Assert.That(events.OfType<ToolAwaitingApproval>()).HasSingleItem();
+        await Assert.That(awaiting.Reason).IsNotEmpty();
+        await Assert.That(awaiting.CanRemember).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task RunAsync_CancelledWhileAwaitingApproval_CancelsTheCall()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
         var write = new FakeTool("write", isReadOnly: false);
-        var approver = Substitute.For<IToolApprover>();
-        approver.RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>()).Returns(async _ =>
+        var approver = IToolApprover.Mock();
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns(async (ApprovalRequest _, CancellationToken _) =>
         {
             await cts.CancelAsync();
             await Task.Delay(TimeSpan.FromSeconds(10), cts.Token);
@@ -501,17 +516,17 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token, tools: Tools(write), approver: approver);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token, tools: Tools(write), approver: approver.Object);
 
         // Assert
-        write.Started.Should().Be(0);
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Cancelled);
-        events[^1].Should().Be(new Done(StopReason.Cancelled));
-        history[^1].Role.Should().Be(ChatRole.Tool);
+        await Assert.That(write.Started).IsEqualTo(0);
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Cancelled);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Cancelled));
+        await Assert.That(history[^1].Role).IsEqualTo(ChatRole.Tool);
     }
 
-    [Fact]
-    public async Task RunAsync_ModelFailsAfterCalls_DropsTheCalls()
+    [Test]
+    public async Task RunAsync_ModelFailsAfterCalls_DropsTheCalls(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -521,20 +536,34 @@ public sealed class ChatRunnerToolTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read));
 
         // Assert
-        events.Should().NotContain(e => e is ToolCallRequested);
-        events[^1].Should().Be(new Done(StopReason.Error));
-        history.Should().HaveCount(2);
-        history[1].Contents.OfType<FunctionCallContent>().Should().BeEmpty();
-        history[1].Text.Should().Be("part");
+        await Assert.That(events).DoesNotContain(e => e is ToolCallRequested);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Error));
+        await Assert.That(history).Count().IsEqualTo(2);
+        await Assert.That(history[1].Contents.OfType<FunctionCallContent>()).IsEmpty();
+        await Assert.That(history[1].Text).IsEqualTo("part");
     }
 
-    private static IToolApprover Approver(ApprovalChoice choice)
+    private static bool ContainsInOrder(IEnumerable<AgentEvent> events, params AgentEvent[] expected)
     {
-        var approver = Substitute.For<IToolApprover>();
-        approver.RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>()).Returns(choice);
+        var next = 0;
+        foreach (var e in events)
+        {
+            if (next < expected.Length && e.Equals(expected[next]))
+            {
+                next++;
+            }
+        }
+
+        return next == expected.Length;
+    }
+
+    private static Mock<IToolApprover> Approver(ApprovalChoice choice)
+    {
+        var approver = IToolApprover.Mock();
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns(choice);
         return approver;
     }
 

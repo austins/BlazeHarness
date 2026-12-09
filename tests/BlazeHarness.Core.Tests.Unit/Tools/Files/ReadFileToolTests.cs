@@ -2,15 +2,15 @@ using BlazeHarness.Core.Tools.Files;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Files;
 
-public sealed class ReadFileToolTests
+internal sealed class ReadFileToolTests
 {
-    [Fact]
-    public void ReadLines_PageLimit_DoesNotReadPastTheLookahead()
+    [Test]
+    public async Task ReadLines_PageLimit_DoesNotReadPastTheLookahead(CancellationToken cancellationToken)
     {
         // Arrange
-        using var reader = Substitute.For<TextReader>();
+        var reader = TextReader.Mock();
         var reads = 0;
-        reader.Read(Arg.Any<char[]>(), Arg.Any<int>(), Arg.Any<int>()).Returns(call =>
+        reader.Read(Any<char[]>(), Any<int>(), Any<int>()).Returns((char[] buffer, int index, int count) =>
         {
             if (++reads > 1)
             {
@@ -18,15 +18,15 @@ public sealed class ReadFileToolTests
             }
 
             const string Text = "first\nnext\n";
-            Text.CopyTo(0, call.ArgAt<char[]>(0), call.ArgAt<int>(1), Text.Length);
+            Text.CopyTo(0, buffer, index, Text.Length);
             return Text.Length;
         });
 
         // Act
-        var result = ReadFileTool.ReadLines("data.txt", reader, 1, 1, TestContext.Current.CancellationToken);
+        var result = ReadFileTool.ReadLines("data.txt", reader.Object, 1, 1, cancellationToken);
 
         // Assert
-        result.Output.Should().Be("first\n[Showing lines 1-1. Call again with offset=2 to continue.]");
-        reads.Should().Be(1);
+        await Assert.That(result.Output).IsEqualTo("first\n[Showing lines 1-1. Call again with offset=2 to continue.]");
+        await Assert.That(reads).IsEqualTo(1);
     }
 }

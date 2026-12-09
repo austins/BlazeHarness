@@ -2,12 +2,12 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class SidePanelMemoryTests
+internal sealed class SidePanelMemoryTests
 {
     private readonly SidePanelMemory _sut = new();
 
-    [Fact]
-    public void For_SameChat_ReturnsSameState()
+    [Test]
+    public async Task For_SameChat_ReturnsSameState()
     {
         // Arrange
         var first = _sut.For("a");
@@ -18,13 +18,13 @@ public sealed class SidePanelMemoryTests
         var other = _sut.For("b");
 
         // Assert
-        again.Should().BeSameAs(first);
-        other.Should().NotBeSameAs(first);
-        other.OpenTab.Should().BeNull();
+        await Assert.That(again).IsSameReferenceAs(first);
+        await Assert.That(other).IsNotSameReferenceAs(first);
+        await Assert.That(other.OpenTab).IsNull();
     }
 
-    [Fact]
-    public void Adopt_NewChatGetsId_KeepsItsState()
+    [Test]
+    public async Task Adopt_NewChatGetsId_KeepsItsState()
     {
         // Arrange
         var memory = new ChatPanelMemory();
@@ -33,11 +33,11 @@ public sealed class SidePanelMemoryTests
         _sut.Adopt("new", memory);
 
         // Assert
-        _sut.For("new").Should().BeSameAs(memory);
+        await Assert.That(_sut.For("new")).IsSameReferenceAs(memory);
     }
 
-    [Fact]
-    public void For_MoreChatsThanCapacity_ForgetsLeastRecentlyUsed()
+    [Test]
+    public async Task For_MoreChatsThanCapacity_ForgetsLeastRecentlyUsed()
     {
         // Arrange
         var oldest = _sut.For("oldest");
@@ -53,7 +53,7 @@ public sealed class SidePanelMemoryTests
         _sut.For("one more");
 
         // Assert
-        _sut.For("used").Should().BeSameAs(used);
-        _sut.For("oldest").Should().NotBeSameAs(oldest);
+        await Assert.That(_sut.For("used")).IsSameReferenceAs(used);
+        await Assert.That(_sut.For("oldest")).IsNotSameReferenceAs(oldest);
     }
 }

@@ -2,30 +2,30 @@ using BlazeHarness.Core.Agent.Questions;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent.Questions;
 
-public sealed class UserAnswerTests
+internal sealed class UserAnswerTests
 {
-    [Fact]
-    public void ForModel_Chose_QuotesTheLabelsAndAppendsTheNote()
+    [Test]
+    public async Task ForModel_Chose_QuotesTheLabelsAndAppendsTheNote()
     {
         // Act
         var text = UserAnswer.Chose(["A", "B"], " because ").ForModel();
 
         // Assert
-        text.Should().Be("The user chose: \"A\", \"B\". They added: because");
+        await Assert.That(text).IsEqualTo("The user chose: \"A\", \"B\". They added: because");
     }
 
-    [Fact]
-    public void ForModel_EachKind_UsesTheSharedWording()
+    [Test]
+    public async Task ForModel_EachKind_UsesTheSharedWording()
     {
         // Assert
-        UserAnswer.Chose(["A"]).ForModel().Should().StartWith(AnswerText.ChosePrefix);
-        UserAnswer.Answered("hello").ForModel().Should().Be(AnswerText.AnsweredPrefix + "hello");
-        UserAnswer.Skip().ForModel().Should().Be(AnswerText.Skipped);
-        UserAnswer.LeaveToModel().ForModel().Should().Be(AnswerText.YouDecide);
+        await Assert.That(UserAnswer.Chose(["A"]).ForModel()).StartsWith(AnswerText.ChosePrefix);
+        await Assert.That(UserAnswer.Answered("hello").ForModel()).IsEqualTo(AnswerText.AnsweredPrefix + "hello");
+        await Assert.That(UserAnswer.Skip().ForModel()).IsEqualTo(AnswerText.Skipped);
+        await Assert.That(UserAnswer.LeaveToModel().ForModel()).IsEqualTo(AnswerText.YouDecide);
     }
 
-    [Fact]
-    public void TryRead_ForModelOutput_RoundTrips()
+    [Test]
+    public async Task TryRead_ForModelOutput_RoundTrips()
     {
         // Arrange
         UserAnswer[] answers = [UserAnswer.Chose(["A"]), UserAnswer.Chose(["A", "B"], "note"), UserAnswer.Answered("free text"), UserAnswer.Skip(), UserAnswer.LeaveToModel()];
@@ -34,31 +34,31 @@ public sealed class UserAnswerTests
         var read = answers.Select(a => UserAnswer.TryRead(a.ForModel())).ToList();
 
         // Assert
-        read.Should().BeEquivalentTo(answers, options => options.WithStrictOrdering());
+        await Assert.That(read.Select(a => (a!.Kind, string.Join("|", a.Selected), a.Text))).IsEquivalentTo(answers.Select(a => (a.Kind, string.Join("|", a.Selected), a.Text)), CollectionOrdering.Matching);
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("Error: nope")]
-    [InlineData(AnswerText.Stopped)]
-    [InlineData(AnswerText.Interrupted)]
-    public void TryRead_NotAnAnswer_ReturnsNull(string output)
+    [Test]
+    [Arguments("")]
+    [Arguments("Error: nope")]
+    [Arguments(AnswerText.Stopped)]
+    [Arguments(AnswerText.Interrupted)]
+    public async Task TryRead_NotAnAnswer_ReturnsNull(string output)
     {
         // Act
         var answer = UserAnswer.TryRead(output);
 
         // Assert
-        answer.Should().BeNull();
+        await Assert.That(answer).IsNull();
     }
 
-    [Fact]
-    public void Display_EachKind_IsShortAndReadable()
+    [Test]
+    public async Task Display_EachKind_IsShortAndReadable()
     {
         // Assert
-        UserAnswer.Chose(["A", "B"], "why").Display.Should().Be("A, B — why");
-        UserAnswer.Chose(["A"]).Display.Should().Be("A");
-        UserAnswer.Answered("text").Display.Should().Be("text");
-        UserAnswer.Skip().Display.Should().Be("Skipped");
-        UserAnswer.LeaveToModel().Display.Should().Be("You decide");
+        await Assert.That(UserAnswer.Chose(["A", "B"], "why").Display).IsEqualTo("A, B — why");
+        await Assert.That(UserAnswer.Chose(["A"]).Display).IsEqualTo("A");
+        await Assert.That(UserAnswer.Answered("text").Display).IsEqualTo("text");
+        await Assert.That(UserAnswer.Skip().Display).IsEqualTo("Skipped");
+        await Assert.That(UserAnswer.LeaveToModel().Display).IsEqualTo("You decide");
     }
 }

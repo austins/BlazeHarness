@@ -15,8 +15,10 @@ using ChatStore = BlazeHarness.Core.Chats.ChatStore;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceTests : IDisposable
+internal sealed class ChatServiceTests : IDisposable
 {
+    private static readonly string[] EditedEntries = ["better question", "two"];
+
     private readonly TempFolder _temp = new("bh-service-");
     private readonly AppPaths _paths;
     private readonly List<IDisposable> _disposables = [];
@@ -36,142 +38,139 @@ public sealed class ChatServiceTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task SendAsync_SavesTheConversationAndRemembersTheTarget()
+    [Test]
+    public async Task SendAsync_SavesTheConversationAndRemembersTheTarget(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "  What is\n the weather?  ", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "  What is\n the weather?  ", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
         var saved = sut.Store.Find(info.Id)!;
-        saved.Title.Should().Be("What is the weather?");
-        saved.TitleSource.Should().Be(TitleSource.Placeholder);
-        saved.ProviderId.Should().Be("p1");
-        saved.ModelId.Should().Be("fast");
-        (await sut.Store.GetLog(info.Id).ReadAsync(ct)).Should().HaveCount(4);
+        await Assert.That(saved.Title).IsEqualTo("What is the weather?");
+        await Assert.That(saved.TitleSource).IsEqualTo(TitleSource.Placeholder);
+        await Assert.That(saved.ProviderId).IsEqualTo("p1");
+        await Assert.That(saved.ModelId).IsEqualTo("fast");
+        await Assert.That(await sut.Store.GetLog(info.Id).ReadAsync(cancellationToken)).Count().IsEqualTo(4);
     }
 
-    [Fact]
-    public async Task SendAsync_LongFirstMessage_GetsAShortPlaceholderTitle()
+    [Test]
+    public async Task SendAsync_LongFirstMessage_GetsAShortPlaceholderTitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, new string('a', 200), TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, new string('a', 200), TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        sut.Store.Find(info.Id)!.Title.Should().HaveLength(49).And.EndWith("…");
+        await Assert.That(sut.Store.Find(info.Id)!.Title).Length().IsEqualTo(49);
+        await Assert.That(sut.Store.Find(info.Id)!.Title).EndsWith("…");
     }
 
-    [Fact]
-    public async Task OpenAsync_AfterARestart_RestoresTheConversation()
+    [Test]
+    public async Task OpenAsync_AfterARestart_RestoresTheConversation(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
         var first = Create(client);
-        var info = await first.CreateAsync(cancellationToken: ct);
-        await first.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        var info = await first.CreateAsync(cancellationToken: cancellationToken);
+        await first.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Act
         var second = Create(client);
-        var chat = await second.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var chat = await second.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        chat.Should().NotBeNull();
-        chat.Entries.Select(e => (e.Role, e.Text)).Should().Equal((ChatRole.User, "hi"), (ChatRole.Assistant, "Hello"));
+        await Assert.That(chat).IsNotNull();
+        await Assert.That(chat.Entries.Select(e => (e.Role, e.Text))).IsEquivalentTo(new[] { (ChatRole.User, "hi"), (ChatRole.Assistant, "Hello") }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task SetPermissionsAsync_ChangedSettings_AreSavedLoggedAndRestored()
+    [Test]
+    public async Task SetPermissionsAsync_ChangedSettings_AreSavedLoggedAndRestored(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var first = Create(client);
-        var info = await first.CreateAsync(cancellationToken: ct);
+        var info = await first.CreateAsync(cancellationToken: cancellationToken);
         var settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove);
 
         // Act
-        await first.SetPermissionsAsync(info.Id, settings, cancellationToken: TestContext.Current.CancellationToken);
+        await first.SetPermissionsAsync(info.Id, settings, cancellationToken: cancellationToken);
         var second = Create(client);
-        var chat = await second.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var chat = await second.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        first.Store.Find(info.Id)!.Permissions.Should().Be(settings);
-        chat!.Permissions.Settings.Should().Be(settings);
-        (await first.Store.GetLog(info.Id).ReadAsync(ct)).Should().ContainSingle()
-            .Which.Should().BeOfType<PermissionsChangedEvent>().Which.Access.Should().Be(AccessLevel.ReadOnly);
+        await Assert.That(first.Store.Find(info.Id)!.Permissions).IsEqualTo(settings);
+        await Assert.That(chat!.Permissions.Settings).IsEqualTo(settings);
+        var changed = await Assert.That(await first.Store.GetLog(info.Id).ReadAsync(cancellationToken)).HasSingleItem();
+        await Assert.That(changed).IsTypeOf<PermissionsChangedEvent>();
+        await Assert.That(((PermissionsChangedEvent)changed).Access).IsEqualTo(AccessLevel.ReadOnly);
     }
 
-    [Fact]
-    public async Task SetPermissionsAsync_BackToDefaults_ClearsTheSavedChoice()
+    [Test]
+    public async Task SetPermissionsAsync_BackToDefaults_ClearsTheSavedChoice(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SetPermissionsAsync(info.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk), cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SetPermissionsAsync(info.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk), cancellationToken: cancellationToken);
 
         // Act
-        await sut.SetPermissionsAsync(info.Id, PermissionSettings.Default, cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SetPermissionsAsync(info.Id, PermissionSettings.Default, cancellationToken: cancellationToken);
 
         // Assert
         var saved = sut.Store.Find(info.Id)!;
-        saved.Access.Should().BeNull();
-        saved.Approvals.Should().BeNull();
+        await Assert.That(saved.Access).IsNull();
+        await Assert.That(saved.Approvals).IsNull();
     }
 
-    [Fact]
-    public async Task OpenAsync_NewChat_ProtectsTheAppFolderExceptItsOwn()
+    [Test]
+    public async Task OpenAsync_NewChat_ProtectsTheAppFolderExceptItsOwn(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var chat = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        chat!.Permissions.Sensitive().IsProtected(_paths.ConfigFile).Should().BeTrue();
-        chat.Permissions.Sensitive().IsProtected(Path.Combine(_paths.ChatDirectory(info.Id), "outputs", "a.txt")).Should().BeFalse();
-        chat.Permissions.ReadableFolders().Should().ContainSingle().Which.Should().Be(chat.Attachments!.Directory);
+        await Assert.That(chat!.Permissions.Sensitive().IsProtected(_paths.ConfigFile)).IsTrue();
+        await Assert.That(chat.Permissions.Sensitive().IsProtected(Path.Combine(_paths.ChatDirectory(info.Id), "outputs", "a.txt"))).IsFalse();
+        var folder = await Assert.That(chat.Permissions.ReadableFolders()).HasSingleItem();
+        await Assert.That(folder).IsEqualTo(chat.Attachments!.Directory);
     }
 
-    [Fact]
-    public async Task OpenAsync_UnknownChat_ReturnsNull()
+    [Test]
+    public async Task OpenAsync_UnknownChat_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient();
         var sut = Create(client);
 
         // Act
-        var chat = await sut.OpenAsync("missing", cancellationToken: TestContext.Current.CancellationToken);
+        var chat = await sut.OpenAsync("missing", cancellationToken: cancellationToken);
 
         // Assert
-        chat.Should().BeNull();
+        await Assert.That(chat).IsNull();
     }
 
-    [Fact]
-    public async Task OpenAsync_CancelledCaller_DoesNotOpenAndAllowsRetry()
+    [Test]
+    public async Task OpenAsync_CancelledCaller_DoesNotOpenAndAllowsRetry(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.Store.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.Store.CreateAsync(cancellationToken: cancellationToken);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
@@ -179,27 +178,27 @@ public sealed class ChatServiceTests : IDisposable
         Func<Task> open = async () => { await sut.OpenAsync(info.Id, cancellation.Token).Bounded(); };
 
         // Assert
-        await open.Should().ThrowAsync<OperationCanceledException>();
-        (await sut.OpenAsync(info.Id, TestContext.Current.CancellationToken).Bounded()).Should().NotBeNull();
+        await Assert.That(open).Throws<OperationCanceledException>();
+        await Assert.That(await sut.OpenAsync(info.Id, cancellationToken).Bounded()).IsNotNull();
     }
 
-    [Theory]
-    [InlineData("permissions")]
-    [InlineData("mcp")]
-    [InlineData("skill")]
-    [InlineData("delete")]
-    [InlineData("send")]
-    [InlineData("edit")]
-    [InlineData("retry")]
-    [InlineData("compact")]
-    [InlineData("refresh")]
-    public async Task ChatOperation_CancelledCaller_LeavesChatUnchanged(string operation)
+    [Test]
+    [Arguments("permissions")]
+    [Arguments("mcp")]
+    [Arguments("skill")]
+    [Arguments("delete")]
+    [Arguments("send")]
+    [Arguments("edit")]
+    [Arguments("retry")]
+    [Arguments("compact")]
+    [Arguments("refresh")]
+    public async Task ChatOperation_CancelledCaller_LeavesChatUnchanged(string operation, CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var chat = await sut.OpenAsync(info.Id, TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken);
         var target = TestTargets.Create();
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
@@ -219,21 +218,21 @@ public sealed class ChatServiceTests : IDisposable
         };
 
         // Act / Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        sut.Store.Find(info.Id).Should().Be(info);
-        chat.Should().NotBeNull();
-        chat.Entries.Should().BeEmpty();
-        chat.Permissions.Settings.Should().Be(info.Permissions);
+        await Assert.That(act).Throws<OperationCanceledException>();
+        await Assert.That(sut.Store.Find(info.Id)).IsEqualTo(info);
+        await Assert.That(chat).IsNotNull();
+        await Assert.That(chat!.Entries).IsEmpty();
+        await Assert.That(chat.Permissions.Settings).IsEqualTo(info.Permissions);
     }
 
-    [Fact]
-    public async Task SetPermissionsAsync_CallerCancelsAfterChangeBegins_CompletesBothSaves()
+    [Test]
+    public async Task SetPermissionsAsync_CallerCancelsAfterChangeBegins_CompletesBothSaves(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var chat = await sut.OpenAsync(info.Id, TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken);
         using var cancellation = new CancellationTokenSource();
         chat!.Changed += (_, _) => cancellation.Cancel();
         var settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -242,20 +241,20 @@ public sealed class ChatServiceTests : IDisposable
         await sut.SetPermissionsAsync(info.Id, settings, cancellation.Token).Bounded();
 
         // Assert
-        cancellation.IsCancellationRequested.Should().BeTrue();
-        chat.Permissions.Settings.Should().Be(settings);
-        sut.Store.Find(info.Id)!.Permissions.Should().Be(settings);
-        (await sut.Store.GetLog(info.Id).ReadAsync(TestContext.Current.CancellationToken))
-            .OfType<PermissionsChangedEvent>().Should().ContainSingle();
+        await Assert.That(cancellation.IsCancellationRequested).IsTrue();
+        await Assert.That(chat.Permissions.Settings).IsEqualTo(settings);
+        await Assert.That(sut.Store.Find(info.Id)!.Permissions).IsEqualTo(settings);
+        var changed = await Assert.That((await sut.Store.GetLog(info.Id).ReadAsync(cancellationToken)).OfType<PermissionsChangedEvent>()).HasSingleItem();
+        await Assert.That(changed).IsNotNull();
     }
 
-    [Fact]
-    public async Task SendAsync_CallerCancelsAfterReplyStarts_ReplyCompletes()
+    [Test]
+    public async Task SendAsync_CallerCancelsAfterReplyStarts_ReplyCompletes(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
         using var cancellation = new CancellationTokenSource();
 
         // Act
@@ -266,63 +265,61 @@ public sealed class ChatServiceTests : IDisposable
         await send.Bounded();
 
         // Assert
-        var chat = await sut.OpenAsync(info.Id, TestContext.Current.CancellationToken);
-        chat!.Entries[^1].Text.Should().Be("Hello");
-        chat.Entries[^1].Status.Should().Be(EntryStatus.Done);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken);
+        await Assert.That(chat!.Entries[^1].Text).IsEqualTo("Hello");
+        await Assert.That(chat.Entries[^1].Status).IsEqualTo(EntryStatus.Done);
     }
 
-    [Fact]
-    public async Task OpenAsync_LogReadFails_PropagatesErrorAndAllowsRetry()
+    [Test]
+    public async Task OpenAsync_LogReadFails_PropagatesErrorAndAllowsRetry(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.Store.CreateAsync(cancellationToken: ct);
+        var info = await sut.Store.CreateAsync(cancellationToken: cancellationToken);
         var path = Path.Combine(_paths.ChatDirectory(info.Id), "messages.jsonl");
         var messageId = Guid.NewGuid();
-        await sut.Store.GetLog(info.Id).AppendAsync([new UserMessageEvent(DateTimeOffset.UnixEpoch, messageId, "hello")], ct);
-        Func<Task> open = async () => { await sut.OpenAsync(info.Id).Bounded(); };
+        await sut.Store.GetLog(info.Id).AppendAsync([new UserMessageEvent(DateTimeOffset.UnixEpoch, messageId, "hello")], cancellationToken);
+        Func<Task> open = async () => { await sut.OpenAsync(info.Id, cancellationToken).Bounded(); };
 
         // Act
         await using (var locked = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            await open.Should().ThrowAsync<IOException>();
+            await Assert.That(open).Throws<IOException>();
         }
 
-        var chat = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken).Bounded();
+        var chat = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken).Bounded();
 
         // Assert
-        chat.Should().NotBeNull();
-        chat.Entries.Should().ContainSingle().Which.Id.Should().Be(messageId);
-        (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken).Bounded()).Should().BeSameAs(chat);
+        await Assert.That(chat).IsNotNull();
+        var single = await Assert.That(chat!.Entries).HasSingleItem();
+        await Assert.That(single.Id).IsEqualTo(messageId);
+        await Assert.That(await sut.OpenAsync(info.Id, cancellationToken: cancellationToken).Bounded()).IsSameReferenceAs(chat);
     }
 
-    [Fact]
-    public async Task OpenAsync_Twice_ReturnsTheSameLiveChat()
+    [Test]
+    public async Task OpenAsync_Twice_ReturnsTheSameLiveChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var a = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
-        var b = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var a = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
+        var b = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        b.Should().BeSameAs(a);
+        await Assert.That(b).IsSameReferenceAs(a);
     }
 
-    [Fact]
-    public async Task OpenAsync_ReplyCutOffByARestart_IsInterruptedAndCanBeRetried()
+    [Test]
+    public async Task OpenAsync_ReplyCutOffByARestart_IsInterruptedAndCanBeRetried(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient();
         var first = Create(client);
-        var info = await first.CreateAsync(cancellationToken: ct);
+        var info = await first.CreateAsync(cancellationToken: cancellationToken);
         var user = Guid.NewGuid();
         var reply = Guid.NewGuid();
         await first.Store.GetLog(info.Id).AppendAsync(
@@ -331,53 +328,51 @@ public sealed class ChatServiceTests : IDisposable
             new AssistantStartEvent(DateTimeOffset.UnixEpoch, reply, "P1 · fast"),
             new AssistantDeltaEvent(DateTimeOffset.UnixEpoch, reply, "half", string.Empty),
         ],
-        ct);
+        cancellationToken);
 
         // Act
-        var chat = await Create(client).OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var chat = await Create(client).OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        chat.Should().NotBeNull();
-        chat.Entries[1].Status.Should().Be(EntryStatus.Interrupted);
-        chat.Entries[1].Text.Should().Be("half");
-        chat.CanRetry.Should().BeTrue();
+        await Assert.That(chat).IsNotNull();
+        await Assert.That(chat!.Entries[1].Status).IsEqualTo(EntryStatus.Interrupted);
+        await Assert.That(chat.Entries[1].Text).IsEqualTo("half");
+        await Assert.That(chat.CanRetry).IsTrue();
     }
 
-    [Fact]
-    public async Task SendAsync_WithNoPageAttached_FinishesAndIsSavedForLater()
+    [Test]
+    public async Task SendAsync_WithNoPageAttached_FinishesAndIsSavedForLater(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await client.Started.WaitAsync(TestTimeouts.Default, ct);
+        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await client.Started.WaitAsync(TestTimeouts.Default, cancellationToken);
         client.Release();
         await turn.Bounded();
 
         // Assert
-        var reopened = await Create(client).OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
-        reopened.Should().NotBeNull();
-        reopened.Entries[1].Text.Should().Be("Hello");
-        reopened.Entries[1].Status.Should().Be(EntryStatus.Done);
+        var reopened = await Create(client).OpenAsync(info.Id, cancellationToken: cancellationToken);
+        await Assert.That(reopened).IsNotNull();
+        await Assert.That(reopened!.Entries[1].Text).IsEqualTo("Hello");
+        await Assert.That(reopened.Entries[1].Status).IsEqualTo(EntryStatus.Done);
     }
 
-    [Fact]
-    public async Task OpenAsync_WhileAReplyStreams_AttachesAndFollowsTheLiveReply()
+    [Test]
+    public async Task OpenAsync_WhileAReplyStreams_AttachesAndFollowsTheLiveReply(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await client.Started.WaitAsync(TestTimeouts.Default, ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await client.Started.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Act
-        var secondTab = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var secondTab = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         secondTab!.Changed += (_, _) =>
         {
@@ -388,145 +383,138 @@ public sealed class ChatServiceTests : IDisposable
         };
         var seenWhileRunning = (secondTab.IsRunning, secondTab.Entries[1].Text);
         client.Release();
-        await finished.Task.WaitAsync(TestTimeouts.Default, ct);
+        await finished.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         await turn.Bounded();
 
         // Assert
-        seenWhileRunning.Should().Be((true, "Hel"));
-        secondTab.Entries[1].Text.Should().Be("Hello");
-        sut.IsRunning(info.Id).Should().BeFalse();
+        await Assert.That(seenWhileRunning).IsEqualTo((true, "Hel"));
+        await Assert.That(secondTab.Entries[1].Text).IsEqualTo("Hello");
+        await Assert.That(sut.IsRunning(info.Id)).IsFalse();
     }
 
-    [Fact]
-    public async Task DeleteAsync_WhileRunning_RefusesAndKeepsTheChat()
+    [Test]
+    public async Task DeleteAsync_WhileRunning_RefusesAndKeepsTheChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await client.Started.WaitAsync(TestTimeouts.Default, ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await client.Started.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Act
-        var deleted = await sut.DeleteAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var deleted = await sut.DeleteAsync(info.Id, cancellationToken: cancellationToken);
         client.Release();
         await turn.Bounded();
 
         // Assert
-        deleted.Should().BeFalse();
-        sut.Store.Find(info.Id).Should().NotBeNull();
+        await Assert.That(deleted).IsFalse();
+        await Assert.That(sut.Store.Find(info.Id)).IsNotNull();
     }
 
-    [Fact]
-    public async Task EditAsync_FirstMessage_UpdatesAPlaceholderTitleAndSurvivesARestart()
+    [Test]
+    public async Task EditAsync_FirstMessage_UpdatesAPlaceholderTitleAndSurvivesARestart(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("one")]).Enqueue([ScriptedChatClient.Text("two")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SendAsync(info.Id, "first draft", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        var entryId = (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken))!.Entries[0].Id;
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "first draft", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        var entryId = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!.Entries[0].Id;
 
         // Act
-        await sut.EditAsync(info.Id, entryId, "better question", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.EditAsync(info.Id, entryId, "better question", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        sut.Store.Find(info.Id)!.Title.Should().Be("better question");
-        var reopened = await Create(client).OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
-        reopened!.Entries.Select(e => e.Text).Should().Equal("better question", "two");
+        await Assert.That(sut.Store.Find(info.Id)!.Title).IsEqualTo("better question");
+        var reopened = await Create(client).OpenAsync(info.Id, cancellationToken: cancellationToken);
+        await Assert.That(reopened!.Entries.Select(e => e.Text)).IsEquivalentTo(EditedEntries, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task EditAsync_LaterMessage_KeepsTheTitle()
+    [Test]
+    public async Task EditAsync_LaterMessage_KeepsTheTitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("one")])
             .Enqueue([ScriptedChatClient.Text("two")])
             .Enqueue([ScriptedChatClient.Text("three")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SendAsync(info.Id, "topic", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await sut.SendAsync(info.Id, "follow up", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        var entryId = (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken))!.Entries[2].Id;
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "topic", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "follow up", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        var entryId = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!.Entries[2].Id;
 
         // Act
-        await sut.EditAsync(info.Id, entryId, "other follow up", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.EditAsync(info.Id, entryId, "other follow up", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        sut.Store.Find(info.Id)!.Title.Should().Be("topic");
+        await Assert.That(sut.Store.Find(info.Id)!.Title).IsEqualTo("topic");
     }
 
-    [Fact]
-    public async Task EditAsync_WhileRunning_DoesNothing()
+    [Test]
+    public async Task EditAsync_WhileRunning_DoesNothing(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await client.Started.WaitAsync(TestTimeouts.Default, ct);
-        var chat = (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken))!;
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await client.Started.WaitAsync(TestTimeouts.Default, cancellationToken);
+        var chat = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!;
 
         // Act
-        await sut.EditAsync(info.Id, chat.Entries[0].Id, "changed", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.EditAsync(info.Id, chat.Entries[0].Id, "changed", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         client.Release();
         await turn.Bounded();
 
         // Assert
-        chat.Entries[0].Text.Should().Be("hi");
+        await Assert.That(chat.Entries[0].Text).IsEqualTo("hi");
     }
 
-    [Fact]
-    public async Task DeleteAsync_WhenIdle_RemovesTheChatFromDisk()
+    [Test]
+    public async Task DeleteAsync_WhenIdle_RemovesTheChatFromDisk(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Act
-        var deleted = await sut.DeleteAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var deleted = await sut.DeleteAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        deleted.Should().BeTrue();
-        (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken)).Should().BeNull();
-        Directory.GetDirectories(_paths.ChatsDirectory).Should().BeEmpty();
+        await Assert.That(deleted).IsTrue();
+        await Assert.That(await sut.OpenAsync(info.Id, cancellationToken: cancellationToken)).IsNull();
+        await Assert.That(Directory.GetDirectories(_paths.ChatsDirectory)).IsEmpty();
     }
 
-    [Fact]
-    public async Task SendAsync_OnAChatThatWasDeleted_DoesNotStartAReply()
+    [Test]
+    public async Task SendAsync_OnAChatThatWasDeleted_DoesNotStartAReply(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var chat = (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken))!;
-        await sut.DeleteAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var chat = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!;
+        await sut.DeleteAsync(info.Id, cancellationToken: cancellationToken);
 
         // Act
         await chat.SendAsync("late", [], TestTargets.Create("p1", "fast"));
 
         // Assert
-        client.Requests.Should().BeEmpty();
-        chat.Entries.Should().BeEmpty();
+        await Assert.That(client.Requests).IsEmpty();
+        await Assert.That(chat.Entries).IsEmpty();
     }
 
-    [Fact]
-    public async Task SendAsync_OnADisposedChat_DoesNotStartAReply()
+    [Test]
+    public async Task SendAsync_OnADisposedChat_DoesNotStartAReply(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var chat = (await sut.OpenAsync(info.Id, cancellationToken: ct))!;
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var chat = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!;
 #pragma warning disable IDISP016, IDISP017 // Disposing explicitly is the act under test, and the service disposes the chat again at the end.
         chat.Dispose();
 
@@ -534,19 +522,18 @@ public sealed class ChatServiceTests : IDisposable
         await chat.SendAsync("late", [], TestTargets.Create("p1", "fast"));
 
         // Assert
-        client.Requests.Should().BeEmpty();
-        chat.Entries.Should().BeEmpty();
+        await Assert.That(client.Requests).IsEmpty();
+        await Assert.That(chat.Entries).IsEmpty();
 #pragma warning restore IDISP016, IDISP017
     }
 
-    [Fact]
-    public async Task ActivityChanged_ReplyStartsAndEnds_IsRaisedForBoth()
+    [Test]
+    public async Task ActivityChanged_ReplyStartsAndEnds_IsRaisedForBoth(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new GatedChatClient();
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
         var seen = new List<bool>();
         sut.ActivityChanged += (_, _) =>
         {
@@ -557,339 +544,330 @@ public sealed class ChatServiceTests : IDisposable
         };
 
         // Act
-        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
-        await client.Started.WaitAsync(TestTimeouts.Default, ct);
+        var turn = sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
+        await client.Started.WaitAsync(TestTimeouts.Default, cancellationToken);
         client.Release();
         await turn.Bounded();
 
         // Assert
+        bool[] snapshot;
         lock (seen)
         {
-            seen.Should().Contain(true);
+            snapshot = seen.ToArray();
         }
 
-        sut.IsRunning(info.Id).Should().BeFalse();
+        await Assert.That(snapshot).Contains(true);
+
+        await Assert.That(sut.IsRunning(info.Id)).IsFalse();
     }
 
-    [Fact]
-    public async Task SendAsync_WithATitleGenerator_ReplacesThePlaceholderAfterTheFirstExchange()
+    [Test]
+    public async Task SendAsync_WithATitleGenerator_ReplacesThePlaceholderAfterTheFirstExchange(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("Greeting");
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).Returns("Greeting");
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "hi there", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "hi there", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
         var saved = sut.Store.Find(info.Id)!;
-        saved.Title.Should().Be("Greeting");
-        saved.TitleSource.Should().Be(TitleSource.Generated);
-        await titles.Received(1).GenerateAsync(Arg.Any<ChatTarget>(), "hi there", "Hello", Arg.Any<CancellationToken>());
+        await Assert.That(saved.Title).IsEqualTo("Greeting");
+        await Assert.That(saved.TitleSource).IsEqualTo(TitleSource.Generated);
+        titles.GenerateAsync(Any<ChatTarget>(), Is<string>(s => s == "hi there"), Is<string>(s => s == "Hello"), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task SendAsync_AfterAToolChainWhoseFirstResponseHasNoText_TitlesFromTheFirstTextReply()
+    [Test]
+    public async Task SendAsync_AfterAToolChainWhoseFirstResponseHasNoText_TitlesFromTheFirstTextReply(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_temp.Root, "work");
         Directory.CreateDirectory(folder);
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "list_files")])
             .Enqueue([ScriptedChatClient.Text("The folder is empty.")]);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("Empty folder");
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(folder, ct);
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).Returns("Empty folder");
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(folder, cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "what is here?", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "what is here?", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
-        sut.Store.Find(info.Id)!.Title.Should().Be("Empty folder");
-        await titles.Received(1).GenerateAsync(Arg.Any<ChatTarget>(), "what is here?", "The folder is empty.", Arg.Any<CancellationToken>());
+        await Assert.That(sut.Store.Find(info.Id)!.Title).IsEqualTo("Empty folder");
+        titles.GenerateAsync(Any<ChatTarget>(), Is<string>(s => s == "what is here?"), Is<string>(s => s == "The folder is empty."), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task SendAsync_AfterAGeneratedTitle_DoesNotAskAgain()
+    [Test]
+    public async Task SendAsync_AfterAGeneratedTitle_DoesNotAskAgain(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]).Enqueue([ScriptedChatClient.Text("Again")]);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns("Greeting");
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).Returns("Greeting");
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Act
-        await sut.SendAsync(info.Id, "more", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "more", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
-        await titles.Received(1).GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task SendAsync_WhenTheTitleRequestFails_KeepsThePlaceholder()
+    [Test]
+    public async Task SendAsync_WhenTheTitleRequestFails_KeepsThePlaceholder(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns<string?>(_ => throw new InvalidOperationException("boom"));
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>())
+            .Throws(new InvalidOperationException("boom"));
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
         var saved = sut.Store.Find(info.Id)!;
-        saved.Title.Should().Be("hi");
-        saved.TitleSource.Should().Be(TitleSource.Placeholder);
+        await Assert.That(saved.Title).IsEqualTo("hi");
+        await Assert.That(saved.TitleSource).IsEqualTo(TitleSource.Placeholder);
     }
 
-    [Fact]
-    public async Task SendAsync_AfterThreeFailedTitleRequests_StopsAskingForATitle()
+    [Test]
+    public async Task SendAsync_AfterThreeFailedTitleRequests_StopsAskingForATitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([.. Enumerable.Repeat(0, 5).Select(_ => ScriptedChatClient.Text("Hello"))]);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns<string?>(_ => throw new InvalidOperationException("boom"));
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>())
+            .Throws(new InvalidOperationException("boom"));
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
         var target = TestTargets.Create("p1", "fast");
 
         // Act
         for (var i = 0; i < 5; i++)
         {
-            await sut.SendAsync(info.Id, "hi " + i, target, cancellationToken: TestContext.Current.CancellationToken);
+            await sut.SendAsync(info.Id, "hi " + i, target, cancellationToken: cancellationToken);
             await sut.PendingTitleAsync(info.Id);
         }
 
         // Assert
-        await titles.Received(3).GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).WasCalled(Times.Exactly(3));
     }
 
-    [Fact]
-    public async Task SendAsync_WhenTheUserRenamesWhileTitling_KeepsTheUsersTitle()
+    [Test]
+    public async Task SendAsync_WhenTheUserRenamesWhileTitling_KeepsTheUsersTitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
         var release = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var titles = Substitute.For<ITitleGenerator>();
+        var titles = ITitleGenerator.Mock();
 #pragma warning disable VSTHRD003, IDISP013 // The source is completed by this test, and the client outlives the call.
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(_ => release.Task);
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).Returns((ChatTarget _, string _, string _, CancellationToken _) => release.Task);
 #pragma warning restore VSTHRD003, IDISP013
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Act
-        await sut.Store.RenameAsync(info.Id, "Mine", ct);
+        await sut.Store.RenameAsync(info.Id, "Mine", cancellationToken);
         release.SetResult("Generated");
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
         var saved = sut.Store.Find(info.Id)!;
-        saved.Title.Should().Be("Mine");
-        saved.TitleSource.Should().Be(TitleSource.User);
+        await Assert.That(saved.Title).IsEqualTo("Mine");
+        await Assert.That(saved.TitleSource).IsEqualTo(TitleSource.User);
     }
 
-    [Fact]
-    public async Task SendAsync_WhenTheReplyFails_DoesNotAskForATitle()
+    [Test]
+    public async Task SendAsync_WhenTheReplyFails_DoesNotAskForATitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hel")], failure: new InvalidOperationException("down"));
-        var titles = Substitute.For<ITitleGenerator>();
-        var sut = Create(client, titles);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var titles = ITitleGenerator.Mock();
+        var sut = Create(client, titles.Object);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
         await sut.PendingTitleAsync(info.Id);
 
         // Assert
-        await titles.DidNotReceiveWithAnyArgs().GenerateAsync(default!, default!, default!, ct);
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task SendAsync_ChatInAFolder_LetsTheModelReadFilesThere()
+    [Test]
+    public async Task SendAsync_ChatInAFolder_LetsTheModelReadFilesThere(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_temp.Root, "work");
         Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, "notes.txt"), "secret plans", ct);
+        await File.WriteAllTextAsync(Path.Combine(folder, "notes.txt"), "secret plans", cancellationToken);
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "read_file", """{"path":"notes.txt"}""")])
             .Enqueue([ScriptedChatClient.Text("It says secret plans.")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(folder, ct);
+        var info = await sut.CreateAsync(folder, cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "read notes", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "read notes", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        var chat = (await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken))!;
-        chat.Entries[1].ToolCalls.Single().Output.Should().Contain("secret plans");
-        client.Options[0]!.Tools.Should().Contain(t => t.Name == "write_file");
-        client.Requests[0][0].Role.Should().Be(ChatRole.System);
-        client.Requests[0][0].Text.Should().Contain(AppConstants.AppName);
+        var chat = (await sut.OpenAsync(info.Id, cancellationToken: cancellationToken))!;
+        await Assert.That(chat.Entries[1].ToolCalls.Single().Output).Contains("secret plans");
+        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).Contains("write_file");
+        await Assert.That(client.Requests[0][0].Role).IsEqualTo(ChatRole.System);
+        await Assert.That(client.Requests[0][0].Text).Contains(AppConstants.AppName);
     }
 
-    [Fact]
-    public async Task SendAsync_SearchChatInFolderScope_FindsAnotherChatOfTheFolder()
+    [Test]
+    public async Task SendAsync_SearchChatInFolderScope_FindsAnotherChatOfTheFolder(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_temp.Root, "work");
         Directory.CreateDirectory(folder);
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Noted.")])
             .Enqueue([ScriptedChatClient.Call("c1", "search_chat", """{"query":"zebra","scope":"folder"}""")])
             .Enqueue([ScriptedChatClient.Text("Found it.")]);
         var sut = Create(client);
-        var earlier = await sut.CreateAsync(folder, ct);
-        var current = await sut.CreateAsync(folder, ct);
-        await sut.SendAsync(earlier.Id, "the codename is zebra", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        var earlier = await sut.CreateAsync(folder, cancellationToken);
+        var current = await sut.CreateAsync(folder, cancellationToken);
+        await sut.SendAsync(earlier.Id, "the codename is zebra", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(current.Id, "what was the codename?", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(current.Id, "what was the codename?", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        var chat = (await sut.OpenAsync(current.Id, cancellationToken: TestContext.Current.CancellationToken))!;
-        chat.Entries[1].ToolCalls.Single().Output.Should().Contain("the codename is zebra").And.Contain("[the codename is zebra]");
+        var chat = (await sut.OpenAsync(current.Id, cancellationToken: cancellationToken))!;
+        await Assert.That(chat.Entries[1].ToolCalls.Single().Output).Contains("the codename is zebra");
+        await Assert.That(chat.Entries[1].ToolCalls.Single().Output).Contains("[the codename is zebra]");
     }
 
-    [Fact]
-    public async Task SendAsync_ChatWithoutAFolder_WorksInItsOutputsFolder()
+    [Test]
+    public async Task SendAsync_ChatWithoutAFolder_WorksInItsOutputsFolder(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hello")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "hi", TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        client.Options[0]!.Tools.Should().Contain(t => t.Name == "write_file").And.Contain(t => t.Name == "read_attachment");
+        var toolNames = client.Options[0]!.Tools!.Select(t => t.Name);
+        await Assert.That(toolNames).Contains("write_file");
+        await Assert.That(toolNames).Contains("read_attachment");
         var outputs = sut.Store.OutputsDirectory(info.Id);
-        Directory.Exists(outputs).Should().BeTrue();
-        client.Requests[0][0].Role.Should().Be(ChatRole.System);
-        client.Requests[0][0].Text.Should().Contain(Path.Combine("chats", info.Id, "outputs"));
+        await Assert.That(Directory.Exists(outputs)).IsTrue();
+        await Assert.That(client.Requests[0][0].Role).IsEqualTo(ChatRole.System);
+        await Assert.That(client.Requests[0][0].Text).Contains(Path.Combine("chats", info.Id, "outputs"));
     }
 
-    [Fact]
-    public async Task CreateAsync_WithGlobalDefaults_StartsWithThem()
+    [Test]
+    public async Task CreateAsync_WithGlobalDefaults_StartsWithThem(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([]);
         var defaults = await NewDefaultsAsync(new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove), allowBypass: true);
         var sut = Create(client, defaults: defaults);
 
         // Act
-        var info = await sut.CreateAsync(_temp.Root, ct);
-        var chat = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(_temp.Root, cancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        info.Permissions.Should().Be(new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove));
-        chat!.Permissions.Settings.Should().Be(info.Permissions);
+        await Assert.That(info.Permissions).IsEqualTo(new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove));
+        await Assert.That(chat!.Permissions.Settings).IsEqualTo(info.Permissions);
     }
 
-    [Fact]
-    public async Task OpenAsync_BypassTurnedOff_RunsARiskyChatAsTheSaferOptions()
+    [Test]
+    public async Task OpenAsync_BypassTurnedOff_RunsARiskyChatAsTheSaferOptions(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([]);
         var defaults = await NewDefaultsAsync(PermissionSettings.Default, allowBypass: true);
         var sut = Create(client, defaults: defaults);
-        var info = await sut.CreateAsync(_temp.Root, ct);
-        await sut.SetPermissionsAsync(info.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk), cancellationToken: TestContext.Current.CancellationToken);
-        var chat = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(_temp.Root, cancellationToken);
+        await sut.SetPermissionsAsync(info.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk), cancellationToken: cancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Act
-        await defaults.SaveAsync(PermissionSettings.Default, allowBypass: false, ct);
+        await defaults.SaveAsync(PermissionSettings.Default, allowBypass: false, cancellationToken);
 
         // Assert
-        chat!.Permissions.Settings.Should().Be(new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove));
-        sut.Store.Find(info.Id)!.Permissions.Should().Be(new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk));
+        await Assert.That(chat!.Permissions.Settings).IsEqualTo(new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove));
+        await Assert.That(sut.Store.Find(info.Id)!.Permissions).IsEqualTo(new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk));
     }
 
-    [Fact]
-    public async Task CreateAsync_WithoutAFolder_StartsReadOnly()
+    [Test]
+    public async Task CreateAsync_WithoutAFolder_StartsReadOnly(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([]);
         var sut = Create(client);
 
         // Act
-        var info = await sut.CreateAsync(cancellationToken: ct);
-        var chat = await sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var chat = await sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
 
         // Assert
-        info.Permissions.Access.Should().Be(AccessLevel.ReadOnly);
-        chat!.Permissions.Settings.Access.Should().Be(AccessLevel.ReadOnly);
-        sut.Store.Find(info.Id)!.Permissions.Approvals.Should().Be(ApprovalMode.AskFirst);
+        await Assert.That(info.Permissions.Access).IsEqualTo(AccessLevel.ReadOnly);
+        await Assert.That(chat!.Permissions.Settings.Access).IsEqualTo(AccessLevel.ReadOnly);
+        await Assert.That(sut.Store.Find(info.Id)!.Permissions.Approvals).IsEqualTo(ApprovalMode.AskFirst);
     }
 
-    [Fact]
-    public async Task SendAsync_WithAnAttachedFile_PutsTheFileInTheMessageAndServesItAfterwards()
+    [Test]
+    public async Task SendAsync_WithAnAttachedFile_PutsTheFileInTheMessageAndServesItAfterwards(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Got it")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
         await using var content = new MemoryStream("some notes"u8.ToArray());
-        var file = await sut.SaveAttachmentAsync(info.Id, "notes.txt", content, ct);
+        var file = await sut.SaveAttachmentAsync(info.Id, "notes.txt", content, cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, "summarize", [file!], TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, "summarize", [file!], TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        client.Requests[0].Should().Contain(m => m.Role == ChatRole.User && m.Text.Contains("summarize") && m.Text.Contains("some notes"));
-        sut.FindAttachment(info.Id, file!.Id).Should().Match<AttachmentFile>(f => f.Name == "notes.txt");
-        sut.Store.Find(info.Id)!.Title.Should().Be("summarize");
+        await Assert.That(client.Requests[0].Any(m => m.Role == ChatRole.User && m.Text.Contains("summarize", StringComparison.Ordinal) && m.Text.Contains("some notes", StringComparison.Ordinal))).IsTrue();
+        await Assert.That(sut.FindAttachment(info.Id, file!.Id)).Satisfies(f => f is not null && f.Name == "notes.txt");
+        await Assert.That(sut.Store.Find(info.Id)!.Title).IsEqualTo("summarize");
     }
 
-    [Fact]
-    public async Task SendAsync_AttachedFileWithoutText_TitlesTheChatWithTheFileName()
+    [Test]
+    public async Task SendAsync_AttachedFileWithoutText_TitlesTheChatWithTheFileName(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Got it")]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(cancellationToken: cancellationToken);
         await using var content = new MemoryStream("some notes"u8.ToArray());
-        var file = await sut.SaveAttachmentAsync(info.Id, "notes.txt", content, ct);
+        var file = await sut.SaveAttachmentAsync(info.Id, "notes.txt", content, cancellationToken);
 
         // Act
-        await sut.SendAsync(info.Id, string.Empty, [file!], TestTargets.Create("p1", "fast"), cancellationToken: TestContext.Current.CancellationToken);
+        await sut.SendAsync(info.Id, string.Empty, [file!], TestTargets.Create("p1", "fast"), cancellationToken: cancellationToken);
 
         // Assert
-        sut.Store.Find(info.Id)!.Title.Should().Be("notes.txt");
+        await Assert.That(sut.Store.Find(info.Id)!.Title).IsEqualTo("notes.txt");
     }
 
-    [Fact]
-    public async Task SaveAttachmentAsync_UnknownChat_ReturnsNull()
+    [Test]
+    public async Task SaveAttachmentAsync_UnknownChat_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
         await using var content = new MemoryStream("x"u8.ToArray());
@@ -897,73 +875,71 @@ public sealed class ChatServiceTests : IDisposable
         var sut = Create(client);
 
         // Act
-        var file = await sut.SaveAttachmentAsync("nope", "a.txt", content, TestContext.Current.CancellationToken);
+        var file = await sut.SaveAttachmentAsync("nope", "a.txt", content, cancellationToken);
 
         // Assert
-        file.Should().BeNull();
-        sut.FindAttachment("nope", "0123abcd").Should().BeNull();
+        await Assert.That(file).IsNull();
+        await Assert.That(sut.FindAttachment("nope", "0123abcd")).IsNull();
     }
 
-    [Fact]
-    public async Task FindFolderImage_ImageInsideTheChatFolderOrItsFiles_IsFoundAndAnythingElseIsNot()
+    [Test]
+    public async Task FindFolderImage_ImageInsideTheChatFolderOrItsFiles_IsFoundAndAnythingElseIsNot(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_temp.Root, "work");
         Directory.CreateDirectory(folder);
-        await File.WriteAllBytesAsync(Path.Combine(folder, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], ct);
-        await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "text", ct);
-        await File.WriteAllBytesAsync(Path.Combine(_temp.Root, "outside.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], ct);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "a.txt"), "text", cancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(_temp.Root, "outside.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], cancellationToken);
         using var client = new ScriptedChatClient([]);
         var sut = Create(client);
-        var info = await sut.CreateAsync(folder, ct);
-        var withoutFolder = await sut.CreateAsync(cancellationToken: ct);
+        var info = await sut.CreateAsync(folder, cancellationToken);
+        var withoutFolder = await sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
         var found = sut.FindFolderImage(info.Id, "a.png");
 
         // Assert
-        found.Should().Match<AttachmentFile>(f => f.MediaType == "image/png");
-        sut.FindFolderImage(info.Id, "a.txt").Should().BeNull();
-        sut.FindFolderImage(info.Id, "../outside.png").Should().BeNull();
-        sut.FindFolderImage(withoutFolder.Id, "a.png").Should().BeNull();
-        sut.FindFolderImage("nope", "a.png").Should().BeNull();
+        await Assert.That(found).Satisfies(f => f is not null && f.MediaType == "image/png");
+        await Assert.That(sut.FindFolderImage(info.Id, "a.txt")).IsNull();
+        await Assert.That(sut.FindFolderImage(info.Id, "../outside.png")).IsNull();
+        await Assert.That(sut.FindFolderImage(withoutFolder.Id, "a.png")).IsNull();
+        await Assert.That(sut.FindFolderImage("nope", "a.png")).IsNull();
 
         // Act
         var outputs = Path.Combine(_paths.ChatDirectory(withoutFolder.Id), "outputs");
         Directory.CreateDirectory(outputs);
-        await File.WriteAllBytesAsync(Path.Combine(outputs, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], ct);
+        await File.WriteAllBytesAsync(Path.Combine(outputs, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], cancellationToken);
 
         // Assert
-        sut.FindFolderImage(withoutFolder.Id, "a.png").Should().Match<AttachmentFile>(f => f.MediaType == "image/png");
+        await Assert.That(sut.FindFolderImage(withoutFolder.Id, "a.png")).Satisfies(f => f is not null && f.MediaType == "image/png");
     }
 
-    [Fact]
-    public async Task OpenAsync_ExceedingMaxIdleChats_EvictsOldestUnattachedAndKeepsAttached()
+    [Test]
+    public async Task OpenAsync_ExceedingMaxIdleChats_EvictsOldestUnattachedAndKeepsAttached(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([]);
         var sut = Create(client, maxIdleChats: 2);
 
-        var pinnedInfo = await sut.CreateAsync(cancellationToken: ct);
-        var oldestIdleInfo = await sut.CreateAsync(cancellationToken: ct);
-        var recentIdleInfo = await sut.CreateAsync(cancellationToken: ct);
-        var newestIdleInfo = await sut.CreateAsync(cancellationToken: ct);
+        var pinnedInfo = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var oldestIdleInfo = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var recentIdleInfo = await sut.CreateAsync(cancellationToken: cancellationToken);
+        var newestIdleInfo = await sut.CreateAsync(cancellationToken: cancellationToken);
 
-        var pinned = await sut.OpenAsync(pinnedInfo.Id, ct);
+        var pinned = await sut.OpenAsync(pinnedInfo.Id, cancellationToken);
         EventHandler pinnedHandler = (_, _) => { };
         pinned!.Changed += pinnedHandler;
-        var oldestIdle = await sut.OpenAsync(oldestIdleInfo.Id, ct);
-        var recentIdle = await sut.OpenAsync(recentIdleInfo.Id, ct);
+        var oldestIdle = await sut.OpenAsync(oldestIdleInfo.Id, cancellationToken);
+        var recentIdle = await sut.OpenAsync(recentIdleInfo.Id, cancellationToken);
 
         // Act
-        _ = await sut.OpenAsync(newestIdleInfo.Id, ct);
+        _ = await sut.OpenAsync(newestIdleInfo.Id, cancellationToken);
 
         // Assert
-        (await sut.OpenAsync(pinnedInfo.Id, ct)).Should().BeSameAs(pinned);
-        (await sut.OpenAsync(recentIdleInfo.Id, ct)).Should().BeSameAs(recentIdle);
-        (await sut.OpenAsync(oldestIdleInfo.Id, ct)).Should().NotBeSameAs(oldestIdle);
+        await Assert.That(await sut.OpenAsync(pinnedInfo.Id, cancellationToken)).IsSameReferenceAs(pinned);
+        await Assert.That(await sut.OpenAsync(recentIdleInfo.Id, cancellationToken)).IsSameReferenceAs(recentIdle);
+        await Assert.That(await sut.OpenAsync(oldestIdleInfo.Id, cancellationToken)).IsNotSameReferenceAs(oldestIdle);
         pinned.Changed -= pinnedHandler;
     }
 
@@ -972,7 +948,7 @@ public sealed class ChatServiceTests : IDisposable
         var config = new JsonFileStore<AppConfig>(Path.Combine(_temp.Root, "config.json"), NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
         _disposables.Add(config);
         var defaults = new PermissionDefaults(config, _paths);
-        await defaults.SaveAsync(settings, allowBypass, TestContext.Current.CancellationToken);
+        await defaults.SaveAsync(settings, allowBypass, TestContext.Current!.Execution.CancellationToken);
         return defaults;
     }
 

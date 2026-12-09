@@ -7,7 +7,7 @@ using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp;
 
-public sealed class McpManagerOfferTests : IAsyncLifetime
+internal sealed class McpManagerOfferTests : IAsyncDisposable
 {
     private const string Config = """
         {"mcpServers": {
@@ -18,7 +18,7 @@ public sealed class McpManagerOfferTests : IAsyncLifetime
         """;
 
     private readonly TempFolder _temp = new("bh-mcpoffer-");
-    private readonly IMcpConnector _connector = Substitute.For<IMcpConnector>();
+    private readonly Mock<IMcpConnector> _connector = IMcpConnector.Mock();
     private readonly McpConfigFile _file;
     private readonly McpToolCache _cache;
     private readonly McpManager _sut;
@@ -26,14 +26,15 @@ public sealed class McpManagerOfferTests : IAsyncLifetime
     public McpManagerOfferTests()
     {
         Directory.CreateDirectory(_temp.Root);
-        _file = new McpConfigFile(Path.Combine(_temp.Root, "mcp.json"), new LoggerFake<McpConfigFile>(), TimeProvider.System, watch: false);
+        _file = new McpConfigFile(Path.Combine(_temp.Root, "mcp.json"), Mock.Logger<McpConfigFile>(), TimeProvider.System, watch: false);
         _cache = new McpToolCache(new AppPaths(_temp.Root, _temp.Root), NullLoggerFactory.Instance, TimeProvider.System);
-        _sut = new McpManager(_file, _connector, new LoggerFake<McpManager>(), TimeProvider.System, toolCache: _cache);
+        _sut = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), TimeProvider.System, toolCache: _cache);
     }
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        await _file.SaveAsync(Config, TestContext.Current.CancellationToken);
+        await _file.SaveAsync(Config, TestContext.Current!.Execution.CancellationToken);
         Serve("s", Tool("only"));
         Serve("b", Tool("ping"), Tool("secret"), Tool("create_report", "Builds a quarterly report."));
         Serve("l", Tool("send_email", "Sends an email message."), Tool("list_inbox", "Lists the inbox."));
@@ -47,225 +48,242 @@ public sealed class McpManagerOfferTests : IAsyncLifetime
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task OfferAsync_Mixed_DeclaresAlwaysLoadedToolsAndTheSearchPair()
+    [Test]
+    public async Task OfferAsync_Mixed_DeclaresAlwaysLoadedToolsAndTheSearchPair(CancellationToken cancellationToken)
     {
         // Act
-        var tools = await _sut.OfferAsync(["small", "big", "lazy"], TestContext.Current.CancellationToken);
+        var tools = await _sut.OfferAsync(["small", "big", "lazy"], cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().Equal("big__ping", "small__only", "find_tools", "use_tool");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "lazy"), Arg.Any<CancellationToken>());
+        string[] expected = ["big__ping", "small__only", "find_tools", "use_tool"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "lazy"), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task OfferAsync_EveryServerAlwaysLoaded_HasNoSearchTools()
+    [Test]
+    public async Task OfferAsync_EveryServerAlwaysLoaded_HasNoSearchTools(CancellationToken cancellationToken)
     {
         // Act
-        var tools = await _sut.OfferAsync(["small"], TestContext.Current.CancellationToken);
+        var tools = await _sut.OfferAsync(["small"], cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().Equal("small__only");
+        string[] expected = ["small__only"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ListAsync_ServerWithPatternsAndExcludeTools_LeavesOutWhatIsAlreadyOfferedOrExcluded()
+    [Test]
+    public async Task ListAsync_ServerWithPatternsAndExcludeTools_LeavesOutWhatIsAlreadyOfferedOrExcluded(CancellationToken cancellationToken)
     {
         // Act
-        var listing = await _sut.ListAsync("big", connect: true, TestContext.Current.CancellationToken);
+        var listing = await _sut.ListAsync("big", connect: true, cancellationToken);
 
         // Assert
-        listing.Known.Should().BeTrue();
-        listing.Tools.Select(t => t.Name).Should().Equal("big__create_report");
+        await Assert.That(listing.Known).IsTrue();
+        string[] expected = ["big__create_report"];
+        await Assert.That(listing.Tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ListAsync_NotConnectedAndNeverCached_IsUnknownAndDoesNotConnect()
+    [Test]
+    public async Task ListAsync_NotConnectedAndNeverCached_IsUnknownAndDoesNotConnect(CancellationToken cancellationToken)
     {
         // Act
-        var listing = await _sut.ListAsync("lazy", connect: false, TestContext.Current.CancellationToken);
+        var listing = await _sut.ListAsync("lazy", connect: false, cancellationToken);
 
         // Assert
-        listing.Known.Should().BeFalse();
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(listing.Known).IsFalse();
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task ListAsync_AfterAnEarlierRun_UsesTheCacheWithoutConnecting()
-    {
-        // Arrange
-        await _sut.ListAsync("lazy", connect: true, TestContext.Current.CancellationToken);
-        _connector.ClearReceivedCalls();
-        await using var second = new McpManager(_file, _connector, new LoggerFake<McpManager>(), TimeProvider.System, toolCache: _cache);
-
-        // Act
-        var listing = await second.ListAsync("lazy", connect: false, TestContext.Current.CancellationToken);
-
-        // Assert
-        listing.Known.Should().BeTrue();
-        listing.Tools.Select(t => t.Name).Should().Equal("lazy__list_inbox", "lazy__send_email");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task ListAsync_UnknownServer_ReportsIt()
-    {
-        // Act
-        var listing = await _sut.ListAsync("nope", connect: true, TestContext.Current.CancellationToken);
-
-        // Assert
-        listing.Known.Should().BeFalse();
-        listing.Error.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task FindToolAsync_ServerOutsideTheChat_IsRefused()
-    {
-        // Act
-        var lookup = await _sut.FindToolAsync("lazy__send_email", ["small"], TestContext.Current.CancellationToken);
-
-        // Assert
-        lookup.Tool.Should().BeNull();
-        lookup.Problem.Should().Contain("find_tools");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "lazy"), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task FindToolAsync_ToolOfAChatServer_ConnectsAndReturnsIt()
-    {
-        // Act
-        var lookup = await _sut.FindToolAsync("lazy__send_email", ["lazy"], TestContext.Current.CancellationToken);
-
-        // Assert
-        lookup.Problem.Should().BeNull();
-        lookup.Tool!.Name.Should().Be("lazy__send_email");
-    }
-
-    [Fact]
-    public async Task FindToolAsync_ExcludedTool_IsNotReachable()
-    {
-        // Act
-        var lookup = await _sut.FindToolAsync("big__secret", ["big"], TestContext.Current.CancellationToken);
-
-        // Assert
-        lookup.Tool.Should().BeNull();
-        lookup.Problem.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task FindTools_NoArguments_ListsServersWithoutConnecting()
+    [Test]
+    public async Task ListAsync_AfterAnEarlierRun_UsesTheCacheWithoutConnecting(CancellationToken cancellationToken)
     {
         // Arrange
-        var find = new FindToolsTool(_sut, ["lazy"]);
+        await _sut.ListAsync("lazy", connect: true, cancellationToken);
+        _connector.ClearCalls();
+        await using var second = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), TimeProvider.System, toolCache: _cache);
 
         // Act
-        var result = await find.ExecuteAsync(Args("{}"), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var listing = await second.ListAsync("lazy", connect: false, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("lazy");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(listing.Known).IsTrue();
+        string[] expected = ["lazy__list_inbox", "lazy__send_email"];
+        await Assert.That(listing.Tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task FindTools_Query_ReturnsTheMatchWithItsSchema()
+    [Test]
+    public async Task ListAsync_UnknownServer_ReportsIt(CancellationToken cancellationToken)
+    {
+        // Act
+        var listing = await _sut.ListAsync("nope", connect: true, cancellationToken);
+
+        // Assert
+        await Assert.That(listing.Known).IsFalse();
+        await Assert.That(listing.Error).IsNotNull();
+    }
+
+    [Test]
+    public async Task FindToolAsync_ServerOutsideTheChat_IsRefused(CancellationToken cancellationToken)
+    {
+        // Act
+        var lookup = await _sut.FindToolAsync("lazy__send_email", ["small"], cancellationToken);
+
+        // Assert
+        await Assert.That(lookup.Tool).IsNull();
+        await Assert.That(lookup.Problem).Contains("find_tools");
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "lazy"), Any<CancellationToken>()).WasNeverCalled();
+    }
+
+    [Test]
+    public async Task FindToolAsync_ToolOfAChatServer_ConnectsAndReturnsIt(CancellationToken cancellationToken)
+    {
+        // Act
+        var lookup = await _sut.FindToolAsync("lazy__send_email", ["lazy"], cancellationToken);
+
+        // Assert
+        await Assert.That(lookup.Problem).IsNull();
+        await Assert.That(lookup.Tool!.Name).IsEqualTo("lazy__send_email");
+    }
+
+    [Test]
+    public async Task FindToolAsync_ExcludedTool_IsNotReachable(CancellationToken cancellationToken)
+    {
+        // Act
+        var lookup = await _sut.FindToolAsync("big__secret", ["big"], cancellationToken);
+
+        // Assert
+        await Assert.That(lookup.Tool).IsNull();
+        await Assert.That(lookup.Problem).IsNotNull();
+    }
+
+    [Test]
+    public async Task FindTools_NoArguments_ListsServersWithoutConnecting(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var result = await find.ExecuteAsync(Args("""{"query": "send an email"}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await find.ExecuteAsync(Args("{}"), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.Output.Should().Contain("## lazy__send_email").And.Contain("Input schema:").And.NotContain("## lazy__list_inbox");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("lazy");
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task FindTools_QueryWithNoMatch_ListsTheToolsInstead()
+    [Test]
+    public async Task FindTools_Query_ReturnsTheMatchWithItsSchema(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var result = await find.ExecuteAsync(Args("""{"query": "quantum entanglement"}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await find.ExecuteAsync(Args("""{"query": "send an email"}"""), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.Output.Should().Contain("No tool matches").And.Contain("- lazy__send_email").And.Contain("- lazy__list_inbox");
+        await Assert.That(result.Output)
+            .Contains("## lazy__send_email")
+            .And.Contains("Input schema:")
+            .And.DoesNotContain("## lazy__list_inbox");
     }
 
-    [Fact]
-    public async Task FindTools_ServerListWithALimit_PagesThroughEveryTool()
+    [Test]
+    public async Task FindTools_QueryWithNoMatch_ListsTheToolsInstead(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var first = await find.ExecuteAsync(Args("""{"server": "lazy", "limit": 1}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
-        var second = await find.ExecuteAsync(Args("""{"server": "lazy", "limit": 1, "offset": 1}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await find.ExecuteAsync(Args("""{"query": "quantum entanglement"}"""), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        first.Output.Should().Contain("- lazy__list_inbox").And.NotContain("lazy__send_email").And.Contain("Showing 1-1 of 2").And.Contain("offset 1");
-        second.Output.Should().Contain("- lazy__send_email").And.NotContain("lazy__list_inbox").And.NotContain("Showing");
+        await Assert.That(result.Output)
+            .Contains("No tool matches")
+            .And.Contains("- lazy__send_email")
+            .And.Contains("- lazy__list_inbox");
     }
 
-    [Fact]
-    public async Task FindTools_OffsetPastTheEnd_SaysSo()
+    [Test]
+    public async Task FindTools_ServerListWithALimit_PagesThroughEveryTool(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var result = await find.ExecuteAsync(Args("""{"server": "lazy", "offset": 5}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var first = await find.ExecuteAsync(Args("""{"server": "lazy", "limit": 1}"""), new ToolContext(_temp.Root), cancellationToken);
+        var second = await find.ExecuteAsync(Args("""{"server": "lazy", "limit": 1, "offset": 1}"""), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("only 2 tools");
+        await Assert.That(first.Output)
+            .Contains("- lazy__list_inbox")
+            .And.DoesNotContain("lazy__send_email")
+            .And.Contains("Showing 1-1 of 2")
+            .And.Contains("offset 1");
+        await Assert.That(second.Output)
+            .Contains("- lazy__send_email")
+            .And.DoesNotContain("lazy__list_inbox")
+            .And.DoesNotContain("Showing");
     }
 
-    [Fact]
-    public async Task FindTools_SearchWithALargeLimit_IsCappedAtTwenty()
+    [Test]
+    public async Task FindTools_OffsetPastTheEnd_SaysSo(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var result = await find.ExecuteAsync(Args("""{"query": "inbox email", "limit": 100}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await find.ExecuteAsync(Args("""{"server": "lazy", "offset": 5}"""), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("## lazy__");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("only 2 tools");
     }
 
-    [Fact]
-    public async Task FindTools_UnknownServer_IsAnErrorNamingTheServers()
+    [Test]
+    public async Task FindTools_SearchWithALargeLimit_IsCappedAtTwenty(CancellationToken cancellationToken)
     {
         // Arrange
         var find = new FindToolsTool(_sut, ["lazy"]);
 
         // Act
-        var result = await find.ExecuteAsync(Args("""{"server": "zzz"}"""), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await find.ExecuteAsync(Args("""{"query": "inbox email", "limit": 100}"""), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("lazy");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("## lazy__");
     }
 
-    [Theory]
-    [InlineData("""{"name": "lazy__send_email", "arguments": {"to": "a@b.test"}}""", """{"to": "a@b.test"}""")]
-    [InlineData("""{"name": "lazy__send_email", "arguments": "{\"to\": \"a@b.test\"}"}""", """{"to": "a@b.test"}""")]
-    [InlineData("""{"name": "lazy__send_email"}""", "{}")]
-    public async Task UseTool_ResolveAsync_AcceptsArgumentsAsObjectTextOrNothing(string call, string expected)
+    [Test]
+    public async Task FindTools_UnknownServer_IsAnErrorNamingTheServers(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var find = new FindToolsTool(_sut, ["lazy"]);
+
+        // Act
+        var result = await find.ExecuteAsync(Args("""{"server": "zzz"}"""), new ToolContext(_temp.Root), cancellationToken);
+
+        // Assert
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("lazy");
+    }
+
+    [Test]
+    [Arguments("""{"name": "lazy__send_email", "arguments": {"to": "a@b.test"}}""", """{"to": "a@b.test"}""")]
+    [Arguments("""{"name": "lazy__send_email", "arguments": "{\"to\": \"a@b.test\"}"}""", """{"to": "a@b.test"}""")]
+    [Arguments("""{"name": "lazy__send_email"}""", "{}")]
+    public async Task UseTool_ResolveAsync_AcceptsArgumentsAsObjectTextOrNothing(string call, string expected, CancellationToken cancellationToken)
     {
         // Arrange
         var use = new UseToolTool(_sut, ["lazy"]);
 
         // Act
-        var forwarded = await use.ResolveAsync(Args(call), TestContext.Current.CancellationToken);
+        var forwarded = await use.ResolveAsync(Args(call), cancellationToken);
 
         // Assert
-        forwarded.Problem.Should().BeNull();
-        forwarded.Name.Should().Be("lazy__send_email");
-        forwarded.ArgumentsJson.Should().Be(expected);
+        await Assert.That(forwarded.Problem).IsNull();
+        await Assert.That(forwarded.Name).IsEqualTo("lazy__send_email");
+        await Assert.That(forwarded.ArgumentsJson).IsEqualTo(expected);
     }
 
     private static ToolArguments Args(string json)
@@ -280,9 +298,9 @@ public sealed class McpManagerOfferTests : IAsyncLifetime
 
     private void Serve(string command, params McpToolInfo[] tools)
     {
-        var connection = Substitute.For<IMcpConnection>();
+        var connection = IMcpConnection.Mock();
         connection.Closed.Returns(new TaskCompletionSource().Task);
-        connection.ListToolsAsync(Arg.Any<CancellationToken>()).Returns(tools);
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Command == command), Arg.Any<CancellationToken>()).Returns(connection);
+        connection.ListToolsAsync(Any<CancellationToken>()).Returns(tools);
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Command == command), Any<CancellationToken>()).Returns(connection.Object);
     }
 }

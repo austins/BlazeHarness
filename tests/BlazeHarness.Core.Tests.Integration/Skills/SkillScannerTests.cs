@@ -4,7 +4,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Skills;
 
-public sealed class SkillScannerTests : IDisposable
+internal sealed class SkillScannerTests : IDisposable
 {
     private readonly SkillFolders _folders = new();
 
@@ -13,8 +13,8 @@ public sealed class SkillScannerTests : IDisposable
         _folders.Dispose();
     }
 
-    [Fact]
-    public void Scan_MissingFolder_FindsNothing()
+    [Test]
+    public async Task Scan_MissingFolder_FindsNothing()
     {
         // Arrange
         var missing = Path.Combine(_folders.Root, "nope");
@@ -23,11 +23,11 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(missing, SkillSource.App);
 
         // Assert
-        scan.Should().Be(SkillScan.Empty);
+        await Assert.That(scan).IsEqualTo(SkillScan.Empty);
     }
 
-    [Fact]
-    public void Scan_SkillFolders_ReadsThemInNameOrder()
+    [Test]
+    public async Task Scan_SkillFolders_ReadsThemInNameOrder()
     {
         // Arrange
         _folders.Add("skills", "zeta", "Last one.");
@@ -38,13 +38,13 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Select(s => s.Name).Should().Equal("alpha", "zeta");
-        scan.Skills[0].Should().Be(new SkillInfo("alpha", "First one.", alpha, SkillSource.App));
-        scan.Problems.Should().BeEmpty();
+        await Assert.That(scan.Skills.Select(s => s.Name)).IsEquivalentTo(["alpha", "zeta"], CollectionOrdering.Matching);
+        await Assert.That(scan.Skills[0]).IsEqualTo(new SkillInfo("alpha", "First one.", alpha, SkillSource.App));
+        await Assert.That(scan.Problems).IsEmpty();
     }
 
-    [Fact]
-    public void Scan_DisableModelInvocation_MarksTheSkillAsNotModelInvocable()
+    [Test]
+    public async Task Scan_DisableModelInvocation_MarksTheSkillAsNotModelInvocable()
     {
         // Arrange
         _folders.AddRaw("skills", "manual", "---\nname: manual\ndescription: Only by hand.\ndisable-model-invocation: true\n---\nbody");
@@ -54,12 +54,14 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().ContainSingle(s => s.Name == "manual").Which.ModelInvocable.Should().BeFalse();
-        scan.Skills.Should().ContainSingle(s => s.Name == "auto").Which.ModelInvocable.Should().BeTrue();
+        await Assert.That(scan.Skills.Where(s => s.Name == "manual")).HasSingleItem();
+        await Assert.That(scan.Skills.Single(s => s.Name == "manual").ModelInvocable).IsFalse();
+        await Assert.That(scan.Skills.Where(s => s.Name == "auto")).HasSingleItem();
+        await Assert.That(scan.Skills.Single(s => s.Name == "auto").ModelInvocable).IsTrue();
     }
 
-    [Fact]
-    public void Scan_NameMissing_UsesTheFolderName()
+    [Test]
+    public async Task Scan_NameMissing_UsesTheFolderName()
     {
         // Arrange
         _folders.AddRaw("skills", "from-folder", "---\ndescription: No name field.\n---\nbody");
@@ -68,15 +70,16 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().ContainSingle().Which.Name.Should().Be("from-folder");
+        await Assert.That(scan.Skills).HasSingleItem();
+        await Assert.That(scan.Skills.Single().Name).IsEqualTo("from-folder");
     }
 
-    [Theory]
-    [InlineData("Upper")]
-    [InlineData("has space")]
-    [InlineData("-leading")]
-    [InlineData("double--hyphen")]
-    public void Scan_InvalidName_IsSkippedWithAProblem(string name)
+    [Test]
+    [Arguments("Upper")]
+    [Arguments("has space")]
+    [Arguments("-leading")]
+    [Arguments("double--hyphen")]
+    public async Task Scan_InvalidName_IsSkippedWithAProblem(string name)
     {
         // Arrange
         _folders.AddRaw("skills", "folder", $"---\nname: \"{name}\"\ndescription: Fine.\n---\nbody");
@@ -85,12 +88,13 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().StartWith("folder:").And.Contain("not a valid name");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).StartsWith("folder:").And.Contains("not a valid name");
     }
 
-    [Fact]
-    public void Scan_NameLongerThanTheLimit_IsSkipped()
+    [Test]
+    public async Task Scan_NameLongerThanTheLimit_IsSkipped()
     {
         // Arrange
         _folders.AddRaw("skills", "folder", $"---\nname: {new string('a', 65)}\ndescription: Fine.\n---\nbody");
@@ -99,12 +103,12 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle();
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
     }
 
-    [Fact]
-    public void Scan_NoDescription_IsSkippedWithAProblem()
+    [Test]
+    public async Task Scan_NoDescription_IsSkippedWithAProblem()
     {
         // Arrange
         _folders.AddRaw("skills", "bare", "---\nname: bare\n---\nbody");
@@ -113,12 +117,13 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Be("bare: The front matter has no description.");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).IsEqualTo("bare: The front matter has no description.");
     }
 
-    [Fact]
-    public void Scan_LongDescription_IsCutToTheLimit()
+    [Test]
+    public async Task Scan_LongDescription_IsCutToTheLimit()
     {
         // Arrange
         _folders.Add("skills", "wordy", new string('w', 3000));
@@ -127,11 +132,14 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().ContainSingle().Which.Description.Should().HaveLength(SkillScanner.MaxDescriptionLength).And.EndWith("…");
+        await Assert.That(scan.Skills).HasSingleItem();
+        var description = scan.Skills.Single().Description;
+        await Assert.That(description).Length().IsEqualTo(SkillScanner.MaxDescriptionLength);
+        await Assert.That(description).EndsWith("…");
     }
 
-    [Fact]
-    public void Scan_HugeFile_IsSkipped()
+    [Test]
+    public async Task Scan_HugeFile_IsSkipped()
     {
         // Arrange
         _folders.AddRaw("skills", "huge", $"---\nname: huge\ndescription: Big.\n---\n{new string('x', (int)SkillScanner.MaxFileBytes)}");
@@ -140,12 +148,13 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("larger than 256 KB");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("larger than 256 KB");
     }
 
-    [Fact]
-    public void Scan_MoreThanTheLimit_ReadsTheFirstOnes()
+    [Test]
+    public async Task Scan_MoreThanTheLimit_ReadsTheFirstOnes()
     {
         // Arrange
         foreach (var i in Enumerable.Range(0, SkillScanner.MaxSkills + 5))
@@ -157,12 +166,15 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().HaveCount(SkillScanner.MaxSkills);
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("only the first");
+        await Assert.That(scan.Skills).Count().IsEqualTo(SkillScanner.MaxSkills);
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("only the first");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_ProjectLinkLeavingTheFolder_IsSkipped()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_ProjectLinkLeavingTheFolder_IsSkipped()
     {
         // Arrange
         var outside = _folders.Add("elsewhere", "sneaky", "Outside the project.");
@@ -175,12 +187,15 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(project, ".agents", "skills"), SkillSource.Project, project);
 
         // Assert
-        scan.Skills.Select(s => s.Name).Should().Equal("honest");
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("links outside");
+        await Assert.That(scan.Skills.Select(s => s.Name)).IsEquivalentTo(["honest"], CollectionOrdering.Matching);
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("links outside");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_LinkInsideTheProject_IsKept()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_LinkInsideTheProject_IsKept()
     {
         // Arrange
         var inside = _folders.Add("project/shared", "reused", "Shared inside the project.");
@@ -192,11 +207,14 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(skills, SkillSource.Project, Path.Combine(_folders.Root, "project"));
 
         // Assert
-        scan.Skills.Should().ContainSingle().Which.Name.Should().Be("reused");
+        await Assert.That(scan.Skills).HasSingleItem();
+        await Assert.That(scan.Skills.Single().Name).IsEqualTo("reused");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_LinkTargetThroughAProjectAlias_IsKept()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_LinkTargetThroughAProjectAlias_IsKept()
     {
         // Arrange
         _folders.Add("project/shared", "reused", "Shared inside the project.");
@@ -211,12 +229,15 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(skills, SkillSource.Project, project);
 
         // Assert
-        scan.Skills.Should().ContainSingle().Which.Name.Should().Be("reused");
-        scan.Problems.Should().BeEmpty();
+        await Assert.That(scan.Skills).HasSingleItem();
+        await Assert.That(scan.Skills.Single().Name).IsEqualTo("reused");
+        await Assert.That(scan.Problems).IsEmpty();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_LinkTargetThroughAnEscapingProjectAlias_IsSkipped()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_LinkTargetThroughAnEscapingProjectAlias_IsSkipped()
     {
         // Arrange
         _folders.Add("elsewhere", "sneaky", "Outside the project.");
@@ -230,12 +251,15 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(skills, SkillSource.Project, project);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Be("sneaky: skipped because it links outside the project folder.");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).IsEqualTo("sneaky: skipped because it links outside the project folder.");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_LinkWithoutABoundary_IsFollowed()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_LinkWithoutABoundary_IsFollowed()
     {
         // Arrange
         var outside = _folders.Add("elsewhere", "shared", "Linked from the user's folder.");
@@ -247,11 +271,14 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(skills, SkillSource.UserAgents);
 
         // Assert
-        scan.Skills.Should().ContainSingle().Which.Name.Should().Be("shared");
+        await Assert.That(scan.Skills).HasSingleItem();
+        await Assert.That(scan.Skills.Single().Name).IsEqualTo("shared");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_ProjectSkillsFolderIsALinkOutside_IsSkipped()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_ProjectSkillsFolderIsALinkOutside_IsSkipped()
     {
         // Arrange
         _folders.Add("elsewhere", "sneaky", "Outside the project.");
@@ -263,12 +290,15 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(project, ".agents", "skills"), SkillSource.Project, project);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("links outside");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("links outside");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Scan_ProjectAgentsFolderIsALinkOutside_IsSkipped()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Scan_ProjectAgentsFolderIsALinkOutside_IsSkipped()
     {
         // Arrange
         _folders.Add("elsewhere/skills", "sneaky", "Outside the project.");
@@ -280,26 +310,30 @@ public sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(project, ".agents", "skills"), SkillSource.Project, project);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("links outside");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("links outside");
     }
 
-    [Fact(Skip = "Named pipes are a Unix feature.", SkipUnless = nameof(TempRoot.CanMakeFifo), SkipType = typeof(TempRoot))]
-    public void Scan_SkillFileIsANamedPipe_IsSkippedWithoutReadingIt()
+    [Test]
+
+    [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
+    public async Task Scan_SkillFileIsANamedPipe_IsSkippedWithoutReadingIt(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Path.Combine(_folders.Root, "skills", "pipe");
         Directory.CreateDirectory(folder);
-        using (var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Combine(folder, SkillInfo.FileName)))
+        using (var mkfifo = System.Diagnostics.Process.Start("/usr/bin/mkfifo", Path.Combine(folder, SkillInfo.FileName)))
         {
-            mkfifo.WaitForExit();
+            await mkfifo.WaitForExitAsync(cancellationToken);
         }
 
         // Act
         var scan = SkillScanner.Scan(Path.Combine(_folders.Root, "skills"), SkillSource.App);
 
         // Assert
-        scan.Skills.Should().BeEmpty();
-        scan.Problems.Should().ContainSingle().Which.Should().Contain("empty");
+        await Assert.That(scan.Skills).IsEmpty();
+        await Assert.That(scan.Problems).HasSingleItem();
+        await Assert.That(scan.Problems.Single()).Contains("empty");
     }
 }

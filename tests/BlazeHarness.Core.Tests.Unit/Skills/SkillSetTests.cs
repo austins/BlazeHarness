@@ -2,10 +2,10 @@ using BlazeHarness.Core.Skills;
 
 namespace BlazeHarness.Core.Tests.Unit.Skills;
 
-public sealed class SkillSetTests
+internal sealed class SkillSetTests
 {
-    [Fact]
-    public void ToPrompt_NoSkills_IsNull()
+    [Test]
+    public async Task ToPrompt_NoSkills_IsNull()
     {
         // Arrange
         var sut = new SkillSet([]);
@@ -14,11 +14,11 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt();
 
         // Assert
-        prompt.Should().BeNull();
+        await Assert.That(prompt).IsNull();
     }
 
-    [Fact]
-    public void ToPrompt_Skills_ListsThemInNameOrderAndNamesTheTool()
+    [Test]
+    public async Task ToPrompt_Skills_ListsThemInNameOrderAndNamesTheTool()
     {
         // Arrange
         var sut = new SkillSet([Skill("zeta", "Last."), Skill("alpha", "First.")]);
@@ -27,12 +27,13 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt();
 
         // Assert
-        prompt.Should().Contain("load_skill").And.Contain("/skill-name");
-        prompt.IndexOf("- alpha: First.", StringComparison.Ordinal).Should().BeInRange(0, prompt.IndexOf("- zeta: Last.", StringComparison.Ordinal) - 1);
+        await Assert.That(prompt).Contains("load_skill");
+        await Assert.That(prompt).Contains("/skill-name");
+        await Assert.That(prompt!.IndexOf("- alpha: First.", StringComparison.Ordinal)).IsBetween(0, prompt.IndexOf("- zeta: Last.", StringComparison.Ordinal) - 1);
     }
 
-    [Fact]
-    public void ToPrompt_SameSkillsInAnotherOrder_IsIdentical()
+    [Test]
+    public async Task ToPrompt_SameSkillsInAnotherOrder_IsIdentical()
     {
         // Arrange
         var first = new SkillSet([Skill("a", "A."), Skill("b", "B.")]);
@@ -42,12 +43,12 @@ public sealed class SkillSetTests
         var same = first.ToPrompt() == second.ToPrompt();
 
         // Assert
-        same.Should().BeTrue();
-        first.SameAs(second).Should().BeTrue();
+        await Assert.That(same).IsTrue();
+        await Assert.That(first.SameAs(second)).IsTrue();
     }
 
-    [Fact]
-    public void ToPrompt_LongDescription_IsCutOnItsLine()
+    [Test]
+    public async Task ToPrompt_LongDescription_IsCutOnItsLine()
     {
         // Arrange
         var sut = new SkillSet([Skill("long", new string('x', 500))]);
@@ -56,11 +57,11 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt();
 
         // Assert
-        prompt.Should().Contain("- long: " + new string('x', 199) + "…");
+        await Assert.That(prompt).Contains("- long: " + new string('x', 199) + "…");
     }
 
-    [Fact]
-    public void ToPrompt_ManySkills_FallsBackToNamesThenNotesWhatIsLeft()
+    [Test]
+    public async Task ToPrompt_ManySkills_FallsBackToNamesThenNotesWhatIsLeft()
     {
         // Arrange
         var sut = new SkillSet(Enumerable.Range(0, 400).Select(i => Skill($"skill-{i:D3}", new string('d', 150))));
@@ -69,13 +70,17 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt()!;
 
         // Assert
-        prompt.Length.Should().BeLessThan(SkillSet.MaxListingCharacters + 1000);
-        prompt.Should().Contain("- skill-000: ddd").And.Contain("- skill-100" + Environment.NewLine).And.Contain("more skills are installed");
-        prompt.Should().NotContain("- skill-100:").And.NotContain("- skill-399");
+        await Assert.That(prompt.Length).IsLessThan(SkillSet.MaxListingCharacters + 1000);
+        await Assert.That(prompt)
+            .Contains("- skill-000: ddd")
+            .And.Contains("- skill-100" + Environment.NewLine)
+            .And.Contains("more skills are installed")
+            .And.DoesNotContain("- skill-100:")
+            .And.DoesNotContain("- skill-399");
     }
 
-    [Fact]
-    public void ToPrompt_TooManyEvenForNames_SaysHowManyAreNotListed()
+    [Test]
+    public async Task ToPrompt_TooManyEvenForNames_SaysHowManyAreNotListed()
     {
         // Arrange
         var sut = new SkillSet(Enumerable.Range(0, 1000).Select(i => Skill($"a-long-skill-name-{i:D4}", "Does something useful.")));
@@ -84,12 +89,12 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt()!;
 
         // Assert
-        prompt.Should().MatchRegex(@"\(\d+ more skills are installed but not listed here\.\)");
-        prompt.Length.Should().BeLessThan(SkillSet.MaxListingCharacters + 1000);
+        await Assert.That(prompt).Matches(@"\(\d+ more skills are installed but not listed here\.\)");
+        await Assert.That(prompt.Length).IsLessThan(SkillSet.MaxListingCharacters + 1000);
     }
 
-    [Fact]
-    public void SameAs_ChangedDescription_IsFalse()
+    [Test]
+    public async Task SameAs_ChangedDescription_IsFalse()
     {
         // Arrange
         var first = new SkillSet([Skill("a", "One.")]);
@@ -99,12 +104,12 @@ public sealed class SkillSetTests
         var same = first.SameAs(second);
 
         // Assert
-        same.Should().BeFalse();
-        first.SameAs(null).Should().BeFalse();
+        await Assert.That(same).IsFalse();
+        await Assert.That(first.SameAs(null)).IsFalse();
     }
 
-    [Fact]
-    public void ToPrompt_SkillThatDisablesModelInvocation_IsNotListed()
+    [Test]
+    public async Task ToPrompt_SkillThatDisablesModelInvocation_IsNotListed()
     {
         // Arrange
         var sut = new SkillSet([Skill("open", "Shown."), Hidden("secret")]);
@@ -113,11 +118,12 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt();
 
         // Assert
-        prompt.Should().Contain("- open: Shown.").And.NotContain("secret");
+        await Assert.That(prompt).Contains("- open: Shown.");
+        await Assert.That(prompt).DoesNotContain("secret");
     }
 
-    [Fact]
-    public void ToPrompt_OnlyHiddenSkills_StillExplainsSlashNames()
+    [Test]
+    public async Task ToPrompt_OnlyHiddenSkills_StillExplainsSlashNames()
     {
         // Arrange
         var sut = new SkillSet([Hidden("secret")]);
@@ -126,28 +132,32 @@ public sealed class SkillSetTests
         var prompt = sut.ToPrompt();
 
         // Assert
-        prompt.Should().Contain("/skill-name").And.Contain("No skills are listed").And.NotContain("secret").And.NotContain("Available skills");
+        await Assert.That(prompt)
+            .Contains("/skill-name")
+            .And.Contains("No skills are listed")
+            .And.DoesNotContain("secret")
+            .And.DoesNotContain("Available skills");
     }
 
-    [Theory]
-    [InlineData("/secret", true)]
-    [InlineData("/secret do it", true)]
-    [InlineData("/secret\nmore", true)]
-    [InlineData("/secrets", false)]
-    [InlineData("use /secret now", true)]
-    [InlineData("hello, please use /secret.", true)]
-    [InlineData("tab\t/secret", true)]
-    [InlineData("see a/secret", false)]
-    [InlineData("/secret/file", false)]
-    [InlineData("/secret_x", false)]
-    [InlineData("/secretÉ", false)]
-    [InlineData("run `/secret` here", false)]
-    [InlineData("```\n/secret\n```", false)]
-    [InlineData("`` a ` /secret ``", false)]
-    [InlineData("an ` unclosed /secret", true)]
-    [InlineData("/nothing", false)]
-    [InlineData("/", false)]
-    public void StartedIn_Messages_FindsSkillsNamedAsAWord(string message, bool expected)
+    [Test]
+    [Arguments("/secret", true)]
+    [Arguments("/secret do it", true)]
+    [Arguments("/secret\nmore", true)]
+    [Arguments("/secrets", false)]
+    [Arguments("use /secret now", true)]
+    [Arguments("hello, please use /secret.", true)]
+    [Arguments("tab\t/secret", true)]
+    [Arguments("see a/secret", false)]
+    [Arguments("/secret/file", false)]
+    [Arguments("/secret_x", false)]
+    [Arguments("/secretÉ", false)]
+    [Arguments("run `/secret` here", false)]
+    [Arguments("```\n/secret\n```", false)]
+    [Arguments("`` a ` /secret ``", false)]
+    [Arguments("an ` unclosed /secret", true)]
+    [Arguments("/nothing", false)]
+    [Arguments("/", false)]
+    public async Task StartedIn_Messages_FindsSkillsNamedAsAWord(string message, bool expected)
     {
         // Arrange
         var sut = new SkillSet([Hidden("secret")]);
@@ -156,11 +166,11 @@ public sealed class SkillSetTests
         var started = sut.StartedIn([message]);
 
         // Assert
-        started.Contains("secret").Should().Be(expected);
+        await Assert.That(started.Contains("secret")).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void MentionedIn_SeveralSkills_ListsEachOnceInOrder()
+    [Test]
+    public async Task MentionedIn_SeveralSkills_ListsEachOnceInOrder()
     {
         // Arrange
         var sut = new SkillSet([Skill("alpha", "A."), Skill("beta", "B.")]);
@@ -169,7 +179,7 @@ public sealed class SkillSetTests
         var mentioned = sut.MentionedIn("do /beta then /alpha and /beta again");
 
         // Assert
-        mentioned.Should().Equal("beta", "alpha");
+        await Assert.That(mentioned).IsEquivalentTo(["beta", "alpha"], CollectionOrdering.Matching);
     }
 
     private static SkillInfo Hidden(string name)

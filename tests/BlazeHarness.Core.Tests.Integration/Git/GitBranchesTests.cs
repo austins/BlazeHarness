@@ -3,7 +3,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Git;
 
-public sealed class GitBranchesTests : IDisposable
+internal sealed class GitBranchesTests : IDisposable
 {
     private const string Reason = "git is not installed.";
 
@@ -15,8 +15,10 @@ public sealed class GitBranchesTests : IDisposable
         _folder.Dispose();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task ListAsync_BranchInOtherWorktree_ReportsItsPath()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task ListAsync_BranchInOtherWorktree_ReportsItsPath(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
@@ -26,14 +28,15 @@ public sealed class GitBranchesTests : IDisposable
         try
         {
             // Act
-            var list = await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken).Bounded();
+            var list = await _sut.ListAsync(_folder.Root, cancellationToken).Bounded();
 
             // Assert
-            list!.Current.Should().Be("main");
-            list.HasChanges.Should().BeFalse();
-            list.Branches.Select(b => b.Name).Should().Equal("elsewhere", "main", "other");
-            list.Branches.Single(b => b.Name == "elsewhere").WorktreePath.Should().NotBeNull();
-            list.Branches.Single(b => b.Name == "other").WorktreePath.Should().BeNull();
+            await Assert.That(list!.Current).IsEqualTo("main");
+            await Assert.That(list.HasChanges).IsFalse();
+            string[] expected = ["elsewhere", "main", "other"];
+            await Assert.That(list.Branches.Select(b => b.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+            await Assert.That(list.Branches.Single(b => b.Name == "elsewhere").WorktreePath).IsNotNull();
+            await Assert.That(list.Branches.Single(b => b.Name == "other").WorktreePath).IsNull();
         }
         finally
         {
@@ -41,93 +44,105 @@ public sealed class GitBranchesTests : IDisposable
         }
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task ListAsync_DetachedHead_ReportsCommit()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task ListAsync_DetachedHead_ReportsCommit(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
         await TestGit.RunAsync(_folder.Root, "switch", "-q", "--detach");
 
         // Act
-        var list = await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken).Bounded();
+        var list = await _sut.ListAsync(_folder.Root, cancellationToken).Bounded();
 
         // Assert
-        list!.Current.Should().BeNull();
-        list.DetachedAt.Should().NotBeNullOrEmpty();
+        await Assert.That(list!.Current).IsNull();
+        await Assert.That(list.DetachedAt).IsNotNullOrEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task ListAsync_NotARepository_ReturnsNull()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task ListAsync_NotARepository_ReturnsNull(CancellationToken cancellationToken)
     {
         // Act
-        var list = await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken).Bounded();
+        var list = await _sut.ListAsync(_folder.Root, cancellationToken).Bounded();
 
         // Assert
-        list.Should().BeNull();
+        await Assert.That(list).IsNull();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task SwitchAsync_Clean_ChecksOutBranch()
-    {
-        // Arrange
-        await InitAsync();
-        await TestGit.RunAsync(_folder.Root, "branch", "other");
+    [Test]
 
-        // Act
-        var result = await _sut.SwitchAsync(_folder.Root, "other", TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        result.Should().Be(GitBranchResult.Done);
-        (await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken))!.Current.Should().Be("other");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task SwitchAsync_TrackedChanges_IsNotAllowed()
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task SwitchAsync_Clean_ChecksOutBranch(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
         await TestGit.RunAsync(_folder.Root, "branch", "other");
-        await File.WriteAllTextAsync(_folder.Combine("a.txt"), "changed\n", TestContext.Current.CancellationToken);
 
         // Act
-        var result = await _sut.SwitchAsync(_folder.Root, "other", TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.SwitchAsync(_folder.Root, "other", cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitBranchResult.NotAllowed);
-        (await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken))!.Current.Should().Be("main");
+        await Assert.That(result).IsEqualTo(GitBranchResult.Done);
+        await Assert.That((await _sut.ListAsync(_folder.Root, cancellationToken))!.Current).IsEqualTo("other");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task CreateAsync_WithChanges_ChecksOutNewBranchAndKeepsChanges()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task SwitchAsync_TrackedChanges_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await File.WriteAllTextAsync(_folder.Combine("a.txt"), "changed\n", TestContext.Current.CancellationToken);
+        await TestGit.RunAsync(_folder.Root, "branch", "other");
+        await File.WriteAllTextAsync(_folder.Combine("a.txt"), "changed\n", cancellationToken);
 
         // Act
-        var result = await _sut.CreateAsync(_folder.Root, "feature/x", TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.SwitchAsync(_folder.Root, "other", cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitBranchResult.Done);
-        var list = await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken);
-        list!.Current.Should().Be("feature/x");
-        list.HasChanges.Should().BeTrue();
+        await Assert.That(result).IsEqualTo(GitBranchResult.NotAllowed);
+        await Assert.That((await _sut.ListAsync(_folder.Root, cancellationToken))!.Current).IsEqualTo("main");
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    [InlineData("main", GitBranchResult.Exists)]
-    [InlineData("--orphan", GitBranchResult.InvalidName)]
-    public async Task CreateAsync_BadName_LeavesBranch(string name, GitBranchResult expected)
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task CreateAsync_WithChanges_ChecksOutNewBranchAndKeepsChanges(CancellationToken cancellationToken)
+    {
+        // Arrange
+        await InitAsync();
+        await File.WriteAllTextAsync(_folder.Combine("a.txt"), "changed\n", cancellationToken);
+
+        // Act
+        var result = await _sut.CreateAsync(_folder.Root, "feature/x", cancellationToken).Bounded();
+
+        // Assert
+        await Assert.That(result).IsEqualTo(GitBranchResult.Done);
+        var list = await _sut.ListAsync(_folder.Root, cancellationToken);
+        await Assert.That(list!.Current).IsEqualTo("feature/x");
+        await Assert.That(list.HasChanges).IsTrue();
+    }
+
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    [Arguments("main", GitBranchResult.Exists)]
+    [Arguments("--orphan", GitBranchResult.InvalidName)]
+    public async Task CreateAsync_BadName_LeavesBranch(string name, GitBranchResult expected, CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
 
         // Act
-        var result = await _sut.CreateAsync(_folder.Root, name, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.CreateAsync(_folder.Root, name, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(expected);
-        (await _sut.ListAsync(_folder.Root, TestContext.Current.CancellationToken))!.Current.Should().Be("main");
+        await Assert.That(result).IsEqualTo(expected);
+        await Assert.That((await _sut.ListAsync(_folder.Root, cancellationToken))!.Current).IsEqualTo("main");
     }
 
     private async Task InitAsync()

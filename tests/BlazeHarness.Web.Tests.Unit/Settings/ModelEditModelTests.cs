@@ -3,10 +3,10 @@ using BlazeHarness.Web.Settings;
 
 namespace BlazeHarness.Web.Tests.Unit.Settings;
 
-public sealed class ModelEditModelTests
+internal sealed class ModelEditModelTests
 {
-    [Fact]
-    public void ToConfig_NoLevelsSupported_StoresNoLevelsAndNoSendOverride()
+    [Test]
+    public async Task ToConfig_NoLevelsSupported_StoresNoLevelsAndNoSendOverride()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m" };
@@ -15,13 +15,13 @@ public sealed class ModelEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result.Levels.Should().BeNull();
-        result.ThinkingSend.Should().BeNull();
-        result.SamplingParams.Should().BeNull();
+        await Assert.That(result.Levels).IsNull();
+        await Assert.That(result.ThinkingSend).IsNull();
+        await Assert.That(result.SamplingParams).IsNull();
     }
 
-    [Fact]
-    public void ToConfig_RoundTrip_SharesThinkingSamplingAcrossNonOffLevels()
+    [Test]
+    public async Task ToConfig_RoundTrip_SharesThinkingSamplingAcrossNonOffLevels()
     {
         // Arrange
         var original = new ModelConfig
@@ -41,19 +41,19 @@ public sealed class ModelEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        sut.Levels[ThinkingLevel.Off].Supported.Should().BeTrue();
-        sut.Levels[ThinkingLevel.Minimal].Supported.Should().BeFalse();
-        result.Levels![ThinkingLevel.Off].Overrides.Should().BeNull();
-        result.Levels[ThinkingLevel.Low].Overrides!.Temperature.Should().Be(0.7);
-        result.Levels[ThinkingLevel.High].Overrides!.Temperature.Should().Be(0.7);
-        result.Levels[ThinkingLevel.High].Value.Should().Be("high");
-        result.Levels.Should().NotContainKey(ThinkingLevel.Minimal);
+        await Assert.That(sut.Levels[ThinkingLevel.Off].Supported).IsTrue();
+        await Assert.That(sut.Levels[ThinkingLevel.Minimal].Supported).IsFalse();
+        await Assert.That(result.Levels![ThinkingLevel.Off].Overrides).IsNull();
+        await Assert.That(result.Levels[ThinkingLevel.Low].Overrides!.Temperature).IsEqualTo(0.7);
+        await Assert.That(result.Levels[ThinkingLevel.High].Overrides!.Temperature).IsEqualTo(0.7);
+        await Assert.That(result.Levels[ThinkingLevel.High].Value).IsEqualTo("high");
+        await Assert.That(result.Levels).DoesNotContainKey(ThinkingLevel.Minimal);
     }
 
-    [Theory]
-    [InlineData(ThinkingLevel.Off, "none")]
-    [InlineData(ThinkingLevel.Xhigh, "xhigh")]
-    public void SetLevelSupported_EmptyValue_FillsSuggestedValue(ThinkingLevel level, string expected)
+    [Test]
+    [Arguments(ThinkingLevel.Off, "none")]
+    [Arguments(ThinkingLevel.Xhigh, "xhigh")]
+    public async Task SetLevelSupported_EmptyValue_FillsSuggestedValue(ThinkingLevel level, string expected)
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m" };
@@ -62,12 +62,12 @@ public sealed class ModelEditModelTests
         sut.SetLevelSupported(level, true);
 
         // Assert
-        sut.Levels[level].Supported.Should().BeTrue();
-        sut.Levels[level].Value.Should().Be(expected);
+        await Assert.That(sut.Levels[level].Supported).IsTrue();
+        await Assert.That(sut.Levels[level].Value).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void SetLevelSupported_ExistingValue_KeepsIt()
+    [Test]
+    public async Task SetLevelSupported_ExistingValue_KeepsIt()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m" };
@@ -77,11 +77,11 @@ public sealed class ModelEditModelTests
         sut.SetLevelSupported(ThinkingLevel.Low, true);
 
         // Assert
-        sut.Levels[ThinkingLevel.Low].Value.Should().Be("true");
+        await Assert.That(sut.Levels[ThinkingLevel.Low].Value).IsEqualTo("true");
     }
 
-    [Fact]
-    public void ToConfig_DefaultLevelSupported_RoundTrips()
+    [Test]
+    public async Task ToConfig_DefaultLevelSupported_RoundTrips()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m", Reasoning = true };
@@ -92,11 +92,11 @@ public sealed class ModelEditModelTests
         var result = ModelEditModel.FromConfig(sut.ToConfig());
 
         // Assert
-        result.DefaultLevel.Should().Be(ThinkingLevel.Medium);
+        await Assert.That(result.DefaultLevel).IsEqualTo(ThinkingLevel.Medium);
     }
 
-    [Fact]
-    public void SetLevelSupported_FirstLevel_BecomesTheDefault()
+    [Test]
+    public async Task SetLevelSupported_FirstLevel_BecomesTheDefault()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m", Reasoning = true };
@@ -106,11 +106,11 @@ public sealed class ModelEditModelTests
         sut.SetLevelSupported(ThinkingLevel.High, true);
 
         // Assert
-        sut.DefaultLevel.Should().Be(ThinkingLevel.Low);
+        await Assert.That(sut.DefaultLevel).IsEqualTo(ThinkingLevel.Low);
     }
 
-    [Fact]
-    public void SetLevelSupported_TurningOffTheDefaultLevel_MovesTheDefaultToAnotherSupportedLevel()
+    [Test]
+    public async Task SetLevelSupported_TurningOffTheDefaultLevel_MovesTheDefaultToAnotherSupportedLevel()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m", Reasoning = true };
@@ -122,11 +122,11 @@ public sealed class ModelEditModelTests
         sut.SetLevelSupported(ThinkingLevel.High, false);
 
         // Assert
-        sut.DefaultLevel.Should().Be(ThinkingLevel.Low);
+        await Assert.That(sut.DefaultLevel).IsEqualTo(ThinkingLevel.Low);
     }
 
-    [Fact]
-    public void SetLevelSupported_TurningOffTheLastLevel_ClearsTheDefault()
+    [Test]
+    public async Task SetLevelSupported_TurningOffTheLastLevel_ClearsTheDefault()
     {
         // Arrange
         var sut = new ModelEditModel { Id = "m", Reasoning = true };
@@ -136,11 +136,11 @@ public sealed class ModelEditModelTests
         sut.SetLevelSupported(ThinkingLevel.High, false);
 
         // Assert
-        sut.DefaultLevel.Should().BeNull();
+        await Assert.That(sut.DefaultLevel).IsNull();
     }
 
-    [Fact]
-    public void FromDiscovered_WithMetadata_SeedsLimitsAndCapabilities()
+    [Test]
+    public async Task FromDiscovered_WithMetadata_SeedsLimitsAndCapabilities()
     {
         // Arrange
         var discovered = new DiscoveredModel("qwen4", 262144, 32768, InputTypes.Text | InputTypes.Image, true);
@@ -149,15 +149,15 @@ public sealed class ModelEditModelTests
         var sut = ModelEditModel.FromDiscovered(discovered);
 
         // Assert
-        sut.Id.Should().Be("qwen4");
-        sut.ContextWindow.Should().Be(262144);
-        sut.MaxOutputTokens.Should().Be(32768);
-        sut.Image.Should().BeTrue();
-        sut.Reasoning.Should().BeTrue();
+        await Assert.That(sut.Id).IsEqualTo("qwen4");
+        await Assert.That(sut.ContextWindow).IsEqualTo(262144);
+        await Assert.That(sut.MaxOutputTokens).IsEqualTo(32768);
+        await Assert.That(sut.Image).IsTrue();
+        await Assert.That(sut.Reasoning).IsTrue();
     }
 
-    [Fact]
-    public void FromDiscovered_WithoutMetadata_LeavesLimitsUnset()
+    [Test]
+    public async Task FromDiscovered_WithoutMetadata_LeavesLimitsUnset()
     {
         // Arrange
         var discovered = new DiscoveredModel("plain");
@@ -166,10 +166,10 @@ public sealed class ModelEditModelTests
         var sut = ModelEditModel.FromDiscovered(discovered);
 
         // Assert
-        sut.Id.Should().Be("plain");
-        sut.ContextWindow.Should().Be(0);
-        sut.MaxOutputTokens.Should().Be(0);
-        sut.Image.Should().BeFalse();
-        sut.Reasoning.Should().BeFalse();
+        await Assert.That(sut.Id).IsEqualTo("plain");
+        await Assert.That(sut.ContextWindow).IsEqualTo(0);
+        await Assert.That(sut.MaxOutputTokens).IsEqualTo(0);
+        await Assert.That(sut.Image).IsFalse();
+        await Assert.That(sut.Reasoning).IsFalse();
     }
 }

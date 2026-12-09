@@ -1,8 +1,8 @@
 namespace BlazeHarness.Web.Tests.E2E.Hosting;
 
-public sealed class LaunchTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class LaunchTests : TestBase
 {
-    [Fact]
+    [Test]
     public async Task Root_Opened_ShowsTheChatComposer()
     {
         // Arrange & Act

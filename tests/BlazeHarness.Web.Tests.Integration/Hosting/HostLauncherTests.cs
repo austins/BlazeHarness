@@ -7,31 +7,31 @@ using System.Net;
 
 namespace BlazeHarness.Web.Tests.Integration.Hosting;
 
-public sealed class HostLauncherTests
+internal sealed class HostLauncherTests
 {
-    [Fact]
-    public async Task ListeningPort_EphemeralListener_ReturnsTheBoundPort()
+    [Test]
+    public async Task ListeningPort_EphemeralListener_ReturnsTheBoundPort(CancellationToken cancellationToken)
     {
         // Arrange
         var builder = WebApplication.CreateBuilder();
         builder.Configuration[HostLauncher.NoBrowserSettingKey] = "1";
         HostLauncher.ConfigureKestrel(builder, IPAddress.Loopback, 0);
         await using var app = builder.Build();
-        await app.StartAsync(TestContext.Current.CancellationToken).Bounded();
+        await app.StartAsync(cancellationToken).Bounded();
         try
         {
             // Act
             var port = HostLauncher.ListeningPort(app.Services.GetRequiredService<IServer>());
 
             // Assert
-            port.Should().BeInRange(1, 65535);
+            await Assert.That(port).IsBetween(1, 65535);
             using var client = new HttpClient();
-            using var response = await client.GetAsync(new Uri($"http://127.0.0.1:{port}/"), TestContext.Current.CancellationToken).Bounded();
-            response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            using var response = await client.GetAsync(new Uri($"http://127.0.0.1:{port}/"), cancellationToken).Bounded();
+            await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
         }
         finally
         {
-            await app.StopAsync(TestContext.Current.CancellationToken).Bounded();
+            await app.StopAsync(cancellationToken).Bounded();
         }
     }
 }

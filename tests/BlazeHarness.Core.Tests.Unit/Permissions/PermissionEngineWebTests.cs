@@ -4,25 +4,25 @@ using BlazeHarness.Core.Tools.Web;
 
 namespace BlazeHarness.Core.Tests.Unit.Permissions;
 
-public sealed class PermissionEngineWebTests
+internal sealed class PermissionEngineWebTests
 {
     private readonly PermissionEngine _sut = new();
     private readonly ToolContext _context = new(Path.GetTempPath());
     private readonly WebFetchTool _fetch = new(null!, "chat");
 
-    [Fact]
-    public void Evaluate_Fetch_AsksAndKeysByHost()
+    [Test]
+    public async Task Evaluate_Fetch_AsksAndKeysByHost()
     {
         // Act
         var decision = _sut.Evaluate(_fetch, """{"url":"https://example.com/a/b"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("web:host:example.com");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("web:host:example.com");
     }
 
-    [Fact]
-    public void Evaluate_FetchAfterRemember_Allows()
+    [Test]
+    public async Task Evaluate_FetchAfterRemember_Allows()
     {
         // Arrange
         _sut.Remember("web:host:example.com");
@@ -31,11 +31,11 @@ public sealed class PermissionEngineWebTests
         var decision = _sut.Evaluate(_fetch, """{"url":"https://example.com/other"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_Unrestricted_Allows()
+    [Test]
+    public async Task Evaluate_Unrestricted_Allows()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AskFirst);
@@ -44,11 +44,11 @@ public sealed class PermissionEngineWebTests
         var decision = _sut.Evaluate(_fetch, """{"url":"https://example.com"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_DenyRuleForHost_Denies()
+    [Test]
+    public async Task Evaluate_DenyRuleForHost_Denies()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.WebHost, PermissionVerdict.Deny, "*.example.com")];
@@ -57,23 +57,23 @@ public sealed class PermissionEngineWebTests
         var decision = _sut.Evaluate(_fetch, """{"url":"https://docs.example.com"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_MalformedUrl_Allows()
+    [Test]
+    public async Task Evaluate_MalformedUrl_Allows()
     {
         // Act
         var decision = _sut.Evaluate(_fetch, """{"url":"file:///etc/passwd"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Theory]
-    [InlineData("Evil.com.")]
-    [InlineData("EVIL.COM")]
-    public void Evaluate_DenyRule_MatchesTrailingDotAndCase(string host)
+    [Test]
+    [Arguments("Evil.com.")]
+    [Arguments("EVIL.COM")]
+    public async Task Evaluate_DenyRule_MatchesTrailingDotAndCase(string host)
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.WebHost, PermissionVerdict.Deny, "Evil.com")];
@@ -82,6 +82,6 @@ public sealed class PermissionEngineWebTests
         var decision = _sut.Evaluate(_fetch, $$"""{"url":"https://{{host}}/x"}""", _context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 }

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Config;
 
-public sealed class CustomInstructionsFileTests : IDisposable
+internal sealed class CustomInstructionsFileTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-instructions-");
     private readonly string _path;
@@ -21,70 +21,70 @@ public sealed class CustomInstructionsFileTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Constructor_NoFile_IsEmpty()
+    [Test]
+    public async Task Constructor_NoFile_IsEmpty()
     {
         // Act
         using var sut = Create();
 
         // Assert
-        sut.Text.Should().BeEmpty();
+        await Assert.That(sut.Text).IsEmpty();
     }
 
-    [Fact]
-    public async Task Constructor_ExistingFile_ReadsIt()
-    {
-        // Arrange
-        await File.WriteAllTextAsync(_path, "Reply briefly.", TestContext.Current.CancellationToken);
-
-        // Act
-        using var sut = Create();
-
-        // Assert
-        sut.Text.Should().Be("Reply briefly.");
-    }
-
-    [Fact]
-    public async Task SaveAsync_Text_WritesTheTextAsGivenAndDoesNotRaiseExternalChange()
+    [Test]
+    public async Task Constructor_ExistingFile_ReadsIt(CancellationToken cancellationToken)
     {
         // Arrange
-        using var sut = Create();
-        var raised = 0;
-        sut.ExternalChange += (_, _) => raised++;
+        await File.WriteAllTextAsync(_path, "Reply briefly.", cancellationToken);
 
         // Act
-        await sut.SaveAsync("# Rules\n\nBe kind.", TestContext.Current.CancellationToken);
-        sut.OnExternalChange();
+        using var sut = Create();
 
         // Assert
-        sut.Text.Should().Be("# Rules\n\nBe kind.");
-        (await File.ReadAllTextAsync(_path, TestContext.Current.CancellationToken)).Should().Be("# Rules\n\nBe kind.");
-        raised.Should().Be(0);
-        new FileInfo(_path).ShouldBeOwnerOnly();
+        await Assert.That(sut.Text).IsEqualTo("Reply briefly.");
     }
 
-    [Fact]
-    public async Task OnExternalChange_EditedOnDisk_ReloadsAndRaisesExternalChange()
+    [Test]
+    public async Task SaveAsync_Text_WritesTheTextAsGivenAndDoesNotRaiseExternalChange(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
         var raised = 0;
         sut.ExternalChange += (_, _) => raised++;
-        await File.WriteAllTextAsync(_path, "Reply briefly.", TestContext.Current.CancellationToken);
+
+        // Act
+        await sut.SaveAsync("# Rules\n\nBe kind.", cancellationToken);
+        sut.OnExternalChange();
+
+        // Assert
+        await Assert.That(sut.Text).IsEqualTo("# Rules\n\nBe kind.");
+        await Assert.That(await File.ReadAllTextAsync(_path, cancellationToken)).IsEqualTo("# Rules\n\nBe kind.");
+        await Assert.That(raised).IsEqualTo(0);
+        await new FileInfo(_path).ShouldBeOwnerOnly();
+    }
+
+    [Test]
+    public async Task OnExternalChange_EditedOnDisk_ReloadsAndRaisesExternalChange(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+        var raised = 0;
+        sut.ExternalChange += (_, _) => raised++;
+        await File.WriteAllTextAsync(_path, "Reply briefly.", cancellationToken);
 
         // Act
         sut.OnExternalChange();
 
         // Assert
-        raised.Should().Be(1);
-        sut.Text.Should().Be("Reply briefly.");
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(sut.Text).IsEqualTo("Reply briefly.");
     }
 
-    [Fact]
-    public async Task OnExternalChange_FileDeleted_BecomesEmpty()
+    [Test]
+    public async Task OnExternalChange_FileDeleted_BecomesEmpty(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, "Reply briefly.", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, "Reply briefly.", cancellationToken);
         using var sut = Create();
         File.Delete(_path);
 
@@ -92,14 +92,14 @@ public sealed class CustomInstructionsFileTests : IDisposable
         sut.OnExternalChange();
 
         // Assert
-        sut.Text.Should().BeEmpty();
+        await Assert.That(sut.Text).IsEmpty();
     }
 
-    [Fact]
-    public async Task OnExternalChange_FileCannotBeRead_KeepsTheLoadedTextAndRetries()
+    [Test]
+    public async Task OnExternalChange_FileCannotBeRead_KeepsTheLoadedTextAndRetries(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, "Reply briefly.", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, "Reply briefly.", cancellationToken);
         var time = new FakeTimeProvider();
         using var sut = Create(time);
         var raised = 0;
@@ -110,18 +110,18 @@ public sealed class CustomInstructionsFileTests : IDisposable
         sut.OnExternalChange();
         var keptWhileLocked = (raised, sut.Text);
         await locked.DisposeAsync();
-        await File.WriteAllTextAsync(_path, "Be kind.", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, "Be kind.", cancellationToken);
         time.Advance(TimeSpan.FromSeconds(1));
 
         // Assert
-        keptWhileLocked.Should().Be((0, "Reply briefly."));
-        raised.Should().Be(1);
-        sut.Text.Should().Be("Be kind.");
+        await Assert.That(keptWhileLocked).IsEqualTo((0, "Reply briefly."));
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(sut.Text).IsEqualTo("Be kind.");
     }
 
-    [Fact]
+    [Test]
 #pragma warning disable IDISP016, IDISP017 // Using the file after disposal is the point of the test.
-    public void OnExternalChange_AfterDispose_DoesNotThrow()
+    public async Task OnExternalChange_AfterDispose_DoesNotThrow()
     {
         // Arrange
         var sut = Create();
@@ -131,7 +131,7 @@ public sealed class CustomInstructionsFileTests : IDisposable
         var act = sut.OnExternalChange;
 
         // Assert
-        act.Should().NotThrow();
+        await Assert.That(act).ThrowsNothing();
     }
 #pragma warning restore IDISP016, IDISP017
 

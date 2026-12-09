@@ -9,7 +9,7 @@ using ChatService = BlazeHarness.Core.Chats.ChatService;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceSkillsTests : IDisposable
+internal sealed class ChatServiceSkillsTests : IDisposable
 {
     private readonly ChatServiceRig _rig = new("bh-svc-skills-", "ok");
     private readonly JsonFileStore<AppConfig> _config;
@@ -20,7 +20,7 @@ public sealed class ChatServiceSkillsTests : IDisposable
         WriteSkill(Path.Combine(_rig.Paths.SkillsDirectory, "report"), "report", "Write reports.");
         WriteSkill(Path.Combine(_rig.Work, ".agents", "skills", "local"), "local", "Project only.");
         _config = new JsonFileStore<AppConfig>(_rig.Paths.ConfigFile, NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
-        _skills = new SkillCatalog(_rig.Paths, _config, new LoggerFake<SkillCatalog>(), TimeProvider.System, watch: false);
+        _skills = new SkillCatalog(_rig.Paths, _config, Mock.Logger<SkillCatalog>(), TimeProvider.System, watch: false);
         _rig.Build(skills: _skills);
     }
 
@@ -33,83 +33,86 @@ public sealed class ChatServiceSkillsTests : IDisposable
         _config.Dispose();
     }
 
-    [Fact]
-    public async Task SendAsync_GlobalAndProjectSkills_AreListedAndTheToolIsOffered()
+    [Test]
+    public async Task SendAsync_GlobalAndProjectSkills_AreListedAndTheToolIsOffered(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
         var prompt = _rig.Client.Requests[0][0].Text;
-        prompt.Should().Contain("- local: Project only.").And.Contain("- report: Write reports.");
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain("load_skill");
+        await Assert.That(prompt).Contains("- local: Project only.");
+        await Assert.That(prompt).Contains("- report: Write reports.");
+        await Assert.That(_rig.Client.Options[0]!.Tools!.Select(t => t.Name)).Contains("load_skill");
     }
 
-    [Fact]
-    public async Task SendAsync_SkillTurnedOffForTheChat_IsNotListed()
+    [Test]
+    public async Task SendAsync_SkillTurnedOffForTheChat_IsNotListed(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Requests[0][0].Text.Should().Contain("- local:").And.NotContain("- report:");
+        await Assert.That(_rig.Client.Requests[0][0].Text).Contains("- local:");
+        await Assert.That(_rig.Client.Requests[0][0].Text).DoesNotContain("- report:");
     }
 
-    [Fact]
-    public async Task SendAsync_SkillOffGloballyButOnForTheChat_IsListed()
+    [Test]
+    public async Task SendAsync_SkillOffGloballyButOnForTheChat_IsListed(CancellationToken cancellationToken)
     {
         // Arrange
-        await _skills.SetDisabledAsync("report", true, TestContext.Current.CancellationToken);
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SetSkillAsync(info.Id, "report", enabled: true, cancellationToken: TestContext.Current.CancellationToken);
+        await _skills.SetDisabledAsync("report", true, cancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SetSkillAsync(info.Id, "report", enabled: true, cancellationToken: cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Requests[0][0].Text.Should().Contain("- report:");
+        await Assert.That(_rig.Client.Requests[0][0].Text).Contains("- report:");
     }
 
-    [Fact]
-    public async Task SendAsync_AllSkillsOff_AddsNothingToThePrompt()
+    [Test]
+    public async Task SendAsync_AllSkillsOff_AddsNothingToThePrompt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
-        await Sut.SetSkillAsync(info.Id, "local", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: cancellationToken);
+        await Sut.SetSkillAsync(info.Id, "local", enabled: false, cancellationToken: cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Requests[0][0].Text.Should().NotContain("load_skill");
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().NotContain("load_skill");
+        await Assert.That(_rig.Client.Requests[0][0].Text).DoesNotContain("load_skill");
+        await Assert.That(_rig.Client.Options[0]!.Tools!.Select(t => t.Name)).DoesNotContain("load_skill");
     }
 
-    [Fact]
-    public async Task SetSkillAsync_ChoiceThenNull_SavesAndClearsIt()
+    [Test]
+    public async Task SetSkillAsync_ChoiceThenNull_SavesAndClearsIt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
 
         // Act
-        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SetSkillAsync(info.Id, "report", enabled: false, cancellationToken: cancellationToken);
         var enabledAfterChoice = Sut.IsSkillEnabled(info.Id, "report");
         var savedAfterChoice = _rig.Store.Find(info.Id)!.Skills;
-        await Sut.SetSkillAsync(info.Id, "report", enabled: null, cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SetSkillAsync(info.Id, "report", enabled: null, cancellationToken: cancellationToken);
 
         // Assert
-        enabledAfterChoice.Should().BeFalse();
-        savedAfterChoice.Should().ContainKey("report").WhoseValue.Should().BeFalse();
-        Sut.IsSkillEnabled(info.Id, "report").Should().BeTrue();
-        _rig.Store.Find(info.Id)!.Skills.Should().BeNull();
+        await Assert.That(enabledAfterChoice).IsFalse();
+        await Assert.That(savedAfterChoice).ContainsKey("report");
+        await Assert.That(savedAfterChoice!["report"]).IsFalse();
+        await Assert.That(Sut.IsSkillEnabled(info.Id, "report")).IsTrue();
+        await Assert.That(_rig.Store.Find(info.Id)!.Skills).IsNull();
     }
 
     private static void WriteSkill(string folder, string name, string description)

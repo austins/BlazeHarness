@@ -4,116 +4,117 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class TodoToolTests
+internal sealed class TodoToolTests
 {
     private readonly TodoTool _sut = new();
     private readonly ToolContext _context = new(Path.GetTempPath());
 
-    [Fact]
-    public async Task ExecuteAsync_ValidList_ReportsTheProgress()
+    [Test]
+    public async Task ExecuteAsync_ValidList_ReportsTheProgress(CancellationToken cancellationToken)
     {
         // Arrange
         var arguments = ToolArguments.Parse("""{"items":[{"text":"a","status":"completed"},{"text":"b","status":"in_progress"},{"text":"c","status":"pending"}]}""");
 
         // Act
-        var result = await _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith(TodoList.UpdatedPrefix).And.Contain("1 of 3 done");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith(TodoList.UpdatedPrefix);
+        await Assert.That(result.Output).Contains("1 of 3 done");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_EmptyList_ClearsTheList()
+    [Test]
+    public async Task ExecuteAsync_EmptyList_ClearsTheList(CancellationToken cancellationToken)
     {
         // Arrange
         var arguments = ToolArguments.Parse("""{"items":[]}""");
 
         // Act
-        var result = await _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        result.Output.Should().Contain("0 of 0 done");
+        await Assert.That(result.Output).Contains("0 of 0 done");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_MaximumItemsAndTextLength_Succeeds()
+    [Test]
+    public async Task ExecuteAsync_MaximumItemsAndTextLength_Succeeds(CancellationToken cancellationToken)
     {
         // Arrange
         var item = $$"""{"text":"{{new string('x', TodoList.MaxTextLength)}}","status":"pending"}""";
         var arguments = ToolArguments.Parse($$"""{"items":[{{string.Join(',', Enumerable.Repeat(item, TodoList.MaxItems))}}]}""");
 
         // Act
-        var result = await _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
+        await Assert.That(result.IsError).IsFalse();
     }
 
-    [Theory]
-    [InlineData("{}", "*'items'*")]
-    [InlineData("""{"items":"a"}""", "*'items'*array*")]
-    [InlineData("""{"items":["a"]}""", "*item 1*object*")]
-    [InlineData("""{"items":[{"status":"pending"}]}""", "*item 1*'text'*")]
-    [InlineData("""{"items":[{"text":"  ","status":"pending"}]}""", "*Item 1*empty text*")]
-    [InlineData("""{"items":[{"text":"a\nb","status":"pending"}]}""", "*item 1*one line*")]
-    [InlineData("""{"items":[{"text":"a","status":"done"}]}""", "*item 1*'status'*pending*in_progress*completed*")]
-    [InlineData("""{"items":[{"text":"a"}]}""", "*item 1*'status'*")]
-    public async Task ExecuteAsync_BadInput_ThrowsAClearError(string json, string message)
+    [Test]
+    [Arguments("{}", "*'items'*")]
+    [Arguments("""{"items":"a"}""", "*'items'*array*")]
+    [Arguments("""{"items":["a"]}""", "*Item 1*object*")]
+    [Arguments("""{"items":[{"status":"pending"}]}""", "*Item 1*'text'*")]
+    [Arguments("""{"items":[{"text":"  ","status":"pending"}]}""", "*Item 1*empty text*")]
+    [Arguments("""{"items":[{"text":"a\nb","status":"pending"}]}""", "*Item 1*one line*")]
+    [Arguments("""{"items":[{"text":"a","status":"done"}]}""", "*Item 1*'status'*pending*in_progress*completed*")]
+    [Arguments("""{"items":[{"text":"a"}]}""", "*Item 1*'status'*")]
+    public async Task ExecuteAsync_BadInput_ThrowsAClearError(string json, string message, CancellationToken cancellationToken)
     {
         // Arrange
         var arguments = ToolArguments.Parse(json);
 
         // Act
-        var act = () => _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        Func<Task<ToolResult?>> act = async () => await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>().WithMessage(message);
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching(message);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_TextOverTheLimit_Throws()
+    [Test]
+    public async Task ExecuteAsync_TextOverTheLimit_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var arguments = ToolArguments.Parse($$"""{"items":[{"text":"{{new string('x', TodoList.MaxTextLength + 1)}}","status":"pending"}]}""");
 
         // Act
-        var act = () => _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        Func<Task<ToolResult?>> act = async () => await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>().WithMessage($"*item 1*{TodoList.MaxTextLength}*");
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching($"*Item 1*{TodoList.MaxTextLength}*");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_TooManyItems_Throws()
+    [Test]
+    public async Task ExecuteAsync_TooManyItems_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var item = """{"text":"a","status":"pending"}""";
         var arguments = ToolArguments.Parse($$"""{"items":[{{string.Join(',', Enumerable.Repeat(item, TodoList.MaxItems + 1))}}]}""");
 
         // Act
-        var act = () => _sut.ExecuteAsync(arguments, _context, TestContext.Current.CancellationToken);
+        Func<Task<ToolResult?>> act = async () => await _sut.ExecuteAsync(arguments, _context, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>().WithMessage($"*{TodoList.MaxItems}*");
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching($"*{TodoList.MaxItems}*");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_BadInputThroughAToolSet_BecomesAnErrorResult()
+    [Test]
+    public async Task ExecuteAsync_BadInputThroughAToolSet_BecomesAnErrorResult(CancellationToken cancellationToken)
     {
         // Arrange
         var tools = new ToolSet([_sut], _context, TimeProvider.System);
 
         // Act
-        var result = await tools.ExecuteAsync(_sut, """{"items":[{"text":"a","status":"nope"}]}""", TestContext.Current.CancellationToken);
+        var result = await tools.ExecuteAsync(_sut, """{"items":[{"text":"a","status":"nope"}]}""", cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("status");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("status");
     }
 
-    [Fact]
-    public void Summarize_ValidList_ShowsTheProgress()
+    [Test]
+    public async Task Summarize_ValidList_ShowsTheProgress()
     {
         // Arrange
         using var document = JsonDocument.Parse("""{"items":[{"text":"a","status":"completed"},{"text":"b","status":"pending"}]}""");
@@ -122,11 +123,11 @@ public sealed class TodoToolTests
         var summary = _sut.Summarize(document.RootElement);
 
         // Assert
-        summary.Should().Be("1 of 2 done");
+        await Assert.That(summary).IsEqualTo("1 of 2 done");
     }
 
-    [Fact]
-    public void Summarize_BadList_IsEmpty()
+    [Test]
+    public async Task Summarize_BadList_IsEmpty()
     {
         // Arrange
         using var document = JsonDocument.Parse("{}");
@@ -135,24 +136,25 @@ public sealed class TodoToolTests
         var summary = _sut.Summarize(document.RootElement);
 
         // Assert
-        summary.Should().BeEmpty();
+        await Assert.That(summary).IsEmpty();
     }
 
-    [Fact]
-    public void Description_TellsTheModelWhenToUseIt()
+    [Test]
+    public async Task Description_TellsTheModelWhenToUseIt()
     {
         // Arrange & Act
         var description = _sut.Description;
 
         // Assert
-        description.Should().Contain("exactly one").And.Contain("not for");
+        await Assert.That(description).Contains("exactly one");
+        await Assert.That(description).Contains("not for");
     }
 
-    [Fact]
-    public void IsReadOnly_AndNoPathArguments_SoItNeedsNoApproval()
+    [Test]
+    public async Task IsReadOnly_AndNoPathArguments_SoItNeedsNoApproval()
     {
         // Arrange & Act & Assert
-        _sut.IsReadOnly.Should().BeTrue();
-        ((ITool)_sut).PathArguments.Should().BeEmpty();
+        await Assert.That(_sut.IsReadOnly).IsTrue();
+        await Assert.That(((ITool)_sut).PathArguments).IsEmpty();
     }
 }

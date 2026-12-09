@@ -2,10 +2,10 @@ using BlazeHarness.Core.Skills;
 
 namespace BlazeHarness.Core.Tests.Unit.Skills;
 
-public sealed class SkillResolutionTests
+internal sealed class SkillResolutionTests
 {
-    [Fact]
-    public void Of_SameNameInSeveralFolders_ProjectBeatsAppBeatsUserAgents()
+    [Test]
+    public async Task Of_SameNameInSeveralFolders_ProjectBeatsAppBeatsUserAgents()
     {
         // Arrange
         var user = Scan(Skill("review", SkillSource.UserAgents), Skill("only-user", SkillSource.UserAgents));
@@ -16,12 +16,12 @@ public sealed class SkillResolutionTests
         var result = SkillResolution.Of(user, app, project);
 
         // Assert
-        result.Skills.Select(s => (s.Name, s.Source)).Should().Equal(("only-user", SkillSource.UserAgents), ("review", SkillSource.Project));
-        result.Shadowed.Select(s => s.Source).Should().Equal(SkillSource.App, SkillSource.UserAgents);
+        await Assert.That(result.Skills.Select(s => (s.Name, s.Source))).IsEquivalentTo(new[] { ("only-user", SkillSource.UserAgents), ("review", SkillSource.Project) }, CollectionOrdering.Matching);
+        await Assert.That(result.Shadowed.Select(s => s.Source)).IsEquivalentTo(new[] { SkillSource.App, SkillSource.UserAgents }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Of_AnyInputOrder_SortsByNameOrdinally()
+    [Test]
+    public async Task Of_AnyInputOrder_SortsByNameOrdinally()
     {
         // Arrange
         var scan = Scan(Skill("b", SkillSource.App), Skill("a-b", SkillSource.App), Skill("a", SkillSource.App));
@@ -30,11 +30,11 @@ public sealed class SkillResolutionTests
         var result = SkillResolution.Of(scan);
 
         // Assert
-        result.Skills.Select(s => s.Name).Should().Equal("a", "a-b", "b");
+        await Assert.That(result.Skills.Select(s => s.Name)).IsEquivalentTo(["a", "a-b", "b"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Of_Problems_AreCollectedFromEveryScan()
+    [Test]
+    public async Task Of_Problems_AreCollectedFromEveryScan()
     {
         // Arrange
         var first = new SkillScan([], ["one: bad"]);
@@ -44,7 +44,7 @@ public sealed class SkillResolutionTests
         var result = SkillResolution.Of(first, second);
 
         // Assert
-        result.Problems.Should().Equal("one: bad", "two: bad");
+        await Assert.That(result.Problems).IsEquivalentTo(["one: bad", "two: bad"], CollectionOrdering.Matching);
     }
 
     private static SkillInfo Skill(string name, SkillSource source)

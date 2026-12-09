@@ -6,14 +6,14 @@ using System.Globalization;
 
 namespace BlazeHarness.Web.Tests.Unit.Hosting;
 
-public sealed class CultureEndpointsTests
+internal sealed class CultureEndpointsTests
 {
     private readonly UiLanguages _languages = new([CultureInfo.GetCultureInfo("zh-Hans"), CultureInfo.GetCultureInfo("ru")]);
 
-    [Theory]
-    [InlineData("en-US")]
-    [InlineData("zh-Hans")]
-    public void Set_UiLanguage_StoresTheCultureCookieForTheWholeApp(string culture)
+    [Test]
+    [Arguments("en-US")]
+    [Arguments("zh-Hans")]
+    public async Task Set_UiLanguage_StoresTheCultureCookieForTheWholeApp(string culture)
     {
         // Arrange
         var context = new DefaultHttpContext();
@@ -22,17 +22,21 @@ public sealed class CultureEndpointsTests
         var result = CultureEndpoints.Set(culture, _languages, context);
 
         // Assert
-        result.Should().BeOfType<NoContent>();
+        await Assert.That(result).IsTypeOf<NoContent>();
         var cookie = context.Response.Headers.SetCookie.ToString();
-        cookie.Should().StartWith($".AspNetCore.Culture={Uri.EscapeDataString($"c={culture}|uic={culture}")};");
-        cookie.Should().Contain("path=/").And.Contain("samesite=lax").And.Contain("httponly").And.Contain("max-age=31536000");
+        await Assert.That(cookie)
+            .StartsWith($".AspNetCore.Culture={Uri.EscapeDataString($"c={culture}|uic={culture}")};")
+            .And.Contains("path=/")
+            .And.Contains("samesite=lax")
+            .And.Contains("httponly")
+            .And.Contains("max-age=31536000");
     }
 
-    [Theory]
-    [InlineData("fr-FR")]
-    [InlineData("zh")]
-    [InlineData("not a culture")]
-    public void Set_NotAUiLanguage_IsABadRequestAndSetsNoCookie(string culture)
+    [Test]
+    [Arguments("fr-FR")]
+    [Arguments("zh")]
+    [Arguments("not a culture")]
+    public async Task Set_NotAUiLanguage_IsABadRequestAndSetsNoCookie(string culture)
     {
         // Arrange
         var context = new DefaultHttpContext();
@@ -41,7 +45,7 @@ public sealed class CultureEndpointsTests
         var result = CultureEndpoints.Set(culture, _languages, context);
 
         // Assert
-        result.Should().BeOfType<BadRequest>();
-        context.Response.Headers.SetCookie.ToString().Should().BeEmpty();
+        await Assert.That(result).IsTypeOf<BadRequest>();
+        await Assert.That(context.Response.Headers.SetCookie.ToString()).IsEmpty();
     }
 }

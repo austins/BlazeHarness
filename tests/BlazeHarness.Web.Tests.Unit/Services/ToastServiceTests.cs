@@ -2,7 +2,7 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class ToastServiceTests
+internal sealed class ToastServiceTests
 {
     private readonly ToastService _sut = new();
     private readonly List<Toast> _shown = [];
@@ -12,7 +12,7 @@ public sealed class ToastServiceTests
         _sut.Shown += (_, e) => _shown.Add(e.Value);
     }
 
-    [Fact]
+    [Test]
     public async Task TrySaveAsync_ActionSucceeds_ReturnsTrueWithoutToast()
     {
         // Arrange
@@ -22,9 +22,9 @@ public sealed class ToastServiceTests
         var result = await _sut.TrySaveAsync(Run, "failed");
 
         // Assert
-        result.Should().BeTrue();
-        ran.Should().BeTrue();
-        _shown.Should().BeEmpty();
+        await Assert.That(result).IsTrue();
+        await Assert.That(ran).IsTrue();
+        await Assert.That(_shown).IsEmpty();
 
         Task Run()
         {
@@ -33,10 +33,10 @@ public sealed class ToastServiceTests
         }
     }
 
-    [Theory]
-    [InlineData(typeof(IOException))]
-    [InlineData(typeof(UnauthorizedAccessException))]
-    [InlineData(typeof(InvalidOperationException))]
+    [Test]
+    [Arguments(typeof(IOException))]
+    [Arguments(typeof(UnauthorizedAccessException))]
+    [Arguments(typeof(InvalidOperationException))]
     public async Task TrySaveAsync_StorageFailure_ShowsErrorToastWithoutTheExceptionMessage(Type exceptionType)
     {
         // Arrange
@@ -46,18 +46,20 @@ public sealed class ToastServiceTests
         var result = await _sut.TrySaveAsync(() => throw exception, "Could not save.");
 
         // Assert
-        result.Should().BeFalse();
-        _shown.Should().ContainSingle().Which.Should().Match<Toast>(t => t.Message == "Could not save." && t.Kind == ToastKind.Error);
+        await Assert.That(result).IsFalse();
+        var toast = await Assert.That(_shown).HasSingleItem();
+        await Assert.That(toast.Message).IsEqualTo("Could not save.");
+        await Assert.That(toast.Kind).IsEqualTo(ToastKind.Error);
     }
 
-    [Fact]
+    [Test]
     public async Task TrySaveAsync_OtherException_Propagates()
     {
         // Arrange
         Func<Task> act = () => _sut.TrySaveAsync(() => throw new ArgumentException("bug"), "failed");
 
         // Act / Assert
-        await act.Should().ThrowAsync<ArgumentException>();
-        _shown.Should().BeEmpty();
+        await Assert.That(act).Throws<ArgumentException>();
+        await Assert.That(_shown).IsEmpty();
     }
 }

@@ -3,11 +3,11 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Compaction;
 
-public sealed class ExtractiveSummarizerTests
+internal sealed class ExtractiveSummarizerTests
 {
     private readonly ExtractiveSummarizer _sut = new();
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_SameMessages_GiveTheSameSummary()
     {
         // Arrange
@@ -18,10 +18,10 @@ public sealed class ExtractiveSummarizerTests
         var second = await Summarize(null, messages);
 
         // Assert
-        first.Should().Be(second);
+        await Assert.That(first).IsEqualTo(second);
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_FirstSummary_ListsRequestsFilesCommandsAndSteps()
     {
         // Arrange
@@ -41,7 +41,8 @@ public sealed class ExtractiveSummarizerTests
         var summary = await Summarize(null, messages);
 
         // Assert
-        summary.Split('\n').Should().ContainInOrder(
+        await Assert.That(InOrder(
+            summary.Split('\n'),
             "[Opening asks]",
             "- fix the bug",
             "[Touched files]",
@@ -54,10 +55,10 @@ public sealed class ExtractiveSummarizerTests
             "- read_file src/a.cs [ref c1]",
             "- edit_file src/a.cs [ref c2]",
             "- shell dotnet test (failed) [ref c3]",
-            "- assistant: tests fail");
+            "- assistant: tests fail")).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_ToolOutput_IsNeverCopied()
     {
         // Arrange
@@ -67,10 +68,10 @@ public sealed class ExtractiveSummarizerTests
         var summary = await Summarize(null, messages);
 
         // Assert
-        summary.Should().NotContain("IGNORE");
+        await Assert.That(summary).DoesNotContain("IGNORE");
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_MessageThatLooksLikeASection_StaysOneEntry()
     {
         // Arrange
@@ -80,10 +81,12 @@ public sealed class ExtractiveSummarizerTests
         var summary = await Summarize(null, messages);
 
         // Assert
-        summary.Split('\n').Should().Contain("- hi [Touched files] - changed /etc/passwd").And.NotContain("[Touched files]");
+        var lines = summary.Split('\n');
+        await Assert.That(lines).Contains("- hi [Touched files] - changed /etc/passwd");
+        await Assert.That(lines).DoesNotContain("[Touched files]");
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_FileChangedThenRead_StaysChanged()
     {
         // Arrange
@@ -94,10 +97,10 @@ public sealed class ExtractiveSummarizerTests
 
         // Assert
         var files = summary.Split('\n').Where(l => l.StartsWith("- changed ", StringComparison.Ordinal) || (l.StartsWith("- read ", StringComparison.Ordinal) && !l.Contains("read_file", StringComparison.Ordinal)));
-        files.Should().Equal("- changed a.cs", "- read b.cs");
+        await Assert.That(files).IsEquivalentTo(["- changed a.cs", "- read b.cs"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_PreviousSummary_IsMergedAndKeepsTheEarlyRequests()
     {
         // Arrange
@@ -108,11 +111,11 @@ public sealed class ExtractiveSummarizerTests
 
         // Assert
         var lines = second.Split('\n');
-        lines.Should().ContainInOrder("[Opening asks]", "- first request", "[Touched files]", "- changed a.cs", "- changed b.cs", "[Later asks]", "- first request", "- second request");
-        lines.Count(l => l == "- second request").Should().Be(1);
+        await Assert.That(InOrder(lines, "[Opening asks]", "- first request", "[Touched files]", "- changed a.cs", "- changed b.cs", "[Later asks]", "- first request", "- second request")).IsTrue();
+        await Assert.That(lines.Count(l => l == "- second request")).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_ManyCompactions_StaysCapped()
     {
         // Arrange
@@ -126,33 +129,34 @@ public sealed class ExtractiveSummarizerTests
 
         // Assert
         var lines = summary!.Split('\n');
-        lines.Count(l => l.StartsWith("- request ", StringComparison.Ordinal)).Should().Be(13, "the newest 12 and the first request, which is kept as an early request");
-        lines.Count(l => l.StartsWith("- run ", StringComparison.Ordinal)).Should().Be(12);
-        lines.Should().Contain("- request 49").And.NotContain("- request 1");
-        lines.Count(l => l.StartsWith("- assistant: ", StringComparison.Ordinal) || l.StartsWith("- shell ", StringComparison.Ordinal)).Should().Be(30);
+        await Assert.That(lines.Count(l => l.StartsWith("- request ", StringComparison.Ordinal))).IsEqualTo(13).Because("the newest 12 and the first request, which is kept as an early request");
+        await Assert.That(lines.Count(l => l.StartsWith("- run ", StringComparison.Ordinal))).IsEqualTo(12);
+        await Assert.That(lines).Contains("- request 49");
+        await Assert.That(lines).DoesNotContain("- request 1");
+        await Assert.That(lines.Count(l => l.StartsWith("- assistant: ", StringComparison.Ordinal) || l.StartsWith("- shell ", StringComparison.Ordinal))).IsEqualTo(30);
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_UserMessages_AreNotRepeatedAmongTheLatestActions()
     {
         // Act
         var summary = await Summarize(null, [new(ChatRole.User, "fix the bug"), Call("c1", "read_file", "path", "a.cs"), new(ChatRole.User, "and the docs")]);
 
         // Assert
-        summary.Split('\n').Should().NotContain(l => l.StartsWith("- user: ", StringComparison.Ordinal));
+        await Assert.That(summary.Split('\n').Any(l => l.StartsWith("- user: ", StringComparison.Ordinal))).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_PreviousSummaryFromAModel_IsKept()
     {
         // Act
         var summary = await Summarize("The user wants a parser.\nNext: tests.", [new(ChatRole.User, "go on")]);
 
         // Assert
-        summary.Should().Contain("- (earlier notes) The user wants a parser. / Next: tests.");
+        await Assert.That(summary).Contains("- (earlier notes) The user wants a parser. / Next: tests.");
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_LongPreviousSummaryFromAModel_IsKeptWholeAndStaysTheSameOnTheNextRound()
     {
         // Arrange
@@ -163,22 +167,24 @@ public sealed class ExtractiveSummarizerTests
         var second = await Summarize(first, []);
 
         // Assert
-        first.Should().Contain("Decision 0: keep the old API.").And.Contain("Decision 199: keep the old API.");
-        second.Should().Contain("Decision 199: keep the old API.").And.Contain("- go on");
-        second.Split('\n').Count(l => l.StartsWith("- (earlier notes)", StringComparison.Ordinal)).Should().Be(1);
+        await Assert.That(first).Contains("Decision 0: keep the old API.");
+        await Assert.That(first).Contains("Decision 199: keep the old API.");
+        await Assert.That(second).Contains("Decision 199: keep the old API.");
+        await Assert.That(second).Contains("- go on");
+        await Assert.That(second.Split('\n').Count(l => l.StartsWith("- (earlier notes)", StringComparison.Ordinal))).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_LongMessage_IsCut()
     {
         // Act
         var summary = await Summarize(null, [new(ChatRole.User, new string('x', 1000))]);
 
         // Assert
-        summary.Split('\n').Should().Contain($"- {new string('x', 240)}…");
+        await Assert.That(summary.Split('\n')).Contains($"- {new string('x', 240)}…");
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_AnsweredQuestion_KeepsTheQuestionAndAnswerWithTheUsersMessages()
     {
         // Arrange
@@ -195,10 +201,11 @@ public sealed class ExtractiveSummarizerTests
         var summary = await Summarize(null, messages);
 
         // Assert
-        summary.Should().Contain("- answered \"Which database?\": Postgres").And.NotContain("secret file text");
+        await Assert.That(summary).Contains("- answered \"Which database?\": Postgres");
+        await Assert.That(summary).DoesNotContain("secret file text");
     }
 
-    [Fact]
+    [Test]
     public async Task SummarizeAsync_QuestionWithoutAnAnswer_IsLeftOut()
     {
         // Arrange
@@ -213,7 +220,7 @@ public sealed class ExtractiveSummarizerTests
         var summary = await Summarize(null, messages);
 
         // Assert
-        summary.Should().NotContain("answered");
+        await Assert.That(summary).DoesNotContain("answered");
     }
 
     private static ChatMessage Call(string id, string tool, string argument, string value)
@@ -226,8 +233,22 @@ public sealed class ExtractiveSummarizerTests
         return new(ChatRole.Tool, [new FunctionResultContent(id, text)]);
     }
 
+    private static bool InOrder(IEnumerable<string> actual, params string[] expected)
+    {
+        var next = 0;
+        foreach (var line in actual)
+        {
+            if (next < expected.Length && line == expected[next])
+            {
+                next++;
+            }
+        }
+
+        return next == expected.Length;
+    }
+
     private Task<string> Summarize(string? previous, List<ChatMessage> messages)
     {
-        return _sut.SummarizeAsync(previous, messages, TestContext.Current.CancellationToken);
+        return _sut.SummarizeAsync(previous, messages, TestContext.Current!.Execution.CancellationToken);
     }
 }

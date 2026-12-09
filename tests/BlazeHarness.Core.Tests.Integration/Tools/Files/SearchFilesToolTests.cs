@@ -5,7 +5,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 
-public sealed class SearchFilesToolTests : IDisposable
+internal sealed class SearchFilesToolTests : IDisposable
 {
     private readonly TempRoot _root = new();
     private readonly SearchFilesTool _sut = new();
@@ -15,7 +15,7 @@ public sealed class SearchFilesToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Regex_ReturnsPathLineAndTrimmedText()
     {
         // Arrange
@@ -26,10 +26,10 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = @"void \w+\(" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("src/a.cs:2: void Run() { }"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("src/a.cs:2: void Run() { }"));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_IgnoreCase_MatchesRegardlessOfCase()
     {
         // Arrange
@@ -40,11 +40,11 @@ public sealed class SearchFilesToolTests : IDisposable
         var loose = await RunAsync(new { pattern = "hello", ignore_case = true });
 
         // Assert
-        strict.Output.Should().Be("[No matches.]");
-        loose.Output.Should().Be("a.txt:1: Hello");
+        await Assert.That(strict.Output).IsEqualTo("[No matches.]");
+        await Assert.That(loose.Output).IsEqualTo("a.txt:1: Hello");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Literal_TreatsRegexCharactersAsText()
     {
         // Arrange
@@ -54,10 +54,10 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "a.b", literal = true });
 
         // Assert
-        result.Output.Should().Be("a.txt:1: a.b");
+        await Assert.That(result.Output).IsEqualTo("a.txt:1: a.b");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_GlobAndPath_LimitTheFilesSearched()
     {
         // Arrange
@@ -69,10 +69,10 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle", path = "src", glob = "*.cs" });
 
         // Assert
-        result.Output.Should().Be("src/a.cs:1: needle");
+        await Assert.That(result.Output).IsEqualTo("src/a.cs:1: needle");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PathIsAFile_SearchesJustThatFile()
     {
         // Arrange
@@ -83,10 +83,10 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle", path = "b.txt" });
 
         // Assert
-        result.Output.Should().Be("b.txt:1: needle");
+        await Assert.That(result.Output).IsEqualTo("b.txt:1: needle");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_IgnoredAndBinaryFiles_AreSkipped()
     {
         // Arrange
@@ -99,26 +99,28 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle" });
 
         // Assert
-        result.Output.Should().Be("src/real.txt:1: needle");
+        await Assert.That(result.Output).IsEqualTo("src/real.txt:1: needle");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task ExecuteAsync_SymlinkedFile_IsNotFollowed()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task ExecuteAsync_SymlinkedFile_IsNotFollowed(CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-outside-");
         var target = Path.Combine(outside.Root, "secret.txt");
-        await File.WriteAllTextAsync(target, "needle\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(target, "needle\n", cancellationToken);
         File.CreateSymbolicLink(Path.Combine(_root.Root, "link.txt"), target);
 
         // Act
         var result = await RunAsync(new { pattern = "needle" });
 
         // Assert
-        result.Output.Should().Be("[No matches.]");
+        await Assert.That(result.Output).IsEqualTo("[No matches.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_MoreMatchesThanTheLimit_StopsAndSaysSo()
     {
         // Arrange
@@ -128,11 +130,11 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "hit", max_results = 4 });
 
         // Assert
-        result.Output.Split('\n').Should().HaveCount(5);
-        result.Output.Should().EndWith("[Showing the first 4 matches. Use a narrower path, glob or pattern to see the rest.]");
+        await Assert.That(result.Output.Split('\n')).Count().IsEqualTo(5);
+        await Assert.That(result.Output).EndsWith("[Showing the first 4 matches. Use a narrower path, glob or pattern to see the rest.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_LongLine_IsCut()
     {
         // Arrange
@@ -142,11 +144,11 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle" });
 
         // Assert
-        result.Output.Should().EndWith("[line cut]");
+        await Assert.That(result.Output).EndsWith("[line cut]");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ProtectedFolder_IsNotSearched()
+    [Test]
+    public async Task ExecuteAsync_ProtectedFolder_IsNotSearched(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".ssh/id_rsa", "PRIVATE KEY\n");
@@ -154,14 +156,14 @@ public sealed class SearchFilesToolTests : IDisposable
         var context = _root.Context.WithSensitive(new SensitivePaths([Path.Combine(_root.Root, ".ssh")]));
 
         // Act
-        var result = await _sut.ExecuteAsync(TempRoot.Args(new { pattern = "PRIVATE KEY", include_ignored = true }), context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(TempRoot.Args(new { pattern = "PRIVATE KEY", include_ignored = true }), context, cancellationToken);
 
         // Assert
-        result.Output.Should().Be("a.txt:1: PRIVATE KEY");
+        await Assert.That(result.Output).IsEqualTo("a.txt:1: PRIVATE KEY");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ProtectedFile_IsNotSearchedFromItsParent()
+    [Test]
+    public async Task ExecuteAsync_ProtectedFile_IsNotSearchedFromItsParent(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("private.txt", "secret\n");
@@ -169,13 +171,13 @@ public sealed class SearchFilesToolTests : IDisposable
         var context = _root.Context.WithSensitive(new SensitivePaths([Path.Combine(_root.Root, "private.txt")]));
 
         // Act
-        var result = await _sut.ExecuteAsync(TempRoot.Args(new { pattern = "secret", include_ignored = true }), context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(TempRoot.Args(new { pattern = "secret", include_ignored = true }), context, cancellationToken);
 
         // Assert
-        result.Output.Should().Be("public.txt:1: secret");
+        await Assert.That(result.Output).IsEqualTo("public.txt:1: secret");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_LargeFile_IsSkippedWithANote()
     {
         // Arrange
@@ -186,23 +188,23 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle" });
 
         // Assert
-        result.Output.Should().Be("small.txt:1: needle\n[Skipped files over 2 MiB: 1.]");
+        await Assert.That(result.Output).IsEqualTo("small.txt:1: needle\n[Skipped files over 2 MiB: 1.]");
     }
 
-    [Theory]
-    [InlineData("(unclosed", "not valid")]
-    [InlineData("", "empty")]
+    [Test]
+    [Arguments("(unclosed", "not valid")]
+    [Arguments("", "empty")]
     public async Task ExecuteAsync_BadPattern_IsAnError(string pattern, string message)
     {
         // Act
         var result = await RunAsync(new { pattern });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain(message);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains(message);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_LongLineEndingMidSurrogatePair_DoesNotSplitSurrogatePair()
     {
         // Arrange
@@ -212,52 +214,54 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle" });
 
         // Assert
-        result.Output.Should().EndWith("[line cut]");
-        result.Output.EnumerateRunes().Any(r => r == System.Text.Rune.ReplacementChar).Should().BeFalse();
-        result.Output.Any(char.IsSurrogate).Should().BeFalse();
+        await Assert.That(result.Output).EndsWith("[line cut]");
+        await Assert.That(result.Output.EnumerateRunes().Any(r => r == System.Text.Rune.ReplacementChar)).IsFalse();
+        await Assert.That(result.Output.Any(char.IsSurrogate)).IsFalse();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_CatastrophicPatternWithoutBackreferences_CompletesInLinearTime()
+    [Test]
+    public async Task ExecuteAsync_CatastrophicPatternWithoutBackreferences_CompletesInLinearTime(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", new string('a', 60) + "!");
         var sut = new SearchFilesTool(TimeSpan.FromMilliseconds(200));
 
         // Act
-        var result = await sut.ExecuteAsync(TempRoot.Args(new { pattern = "^(a+)+$" }), _root.Context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(TempRoot.Args(new { pattern = "^(a+)+$" }), _root.Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Be("[No matches.]");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("[No matches.]");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_SlowPattern_ReportsATimeoutInsteadOfHanging()
+    [Test]
+    public async Task ExecuteAsync_SlowPattern_ReportsATimeoutInsteadOfHanging(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", new string('a', 60) + "!");
         var sut = new SearchFilesTool(TimeSpan.FromMilliseconds(50));
 
         // Act
-        var result = await sut.ExecuteAsync(TempRoot.Args(new { pattern = @"^(a+)+\1?$" }), _root.Context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(TempRoot.Args(new { pattern = @"^(a+)+\1?$" }), _root.Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("took too long");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("took too long");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PathOutside_IsAnError()
     {
         // Act
         var result = await RunAsync(new { pattern = "x", path = ".." });
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact(Skip = "Named pipes are a Unix feature.", SkipUnless = nameof(TempRoot.CanMakeFifo), SkipType = typeof(TempRoot))]
+    [Test]
+
+    [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
     public async Task ExecuteAsync_NamedPipe_IsSkippedWithoutBlocking()
     {
         // Arrange
@@ -268,11 +272,11 @@ public sealed class SearchFilesToolTests : IDisposable
         var result = await RunAsync(new { pattern = "needle" }).Bounded();
 
         // Assert
-        result.Output.Should().Be("a.txt:1: needle");
+        await Assert.That(result.Output).IsEqualTo("a.txt:1: needle");
     }
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

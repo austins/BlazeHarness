@@ -4,10 +4,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Compaction;
 
-public sealed class TodoNotesTests
+internal sealed class TodoNotesTests
 {
-    [Fact]
-    public void Append_ConversationWithAList_AddsItAfterTheSummary()
+    [Test]
+    public async Task Append_ConversationWithAList_AddsItAfterTheSummary()
     {
         // Arrange
         var messages = Messages("""{"items":[{"text":"read","status":"completed"},{"text":"edit","status":"in_progress"},{"text":"test","status":"pending"}]}""");
@@ -16,11 +16,15 @@ public sealed class TodoNotesTests
         var result = TodoNotes.Append("the summary", messages);
 
         // Assert
-        result.Should().StartWith("the summary\n\n[Todo list").And.Contain("- done: read").And.Contain("- in progress: edit").And.Contain("- not started: test");
+        await Assert.That(result)
+            .StartsWith("the summary\n\n[Todo list")
+            .And.Contains("- done: read")
+            .And.Contains("- in progress: edit")
+            .And.Contains("- not started: test");
     }
 
-    [Fact]
-    public void Append_ConversationWithoutAList_ReturnsTheSummaryAsItWas()
+    [Test]
+    public async Task Append_ConversationWithoutAList_ReturnsTheSummaryAsItWas()
     {
         // Arrange
         List<ChatMessage> messages = [new(ChatRole.User, "go")];
@@ -29,11 +33,11 @@ public sealed class TodoNotesTests
         var result = TodoNotes.Append("the summary", messages);
 
         // Assert
-        result.Should().Be("the summary");
+        await Assert.That(result).IsEqualTo("the summary");
     }
 
-    [Fact]
-    public void Strip_AfterAppend_GivesTheSummaryBack()
+    [Test]
+    public async Task Strip_AfterAppend_GivesTheSummaryBack()
     {
         // Arrange
         var appended = TodoNotes.Append("the summary", Messages("""{"items":[{"text":"a","status":"pending"}]}"""));
@@ -42,32 +46,33 @@ public sealed class TodoNotesTests
         var result = TodoNotes.Strip(appended);
 
         // Assert
-        result.Should().Be("the summary");
+        await Assert.That(result).IsEqualTo("the summary");
     }
 
-    [Fact]
-    public void Strip_NullOrPlainSummary_IsUnchanged()
+    [Test]
+    public async Task Strip_NullOrPlainSummary_IsUnchanged()
     {
         // Arrange & Act & Assert
-        TodoNotes.Strip(null).Should().BeNull();
-        TodoNotes.Strip("plain").Should().Be("plain");
+        await Assert.That(TodoNotes.Strip(null)).IsNull();
+        await Assert.That(TodoNotes.Strip("plain")).IsEqualTo("plain");
     }
 
-    [Fact]
-    public async Task Append_WithTheExtractiveSummarizer_KeepsBothAndSurvivesASecondRound()
+    [Test]
+    public async Task Append_WithTheExtractiveSummarizer_KeepsBothAndSurvivesASecondRound(CancellationToken cancellationToken)
     {
         // Arrange
         var summarizer = new ExtractiveSummarizer();
         var messages = Messages("""{"items":[{"text":"a","status":"pending"}]}""");
         messages.Insert(0, new ChatMessage(ChatRole.User, "fix the bug"));
-        var first = TodoNotes.Append(await summarizer.SummarizeAsync(null, messages, TestContext.Current.CancellationToken), messages);
+        var first = TodoNotes.Append(await summarizer.SummarizeAsync(null, messages, cancellationToken), messages);
 
         // Act
-        var second = TodoNotes.Append(await summarizer.SummarizeAsync(TodoNotes.Strip(first), messages, TestContext.Current.CancellationToken), messages);
+        var second = TodoNotes.Append(await summarizer.SummarizeAsync(TodoNotes.Strip(first), messages, cancellationToken), messages);
 
         // Assert
-        first.Should().Contain("fix the bug").And.Contain("- not started: a");
-        second.Split("[Todo list").Should().HaveCount(2);
+        await Assert.That(first).Contains("fix the bug");
+        await Assert.That(first).Contains("- not started: a");
+        await Assert.That(second.Split("[Todo list")).Count().IsEqualTo(2);
     }
 
     private static List<ChatMessage> Messages(string listJson)

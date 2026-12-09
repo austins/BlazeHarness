@@ -7,7 +7,7 @@ using System.Text;
 
 namespace BlazeHarness.Core.Tests.Integration.Config;
 
-public sealed class PrivateStorageTests : IDisposable
+internal sealed class PrivateStorageTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-private-");
 
@@ -18,15 +18,15 @@ public sealed class PrivateStorageTests : IDisposable
         _temp.Dispose();
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task OpenWrite_PrivateWrites_LeaveDirectoryAndOtherFilePermissionsAlone(bool append)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task OpenWrite_PrivateWrites_LeaveDirectoryAndOtherFilePermissionsAlone(bool append, CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.CreateDirectory("private");
         var script = Path.Combine(path, "script");
-        await File.WriteAllTextAsync(script, "content", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(script, "content", cancellationToken);
         var executable = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherRead;
         var directoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute;
         string? directoryAcl = null;
@@ -47,30 +47,30 @@ public sealed class PrivateStorageTests : IDisposable
         if (append)
         {
             await using var stream = PrivateStorage.OpenWrite(target, FileMode.Append);
-            await stream.WriteAsync(Encoding.UTF8.GetBytes("private"), TestContext.Current.CancellationToken);
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("private"), cancellationToken);
         }
         else
         {
-            await AtomicFile.WriteAllOwnerOnlyTextAsync(target, "private", TestContext.Current.CancellationToken);
+            await AtomicFile.WriteAllOwnerOnlyTextAsync(target, "private", cancellationToken);
         }
 
         // Assert
-        new FileInfo(target).ShouldBeOwnerOnly();
-        (await File.ReadAllTextAsync(script, TestContext.Current.CancellationToken)).Should().Be("content");
+        await new FileInfo(target).ShouldBeOwnerOnly();
+        await Assert.That(await File.ReadAllTextAsync(script, cancellationToken)).IsEqualTo("content");
         if (OperatingSystem.IsWindows())
         {
-            new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access).Should().Be(directoryAcl);
-            new FileInfo(script).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access).Should().Be(scriptAcl);
+            await Assert.That(new DirectoryInfo(path).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access)).IsEqualTo(directoryAcl);
+            await Assert.That(new FileInfo(script).GetAccessControl(AccessControlSections.Access).GetSecurityDescriptorSddlForm(AccessControlSections.Access)).IsEqualTo(scriptAcl);
         }
         else
         {
-            File.GetUnixFileMode(path).Should().Be(directoryMode);
-            File.GetUnixFileMode(script).Should().Be(executable);
+            await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(directoryMode);
+            await Assert.That(File.GetUnixFileMode(script)).IsEqualTo(executable);
         }
     }
 
-    [Fact]
-    public void OpenWrite_MissingFile_IsOwnerOnlyBeforeContentIsWritten()
+    [Test]
+    public async Task OpenWrite_MissingFile_IsOwnerOnlyBeforeContentIsWritten()
     {
         // Arrange
         var path = _temp.Combine("private.txt");
@@ -79,55 +79,61 @@ public sealed class PrivateStorageTests : IDisposable
         using var stream = PrivateStorage.OpenWrite(path, FileMode.CreateNew);
 
         // Assert
-        stream.Length.Should().Be(0);
-        new FileInfo(path).ShouldBeOwnerOnly();
+        await Assert.That(stream.Length).IsEqualTo(0);
+        await new FileInfo(path).ShouldBeOwnerOnly();
     }
 
-    [Fact]
-    public async Task OpenWrite_Append_RestrictsPermissionsAndKeepsContents()
+    [Test]
+    public async Task OpenWrite_Append_RestrictsPermissionsAndKeepsContents(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("private.txt");
-        await File.WriteAllTextAsync(path, "before", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, "before", cancellationToken);
         if (OperatingSystem.IsWindows())
         {
             var security = new FileInfo(path).GetAccessControl();
+#pragma warning disable S2612 // The test deliberately widens the mode so OpenWrite must restore owner-only.
             security.AddAccessRule(new FileSystemAccessRule(
                 new SecurityIdentifier(WellKnownSidType.WorldSid, null),
                 FileSystemRights.Read,
                 AccessControlType.Allow));
+#pragma warning restore S2612
             new FileInfo(path).SetAccessControl(security);
         }
         else
         {
+#pragma warning disable S2612 // The test deliberately widens the mode so OpenWrite must restore owner-only.
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+#pragma warning restore S2612
         }
 
         // Act
         await using (var stream = PrivateStorage.OpenWrite(path, FileMode.Append))
         {
-            new FileInfo(path).ShouldBeOwnerOnly();
-            await stream.WriteAsync(Encoding.UTF8.GetBytes("after"), TestContext.Current.CancellationToken);
+            await new FileInfo(path).ShouldBeOwnerOnly();
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("after"), cancellationToken);
         }
 
         // Assert
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be("beforeafter");
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("beforeafter");
     }
 
-    [Theory(Skip = "Windows ACLs only.", SkipUnless = nameof(IsWindows))]
-    [InlineData(FileMode.CreateNew, FileOptions.None)]
-    [InlineData(FileMode.CreateNew, FileOptions.Asynchronous)]
-    [InlineData(FileMode.Append, FileOptions.None)]
-    [InlineData(FileMode.Append, FileOptions.Asynchronous)]
+    [Test]
+
+    [SkipUnless("Windows ACLs only.", nameof(IsWindows))]
+    [Arguments(FileMode.CreateNew, FileOptions.None)]
+    [Arguments(FileMode.CreateNew, FileOptions.Asynchronous)]
+    [Arguments(FileMode.Append, FileOptions.None)]
+    [Arguments(FileMode.Append, FileOptions.Asynchronous)]
     [SupportedOSPlatform("windows")]
-    public async Task OpenWrite_OnWindows_HandleCanReadAndUpdatePermissions(FileMode mode, FileOptions options)
+    public async Task OpenWrite_OnWindows_HandleCanReadAndUpdatePermissions(FileMode mode, FileOptions options, CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("private.txt");
         var before = mode == FileMode.Append ? "before" : string.Empty;
         if (mode == FileMode.Append)
         {
-            await File.WriteAllTextAsync(path, before, TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path, before, cancellationToken);
         }
 
         // Act
@@ -136,36 +142,37 @@ public sealed class PrivateStorageTests : IDisposable
             var security = stream.GetAccessControl();
             security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
             stream.SetAccessControl(security);
-            new FileInfo(path).ShouldBeOwnerOnly();
-            await stream.WriteAsync(Encoding.UTF8.GetBytes("after"), TestContext.Current.CancellationToken);
+            await new FileInfo(path).ShouldBeOwnerOnly();
+            await stream.WriteAsync(Encoding.UTF8.GetBytes("after"), cancellationToken);
         }
 
         // Assert
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be(before + "after");
-        new FileInfo(path).ShouldBeOwnerOnly();
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo(before + "after");
+        await new FileInfo(path).ShouldBeOwnerOnly();
     }
 
-    [Fact]
-    public void OpenWrite_ExclusiveCreationCannotReplaceFile_PreservesContents()
+    [Test]
+    public async Task OpenWrite_ExclusiveCreationCannotReplaceFile_PreservesContents(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("private.txt");
-        File.WriteAllText(path, "kept");
+        await File.WriteAllTextAsync(path, "kept", cancellationToken);
 
         // Act
         var act = () => PrivateStorage.OpenWrite(path, FileMode.CreateNew);
 
         // Assert
-        act.Should().Throw<IOException>();
-        File.ReadAllText(path).Should().Be("kept");
+        await Assert.That(act).Throws<IOException>();
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("kept");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipType = typeof(SymlinkSupport), SkipUnless = nameof(SymlinkSupport.CanCreate))]
-    public void OpenWrite_Link_ThrowsWithoutChangingTarget()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task OpenWrite_Link_ThrowsWithoutChangingTarget(CancellationToken cancellationToken)
     {
         // Arrange
         var target = _temp.Combine("target");
-        File.WriteAllText(target, "kept");
+        await File.WriteAllTextAsync(target, "kept", cancellationToken);
         var link = _temp.Combine("link");
         File.CreateSymbolicLink(link, target);
         var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(target);
@@ -174,11 +181,11 @@ public sealed class PrivateStorageTests : IDisposable
         var act = () => PrivateStorage.OpenWrite(link, FileMode.Append);
 
         // Assert
-        act.Should().Throw<IOException>();
-        File.ReadAllText(target).Should().Be("kept");
+        await Assert.That(act).Throws<IOException>();
+        await Assert.That(await File.ReadAllTextAsync(target, cancellationToken)).IsEqualTo("kept");
         if (!OperatingSystem.IsWindows())
         {
-            File.GetUnixFileMode(target).Should().Be(mode);
+            await Assert.That(File.GetUnixFileMode(target)).IsEqualTo(mode);
         }
     }
 }

@@ -2,10 +2,10 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class TextShortenerTests
+internal sealed class TextShortenerTests
 {
-    [Fact]
-    public void Shorten_TextThatFits_ReturnsItUnchanged()
+    [Test]
+    public async Task Shorten_TextThatFits_ReturnsItUnchanged()
     {
         // Arrange
         const string text = "short";
@@ -14,11 +14,11 @@ public sealed class TextShortenerTests
         var result = TextShortener.Shorten(text, 5);
 
         // Assert
-        result.Should().Be(text);
+        await Assert.That(result).IsEqualTo(text);
     }
 
-    [Fact]
-    public void Shorten_LongText_CutsAndAddsEllipsis()
+    [Test]
+    public async Task Shorten_LongText_CutsAndAddsEllipsis()
     {
         // Arrange
         const string text = "abcdefgh";
@@ -27,11 +27,11 @@ public sealed class TextShortenerTests
         var result = TextShortener.Shorten(text, 3);
 
         // Assert
-        result.Should().Be("abc…");
+        await Assert.That(result).IsEqualTo("abc…");
     }
 
-    [Fact]
-    public void Shorten_CutInsideSurrogatePair_DropsTheHalfPair()
+    [Test]
+    public async Task Shorten_CutInsideSurrogatePair_DropsTheHalfPair()
     {
         // Arrange
         const string text = "ab😀cd";
@@ -40,6 +40,6 @@ public sealed class TextShortenerTests
         var result = TextShortener.Shorten(text, 3);
 
         // Assert
-        result.Should().Be("ab…");
+        await Assert.That(result).IsEqualTo("ab…");
     }
 }

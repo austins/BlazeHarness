@@ -1,8 +1,8 @@
 namespace BlazeHarness.Web.Tests.E2E.Components.Settings;
 
-public sealed class ProvidersSettingsTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class ProvidersSettingsTests : TestBase
 {
-    [Fact]
+    [Test]
     public async Task Open_SingleSeededProvider_OpensItsEditorWithoutAList()
     {
         // Arrange
@@ -18,7 +18,7 @@ public sealed class ProvidersSettingsTests(BrowserFixture browser) : TestBase(br
         await Expect(Page.GetByLabel("Configured providers")).ToHaveCountAsync(0);
     }
 
-    [Fact]
+    [Test]
     public async Task Edit_NameChanged_ShowsSaveBarUntilDiscarded()
     {
         // Arrange
@@ -39,7 +39,7 @@ public sealed class ProvidersSettingsTests(BrowserFixture browser) : TestBase(br
         await Expect(name).ToHaveValueAsync(ProviderName);
     }
 
-    [Fact]
+    [Test]
     public async Task Save_InvalidProviderAndModelFields_DescribeEachErrorOnItsField()
     {
         // Arrange

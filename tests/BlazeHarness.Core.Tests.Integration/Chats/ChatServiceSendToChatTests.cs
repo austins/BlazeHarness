@@ -18,10 +18,9 @@ using ChatStore = BlazeHarness.Core.Chats.ChatStore;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceSendToChatTests : IAsyncLifetime
+internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
 {
     private readonly TempFolder _temp = new("bh-svc-send-");
-    private readonly AppPaths _paths;
     private readonly JsonFileStore<AppConfig> _config;
     private readonly JsonFileStore<ProvidersDocument> _providersFile;
     private readonly FileSecretStore _secrets;
@@ -33,16 +32,17 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
 
     public ChatServiceSendToChatTests()
     {
-        _paths = new AppPaths(Path.Combine(_temp.Root, "app"), _temp.Root);
+        var paths = new AppPaths(Path.Combine(_temp.Root, "app"), _temp.Root);
         _config = new JsonFileStore<AppConfig>(Path.Combine(_temp.Root, "config.json"), NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
         _providersFile = new JsonFileStore<ProvidersDocument>(Path.Combine(_temp.Root, "providers.json"), NullLogger<JsonFileStore<ProvidersDocument>>.Instance, TimeProvider.System, watch: false);
         _secrets = new FileSecretStore(Path.Combine(_temp.Root, "secrets.json"));
         _providers = new ProviderService(_config, _providersFile, _secrets, new ApiKeyResolver(_secrets, _ => null));
-        _store = new ChatStore(_paths, NullLoggerFactory.Instance, TimeProvider.System);
+        _store = new ChatStore(paths, NullLoggerFactory.Instance, TimeProvider.System);
         _sut = new ChatService(_store, (_, _) => Task.FromResult<IChatClient>(_client), NullLoggerFactory.Instance, TimeProvider.System, providers: _providers);
     }
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
         await _providers.SaveAsync(
             new ProviderConfig
@@ -53,7 +53,7 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
                 Models = [new ModelConfig { Id = "m", ContextWindow = 8000, MaxOutputTokens = 1000 }],
             },
             null,
-            TestContext.Current.CancellationToken);
+            TestContext.Current!.Execution.CancellationToken);
     }
 
     public ValueTask DisposeAsync()
@@ -73,7 +73,7 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    [Fact]
+    [Test]
     public async Task ResolveSendToChat_ReferenceOrExactTitle_FindsTheChat()
     {
         // Arrange
@@ -84,27 +84,28 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         var byTitle = _sut.ResolveSendToChat(source.Id, "story 2", null, "go");
 
         // Assert
-        byReference.Plan.Should().Match<SendToChatPlan>(p => p.ChatId == destination.Id && p.SameScope);
-        byTitle.Plan.Should().Match<SendToChatPlan>(p => p.ChatId == destination.Id);
+        await Assert.That(byReference.Plan).Satisfies(p => p is not null && p.ChatId == destination.Id && p.SameScope);
+        await Assert.That(byTitle.Plan).Satisfies(p => p is not null && p.ChatId == destination.Id);
     }
 
-    [Fact]
-    public async Task ResolveSendToChat_SameTitleTwice_ListsTheCandidates()
+    [Test]
+    public async Task ResolveSendToChat_SameTitleTwice_ListsTheCandidates(CancellationToken cancellationToken)
     {
         // Arrange
         var (source, _) = await TwoChatsAsync();
-        var twin = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
-        await _store.RenameAsync(twin.Id, "Story 2", TestContext.Current.CancellationToken);
+        var twin = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _store.RenameAsync(twin.Id, "Story 2", cancellationToken);
 
         // Act
         var result = _sut.ResolveSendToChat(source.Id, "Story 2", null, "go");
 
         // Assert
-        result.Plan.Should().BeNull();
-        result.Error.Should().Contain("2 chats").And.Contain("chat:" + twin.Id);
+        await Assert.That(result.Plan).IsNull();
+        await Assert.That(result.Error).Contains("2 chats");
+        await Assert.That(result.Error).Contains("chat:" + twin.Id);
     }
 
-    [Fact]
+    [Test]
     public async Task ResolveSendToChat_OwnChatOrUnknownChat_IsRefused()
     {
         // Arrange
@@ -115,36 +116,35 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         var unknown = _sut.ResolveSendToChat(source.Id, "chat:nope", null, "go");
 
         // Assert
-        self.Plan.Should().BeNull();
-        self.Error.Should().Contain("itself");
-        unknown.Plan.Should().BeNull();
+        await Assert.That(self.Plan).IsNull();
+        await Assert.That(self.Error).Contains("itself");
+        await Assert.That(unknown.Plan).IsNull();
     }
 
-    [Fact]
-    public async Task ResolveSendToChat_ChatInAnotherFolder_IsNotTheSameScope()
+    [Test]
+    public async Task ResolveSendToChat_ChatInAnotherFolder_IsNotTheSameScope(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var other = _temp.CreateDirectory("other");
-        var source = await _sut.CreateAsync(_temp.CreateDirectory("work"), ct);
-        var destination = await _sut.CreateAsync(other, ct);
-        var general = await _sut.CreateAsync(cancellationToken: ct);
+        var source = await _sut.CreateAsync(_temp.CreateDirectory("work"), cancellationToken);
+        var destination = await _sut.CreateAsync(other, cancellationToken);
+        var general = await _sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
         var toFolder = _sut.ResolveSendToChat(source.Id, ChatReferenceOf(destination.Id), null, "go");
         var toGeneral = _sut.ResolveSendToChat(source.Id, ChatReferenceOf(general.Id), null, "go");
 
         // Assert
-        toFolder.Plan!.SameScope.Should().BeFalse();
-        toGeneral.Plan!.SameScope.Should().BeFalse();
+        await Assert.That(toFolder.Plan!.SameScope).IsFalse();
+        await Assert.That(toGeneral.Plan!.SameScope).IsFalse();
     }
 
-    [Fact]
-    public async Task ResolveSendToChat_NewChat_UsesTheSourceFolderUnlessToldOtherwise()
+    [Test]
+    public async Task ResolveSendToChat_NewChat_UsesTheSourceFolderUnlessToldOtherwise(CancellationToken cancellationToken)
     {
         // Arrange
         var work = _temp.CreateDirectory("work");
-        var source = await _sut.CreateAsync(work, TestContext.Current.CancellationToken);
+        var source = await _sut.CreateAsync(work, cancellationToken);
 
         // Act
         var inherited = _sut.ResolveSendToChat(source.Id, "new", null, "go");
@@ -152,252 +152,245 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         var unknown = _sut.ResolveSendToChat(source.Id, "new", Path.Combine(_temp.Root, "unknown"), "go");
 
         // Assert
-        inherited.Plan!.Creates.Should().BeTrue();
-        inherited.Plan.FolderPath.Should().Be(source.FolderPath);
-        inherited.Plan.SameScope.Should().BeTrue();
-        none.Plan!.FolderPath.Should().BeNull();
-        none.Plan.SameScope.Should().BeFalse();
-        unknown.Plan.Should().BeNull();
+        await Assert.That(inherited.Plan!.Creates).IsTrue();
+        await Assert.That(inherited.Plan.FolderPath).IsEqualTo(source.FolderPath);
+        await Assert.That(inherited.Plan.SameScope).IsTrue();
+        await Assert.That(none.Plan!.FolderPath).IsNull();
+        await Assert.That(none.Plan.SameScope).IsFalse();
+        await Assert.That(unknown.Plan).IsNull();
     }
 
-    [Fact]
-    public async Task SendToChatAsync_IdleChat_StartsATurnWithTheAttributedMessage()
+    [Test]
+    public async Task SendToChatAsync_IdleChat_StartsATurnWithTheAttributedMessage(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var (source, destination) = await TwoChatsAsync();
         var plan = Plan(destination.Id);
 
         // Act
-        var result = await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, ct))!, plan, ct);
+        var result = await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, cancellationToken))!, plan, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("A turn started there");
-        var chat = (await _sut.OpenAsync(destination.Id, ct))!;
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("A turn started there");
+        var chat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Role == ChatRole.Assistant));
         var user = chat.Entries.First(e => e.Role == ChatRole.User);
-        user.Origin.Should().Be(UserMessageOrigin.FromChat);
-        user.Source.Should().Be(new ChatSource(source.Id, source.Title, 1));
-        user.Text.Should().Contain("Story 1").And.Contain("Build the parser.");
-        _store.Find(destination.Id)!.ModelId.Should().Be("m");
+        await Assert.That(user.Origin).IsEqualTo(UserMessageOrigin.FromChat);
+        await Assert.That(user.Source).IsEqualTo(new ChatSource(source.Id, source.Title, 1));
+        await Assert.That(user.Text).Contains("Story 1");
+        await Assert.That(user.Text).Contains("Build the parser.");
+        await Assert.That(_store.Find(destination.Id)!.ModelId).IsEqualTo("m");
     }
 
-    [Fact]
-    public async Task SendToChatAsync_NewChat_CreatesItAndStartsATurn()
+    [Test]
+    public async Task SendToChatAsync_NewChat_CreatesItAndStartsATurn(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var gated = new GatedChatClient();
         var service = CreateService(gated);
-        var source = await service.CreateAsync(cancellationToken: ct);
+        var source = await service.CreateAsync(cancellationToken: cancellationToken);
         var before = _store.List().Count;
         var plan = new SendToChatPlan(null, null, null, SameScope: true, "Start here.");
 
         // Act
-        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, ct))!, plan, ct);
+        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, cancellationToken))!, plan, cancellationToken);
         await gated.Started.Bounded();
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith("Created and sent to");
-        _store.List().Should().HaveCount(before + 1);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith("Created and sent to");
+        await Assert.That(_store.List()).Count().IsEqualTo(before + 1);
         var created = _store.List().Single(c => c.Id != source.Id);
-        var chat = (await service.OpenAsync(created.Id, ct))!;
-        chat.IsReplying.Should().BeTrue();
+        var chat = (await service.OpenAsync(created.Id, cancellationToken))!;
+        await Assert.That(chat.IsReplying).IsTrue();
         gated.Release();
         await WaitForAsync(() => !chat.IsReplying);
-        chat.Entries.Should().ContainSingle(e => e.Role == ChatRole.Assistant).Which.Text.Should().Be("Hello");
-        var events = await _store.GetLog(created.Id).ReadAsync(ct);
-        events.OfType<AssistantEndEvent>().Should().ContainSingle().Which.Status.Should().Be(EntryStatus.Done);
+        var reply = await Assert.That(chat.Entries.Where(e => e.Role == ChatRole.Assistant)).HasSingleItem();
+        await Assert.That(reply.Text).IsEqualTo("Hello");
+        var events = await _store.GetLog(created.Id).ReadAsync(cancellationToken);
+        var end = await Assert.That(events.OfType<AssistantEndEvent>()).HasSingleItem();
+        await Assert.That(end.Status).IsEqualTo(EntryStatus.Done);
     }
 
-    [Fact]
-    public async Task SendToChatAsync_ChatThatIsBusy_QueuesTheMessage()
+    [Test]
+    public async Task SendToChatAsync_ChatThatIsBusy_QueuesTheMessage(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var gated = new GatedChatClient();
         var service = CreateService(gated);
-        var source = await service.CreateAsync(cancellationToken: ct);
-        var destination = await service.CreateAsync(cancellationToken: ct);
-        var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), ct);
+        var source = await service.CreateAsync(cancellationToken: cancellationToken);
+        var destination = await service.CreateAsync(cancellationToken: cancellationToken);
+        var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), cancellationToken);
         await gated.Started.Bounded();
 
         // Act
-        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, ct))!, Plan(destination.Id), ct);
+        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, cancellationToken))!, Plan(destination.Id), cancellationToken);
         gated.Release();
         await running.Bounded();
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("busy");
-        var chat = (await service.OpenAsync(destination.Id, ct))!;
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("busy");
+        var chat = (await service.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Origin == UserMessageOrigin.FromChat));
-        chat.Entries.Count(e => e.Role == ChatRole.User).Should().Be(2);
+        await Assert.That(chat.Entries.Count(e => e.Role == ChatRole.User)).IsEqualTo(2);
     }
 
-    [Fact]
-    public async Task SendToChatAsync_MessageThatAlreadyPassedThroughThreeChats_IsRefused()
+    [Test]
+    public async Task SendToChatAsync_MessageThatAlreadyPassedThroughThreeChats_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var (source, destination) = await TwoChatsAsync();
-        var chat = (await _sut.OpenAsync(source.Id, ct))!;
-        await _sut.SendToChatAsync(source.Id, chat, Plan(destination.Id) with { Message = "one" }, ct);
-        var destinationChat = (await _sut.OpenAsync(destination.Id, ct))!;
+        var chat = (await _sut.OpenAsync(source.Id, cancellationToken))!;
+        await _sut.SendToChatAsync(source.Id, chat, Plan(destination.Id) with { Message = "one" }, cancellationToken);
+        var destinationChat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !destinationChat.IsReplying);
 
         // Act
-        var next = await _sut.CreateAsync(cancellationToken: ct);
-        var hop2 = await _sut.SendToChatAsync(destination.Id, destinationChat, Plan(next.Id), ct);
-        var nextChat = (await _sut.OpenAsync(next.Id, ct))!;
+        var next = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        var hop2 = await _sut.SendToChatAsync(destination.Id, destinationChat, Plan(next.Id), cancellationToken);
+        var nextChat = (await _sut.OpenAsync(next.Id, cancellationToken))!;
         await WaitForAsync(() => !nextChat.IsReplying);
-        var last = await _sut.CreateAsync(cancellationToken: ct);
-        var hop3 = await _sut.SendToChatAsync(next.Id, nextChat, Plan(last.Id), ct);
-        var lastChat = (await _sut.OpenAsync(last.Id, ct))!;
+        var last = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        var hop3 = await _sut.SendToChatAsync(next.Id, nextChat, Plan(last.Id), cancellationToken);
+        var lastChat = (await _sut.OpenAsync(last.Id, cancellationToken))!;
         await WaitForAsync(() => !lastChat.IsReplying);
-        var another = await _sut.CreateAsync(cancellationToken: ct);
-        var hop4 = await _sut.SendToChatAsync(last.Id, lastChat, Plan(another.Id), ct);
+        var another = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        var hop4 = await _sut.SendToChatAsync(last.Id, lastChat, Plan(another.Id), cancellationToken);
 
         // Assert
-        hop2.IsError.Should().BeFalse();
-        hop3.IsError.Should().BeFalse();
-        hop4.IsError.Should().BeTrue();
-        hop4.Output.Should().Contain("without the user");
+        await Assert.That(hop2.IsError).IsFalse();
+        await Assert.That(hop3.IsError).IsFalse();
+        await Assert.That(hop4.IsError).IsTrue();
+        await Assert.That(hop4.Output).Contains("without the user");
     }
 
-    [Fact]
-    public async Task SendToChatAsync_ReplayedLog_KeepsTheSource()
+    [Test]
+    public async Task SendToChatAsync_ReplayedLog_KeepsTheSource(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var (source, destination) = await TwoChatsAsync();
-        await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, ct))!, Plan(destination.Id), ct);
-        var chat = (await _sut.OpenAsync(destination.Id, ct))!;
+        await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, cancellationToken))!, Plan(destination.Id), cancellationToken);
+        var chat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Role == ChatRole.Assistant));
 
         // Act
-        var events = await _store.GetLog(destination.Id).ReadAsync(ct);
+        var events = await _store.GetLog(destination.Id).ReadAsync(cancellationToken);
 
         // Assert
-        events.OfType<UserMessageEvent>().Should().ContainSingle().Which.Source.Should().Be(new ChatSource(source.Id, source.Title, 1));
+        var single = await Assert.That(events.OfType<UserMessageEvent>()).HasSingleItem();
+        await Assert.That(single.Source).IsEqualTo(new ChatSource(source.Id, source.Title, 1));
     }
 
-    [Fact]
-    public async Task SendToChatAsync_NoModelConfigured_ReturnsAnErrorAndCreatesNoChat()
+    [Test]
+    public async Task SendToChatAsync_NoModelConfigured_ReturnsAnErrorAndCreatesNoChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        await _providers.RemoveAsync("p", ct);
-        var source = await _sut.CreateAsync(cancellationToken: ct);
+        await _providers.RemoveAsync("p", cancellationToken);
+        var source = await _sut.CreateAsync(cancellationToken: cancellationToken);
         var before = _store.List().Count;
 
         // Act
-        var result = await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, ct))!, new SendToChatPlan(null, null, null, SameScope: true, "go"), ct);
+        var result = await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, cancellationToken))!, new SendToChatPlan(null, null, null, SameScope: true, "go"), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        _store.List().Should().HaveCount(before);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(_store.List()).Count().IsEqualTo(before);
     }
 
-    [Fact]
-    public async Task SendToChatAsync_SenderWithANegativeHopCountInItsLog_CountsFromZero()
+    [Test]
+    public async Task SendToChatAsync_SenderWithANegativeHopCountInItsLog_CountsFromZero(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var (source, destination) = await TwoChatsAsync();
         var crafted = new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "do it", null, UserMessageOrigin.FromChat, new ChatSource("other", "Boss", -1000));
-        await _store.GetLog(source.Id).AppendAsync([crafted], ct);
+        await _store.GetLog(source.Id).AppendAsync([crafted], cancellationToken);
         var service = CreateService(_client);
-        var sourceChat = (await service.OpenAsync(source.Id, ct))!;
+        var sourceChat = (await service.OpenAsync(source.Id, cancellationToken))!;
 
         // Act
-        var result = await service.SendToChatAsync(source.Id, sourceChat, Plan(destination.Id), ct);
+        var result = await service.SendToChatAsync(source.Id, sourceChat, Plan(destination.Id), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        var chat = (await service.OpenAsync(destination.Id, ct))!;
+        await Assert.That(result.IsError).IsFalse();
+        var chat = (await service.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Role == ChatRole.Assistant));
-        chat.Entries.First(e => e.Role == ChatRole.User).Source!.Hops.Should().Be(1);
+        await Assert.That(chat.Entries.First(e => e.Role == ChatRole.User).Source!.Hops).IsEqualTo(1);
     }
 
-    [Fact]
-    public async Task SendToChatAsync_SenderWithoutATitle_IsNamedByItsReference()
+    [Test]
+    public async Task SendToChatAsync_SenderWithoutATitle_IsNamedByItsReference(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var (source, destination) = await TwoChatsAsync();
-        await _store.RenameAsync(source.Id, "  ", ct);
+        await _store.RenameAsync(source.Id, "  ", cancellationToken);
 
         // Act
-        await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, ct))!, Plan(destination.Id), ct);
+        await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, cancellationToken))!, Plan(destination.Id), cancellationToken);
 
         // Assert
-        var chat = (await _sut.OpenAsync(destination.Id, ct))!;
+        var chat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Role == ChatRole.Assistant));
         var user = chat.Entries.First(e => e.Role == ChatRole.User);
-        user.Source!.Title.Should().Be("chat:" + source.Id);
-        user.Text.Should().StartWith($"Message from the chat \"chat:{source.Id}\"");
+        await Assert.That(user.Source!.Title).IsEqualTo("chat:" + source.Id);
+        await Assert.That(user.Text).StartsWith($"Message from the chat \"chat:{source.Id}\"");
     }
 
-    [Fact]
-    public async Task SendToChatAsync_NewChat_TitlesItFromTheMessageNotTheAttribution()
+    [Test]
+    public async Task SendToChatAsync_NewChat_TitlesItFromTheMessageNotTheAttribution(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var asked = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var titles = Substitute.For<ITitleGenerator>();
-        titles.GenerateAsync(Arg.Any<ChatTarget>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
+        var titles = ITitleGenerator.Mock();
+        titles.GenerateAsync(Any<ChatTarget>(), Any<string>(), Any<string>(), Any<CancellationToken>())
+            .Returns((ChatTarget _, string message, string _, CancellationToken _) =>
             {
-                asked.TrySetResult(call.ArgAt<string>(1));
+                asked.TrySetResult(message);
                 return Task.FromResult<string?>("Parser work");
             });
-        var service = CreateService(_client, titles);
-        var source = await service.CreateAsync(cancellationToken: ct);
+        var service = CreateService(_client, titles.Object);
+        var source = await service.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, ct))!, new SendToChatPlan(null, null, null, SameScope: true, "Build the parser."), ct);
+        var result = await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, cancellationToken))!, new SendToChatPlan(null, null, null, SameScope: true, "Build the parser."), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        (await asked.Task.Bounded()).Should().Be("Build the parser.");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(await asked.Task.Bounded()).IsEqualTo("Build the parser.");
         var created = service.Store.List().Single(c => c.Id != source.Id);
         await WaitForAsync(() => service.Store.Find(created.Id)?.Title == "Parser work");
     }
 
-    [Fact]
-    public async Task SendToChatAsync_AlreadyCancelled_CreatesNoChat()
+    [Test]
+    public async Task SendToChatAsync_AlreadyCancelled_CreatesNoChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var source = await _sut.CreateAsync(cancellationToken: ct);
-        var sourceChat = (await _sut.OpenAsync(source.Id, ct))!;
+        var source = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        var sourceChat = (await _sut.OpenAsync(source.Id, cancellationToken))!;
         var before = _store.List().Count;
         var cancelled = new CancellationToken(canceled: true);
 
         // Act
-        var act = () => _sut.SendToChatAsync(source.Id, sourceChat, new SendToChatPlan(null, null, null, SameScope: true, "go"), cancelled);
+        Func<Task> act = () => _sut.SendToChatAsync(source.Id, sourceChat, new SendToChatPlan(null, null, null, SameScope: true, "go"), cancelled);
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        _store.List().Should().HaveCount(before);
+        await Assert.That(act).Throws<OperationCanceledException>();
+        await Assert.That(_store.List()).Count().IsEqualTo(before);
     }
 
-    [Fact]
-    public async Task SendToChatAsync_ChatThatIsBusyAndThenStopped_KeepsTheMessageForTheUserToRetry()
+    [Test]
+    public async Task SendToChatAsync_ChatThatIsBusyAndThenStopped_KeepsTheMessageForTheUserToRetry(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var gated = new GatedChatClient();
         var service = CreateService(gated);
-        var source = await service.CreateAsync(cancellationToken: ct);
-        var destination = await service.CreateAsync(cancellationToken: ct);
-        var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), ct);
+        var source = await service.CreateAsync(cancellationToken: cancellationToken);
+        var destination = await service.CreateAsync(cancellationToken: cancellationToken);
+        var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), cancellationToken);
         await gated.Started.Bounded();
-        await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, ct))!, Plan(destination.Id), ct);
-        var chat = (await service.OpenAsync(destination.Id, ct))!;
+        await service.SendToChatAsync(source.Id, (await service.OpenAsync(source.Id, cancellationToken))!, Plan(destination.Id), cancellationToken);
+        var chat = (await service.OpenAsync(destination.Id, cancellationToken))!;
 
         // Act
         chat.Stop();
@@ -405,44 +398,42 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
         await WaitForAsync(() => !chat.IsReplying);
 
         // Assert
-        chat.TakeQueued().Should().BeEmpty();
-        chat.Entries[^1].Origin.Should().Be(UserMessageOrigin.FromChat);
-        chat.CanRetry.Should().BeTrue();
-        (await _store.GetLog(destination.Id).ReadAsync(ct)).OfType<UserMessageEvent>().Last().Source.Should().NotBeNull();
+        await Assert.That(chat.TakeQueued()).IsEmpty();
+        await Assert.That(chat.Entries[^1].Origin).IsEqualTo(UserMessageOrigin.FromChat);
+        await Assert.That(chat.CanRetry).IsTrue();
+        await Assert.That((await _store.GetLog(destination.Id).ReadAsync(cancellationToken)).OfType<UserMessageEvent>().Last().Source).IsNotNull();
         gated.Release();
     }
 
-    [Fact]
-    public async Task ResolveSendToChat_ChatWithBroaderPermissions_IsNotTheSameScope()
+    [Test]
+    public async Task ResolveSendToChat_ChatWithBroaderPermissions_IsNotTheSameScope(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var work = _temp.CreateDirectory("work");
-        var source = await _sut.CreateAsync(work, ct);
-        var destination = await _sut.CreateAsync(work, ct);
-        await _sut.SetPermissionsAsync(destination.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AutoApprove), ct);
+        var source = await _sut.CreateAsync(work, cancellationToken);
+        var destination = await _sut.CreateAsync(work, cancellationToken);
+        await _sut.SetPermissionsAsync(destination.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AutoApprove), cancellationToken);
 
         // Act
         var resolved = _sut.ResolveSendToChat(source.Id, ChatReferenceOf(destination.Id), null, "go");
 
         // Assert
-        resolved.Plan!.SameScope.Should().BeFalse();
+        await Assert.That(resolved.Plan!.SameScope).IsFalse();
     }
 
-    [Fact]
-    public async Task ResolveSendToChat_NewChatWhenSenderRestrictedPermissions_IsNotTheSameScope()
+    [Test]
+    public async Task ResolveSendToChat_NewChatWhenSenderRestrictedPermissions_IsNotTheSameScope(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var work = _temp.CreateDirectory("work");
-        var source = await _sut.CreateAsync(work, ct);
-        await _sut.SetPermissionsAsync(source.Id, new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst), ct);
+        var source = await _sut.CreateAsync(work, cancellationToken);
+        await _sut.SetPermissionsAsync(source.Id, new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst), cancellationToken);
 
         // Act
         var resolved = _sut.ResolveSendToChat(source.Id, "new", null, "go");
 
         // Assert
-        resolved.Plan!.SameScope.Should().BeFalse();
+        await Assert.That(resolved.Plan!.SameScope).IsFalse();
     }
 
     private static string ChatReferenceOf(string id)
@@ -473,7 +464,7 @@ public sealed class ChatServiceSendToChatTests : IAsyncLifetime
 
     private async Task<(ChatInfo Source, ChatInfo Destination)> TwoChatsAsync()
     {
-        var ct = TestContext.Current.CancellationToken;
+        var ct = TestContext.Current!.Execution.CancellationToken;
         var source = await _sut.CreateAsync(cancellationToken: ct);
         await _store.RenameAsync(source.Id, "Story 1", ct);
         var destination = await _sut.CreateAsync(cancellationToken: ct);

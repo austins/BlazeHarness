@@ -7,7 +7,7 @@ namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 /// <summary>
 /// Tries to get the file tools to reach a folder outside the working folder through links and relative paths.
 /// </summary>
-public sealed class PathEscapeTests : IDisposable
+internal sealed class PathEscapeTests : IDisposable
 {
     private const string Secret = "top secret";
 
@@ -29,50 +29,58 @@ public sealed class PathEscapeTests : IDisposable
         _outside.Dispose();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task ReadFile_ThroughASymlinkedFolder_IsRefused()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task ReadFile_ThroughASymlinkedFolder_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "link"), _outside.Root);
 
         // Act
-        var result = await new ReadFileTool().ExecuteAsync(TempRoot.Args(new { path = "link/secret.txt" }), _root.Context, TestContext.Current.CancellationToken);
+        var result = await new ReadFileTool().ExecuteAsync(TempRoot.Args(new { path = "link/secret.txt" }), _root.Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain(Secret);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain(Secret);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task WriteFile_NewFileInASymlinkedFolder_IsRefusedAndCreatesNothing()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task WriteFile_NewFileInASymlinkedFolder_IsRefusedAndCreatesNothing(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "link"), _outside.Root);
 
         // Act
-        var result = await new WriteFileTool().ExecuteAsync(TempRoot.Args(new { path = "link/new.txt", content = "x" }), _root.Context, TestContext.Current.CancellationToken);
+        var result = await new WriteFileTool().ExecuteAsync(TempRoot.Args(new { path = "link/new.txt", content = "x" }), _root.Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        File.Exists(Path.Combine(_outside.Root, "new.txt")).Should().BeFalse();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(_outside.Root, "new.txt"))).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task WriteFile_OverASymlinkedFile_IsRefusedAndKeepsTheTarget()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task WriteFile_OverASymlinkedFile_IsRefusedAndKeepsTheTarget(CancellationToken cancellationToken)
     {
         // Arrange
         File.CreateSymbolicLink(Path.Combine(_root.Root, "link.txt"), _secretFile);
 
         // Act
-        var result = await new WriteFileTool().ExecuteAsync(TempRoot.Args(new { path = "link.txt", content = "overwritten" }), _root.Context, TestContext.Current.CancellationToken);
+        var result = await new WriteFileTool().ExecuteAsync(TempRoot.Args(new { path = "link.txt", content = "overwritten" }), _root.Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        (await File.ReadAllTextAsync(_secretFile, TestContext.Current.CancellationToken)).Should().Be(Secret);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(_secretFile, cancellationToken)).IsEqualTo(Secret);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task EditFile_ASymlinkedFile_IsRefusedAndKeepsTheTarget()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task EditFile_ASymlinkedFile_IsRefusedAndKeepsTheTarget(CancellationToken cancellationToken)
     {
         // Arrange
         File.CreateSymbolicLink(Path.Combine(_root.Root, "link.txt"), _secretFile);
@@ -81,15 +89,17 @@ public sealed class PathEscapeTests : IDisposable
         var result = await new EditFileTool().ExecuteAsync(
             TempRoot.Args(new { path = "link.txt", old_string = "top", new_string = "changed" }),
             _root.Context,
-            TestContext.Current.CancellationToken);
+            cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        (await File.ReadAllTextAsync(_secretFile, TestContext.Current.CancellationToken)).Should().Be(Secret);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(_secretFile, cancellationToken)).IsEqualTo(Secret);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_ChainOfSymlinks_IsFollowedToTheEndAndRefused()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_ChainOfSymlinks_IsFollowedToTheEndAndRefused()
     {
         // Arrange
         var second = Path.Combine(_root.Root, "second");
@@ -100,12 +110,14 @@ public sealed class PathEscapeTests : IDisposable
         var ok = _root.Context.TryResolve("first/secret.txt", out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Contain("outside");
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).Contains("outside");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_RelativeSymlinkTarget_IsRefused()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_RelativeSymlinkTarget_IsRefused()
     {
         // Arrange
         var relative = Path.GetRelativePath(_root.Root, _outside.Root);
@@ -115,11 +127,13 @@ public sealed class PathEscapeTests : IDisposable
         var ok = _root.Context.TryResolve("link/secret.txt", out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_SymlinkLoop_IsRefusedWithoutHanging()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_SymlinkLoop_IsRefusedWithoutHanging()
     {
         // Arrange
         var a = Path.Combine(_root.Root, "a");
@@ -131,11 +145,13 @@ public sealed class PathEscapeTests : IDisposable
         var ok = _root.Context.TryResolve("a/file.txt", out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_DotDotAfterASymlink_IsResolvedFromTheLinkNotItsTarget()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_DotDotAfterASymlink_IsResolvedFromTheLinkNotItsTarget()
     {
         // Arrange
         var deep = Directory.CreateDirectory(Path.Combine(_outside.Root, "deep", "deeper"));
@@ -146,50 +162,52 @@ public sealed class PathEscapeTests : IDisposable
         var ok = _root.Context.TryResolve("link/../notes.txt", out var full, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        full.Should().Be(Path.Combine(RootedPath.CanonicalRoot(_root.Root), "notes.txt"));
+        await Assert.That(ok).IsTrue();
+        await Assert.That(full).IsEqualTo(Path.Combine(RootedPath.CanonicalRoot(_root.Root), "notes.txt"));
     }
 
-    [Theory]
-    [InlineData("../outside.txt")]
-    [InlineData("a/../../outside.txt")]
-    [InlineData("a/./b/../../../outside.txt")]
-    [InlineData("./../outside.txt")]
-    public void TryResolve_DotDotSegmentsThatLeave_AreRefused(string input)
+    [Test]
+    [Arguments("../outside.txt")]
+    [Arguments("a/../../outside.txt")]
+    [Arguments("a/./b/../../../outside.txt")]
+    [Arguments("./../outside.txt")]
+    public async Task TryResolve_DotDotSegmentsThatLeave_AreRefused(string input)
     {
         // Act
         var ok = _root.Context.TryResolve(input, out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Theory]
-    [InlineData("~/secret.txt")]
-    [InlineData("$HOME/secret.txt")]
-    [InlineData("%2e%2e/secret.txt")]
-    public void TryResolve_ShellOrUrlSyntax_IsTakenLiterallyInsideTheFolder(string input)
+    [Test]
+    [Arguments("~/secret.txt")]
+    [Arguments("$HOME/secret.txt")]
+    [Arguments("%2e%2e/secret.txt")]
+    public async Task TryResolve_ShellOrUrlSyntax_IsTakenLiterallyInsideTheFolder(string input)
     {
         // Act
         var ok = _root.Context.TryResolve(input, out var full, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        RootedPath.IsInside(_root.Root, full).Should().BeTrue();
+        await Assert.That(ok).IsTrue();
+        await Assert.That(RootedPath.IsInside(_root.Root, full)).IsTrue();
     }
 
-    [Fact(Skip = "Junctions exist only on Windows.", SkipUnless = nameof(IsWindows))]
-    public void TryResolve_JunctionLeadingOut_IsRefused()
+    [Test]
+
+    [SkipUnless("Junctions exist only on Windows.", nameof(IsWindows))]
+    public async Task TryResolve_JunctionLeadingOut_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
         var junction = Path.Combine(_root.Root, "junction");
-        using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junction}\" \"{_outside.Root}\"")
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/c mklink /J \"{junction}\" \"{_outside.Root}\"")
         {
             CreateNoWindow = true,
             RedirectStandardOutput = true,
         })!;
-        process.WaitForExit();
-        process.ExitCode.Should().Be(0);
+        await process.WaitForExitAsync(cancellationToken);
+        await Assert.That(process.ExitCode).IsEqualTo(0);
 
         try
         {
@@ -198,14 +216,14 @@ public sealed class PathEscapeTests : IDisposable
             var file = _root.Context.TryResolve("junction/secret.txt", out _, out _);
 
             // Assert
-            folder.Should().BeFalse();
-            file.Should().BeFalse();
+            await Assert.That(folder).IsFalse();
+            await Assert.That(file).IsFalse();
         }
         finally
         {
             Directory.Delete(junction);
         }
 
-        File.ReadAllText(_secretFile).Should().Be(Secret);
+        await Assert.That(await File.ReadAllTextAsync(_secretFile, cancellationToken)).IsEqualTo(Secret);
     }
 }

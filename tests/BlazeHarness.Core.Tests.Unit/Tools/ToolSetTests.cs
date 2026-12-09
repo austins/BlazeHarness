@@ -6,22 +6,22 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class ToolSetTests
+internal sealed class ToolSetTests
 {
     private readonly ToolContext _context = new(Path.GetTempPath());
 
-    [Fact]
-    public void Constructor_DuplicateNames_Throws()
+    [Test]
+    public async Task Constructor_DuplicateNames_Throws()
     {
         // Act
         var act = () => new ToolSet([new ReadFileTool(), new ReadFileTool()], _context, TimeProvider.System);
 
         // Assert
-        act.Should().Throw<ArgumentException>().WithMessage("*read_file*");
+        await Assert.That(act).Throws<ArgumentException>().WithMessageMatching("*read_file*");
     }
 
-    [Fact]
-    public void With_ExtraTools_AreOfferedAfterTheExistingOnes()
+    [Test]
+    public async Task With_ExtraTools_AreOfferedAfterTheExistingOnes()
     {
         // Arrange
         var sut = new ToolSet([new ReadFileTool()], _context, TimeProvider.System);
@@ -30,14 +30,14 @@ public sealed class ToolSetTests
         var more = sut.With([Named("extra_one"), Named("extra_two")]);
 
         // Assert
-        more.Tools.Select(t => t.Name).Should().Equal("read_file", "extra_one", "extra_two");
-        more.Declarations.Should().HaveCount(3);
-        more.Context.Should().BeSameAs(sut.Context);
-        sut.Tools.Should().HaveCount(1);
+        await Assert.That(more.Tools.Select(t => t.Name)).IsEquivalentTo(["read_file", "extra_one", "extra_two"], CollectionOrdering.Matching);
+        await Assert.That(more.Declarations).Count().IsEqualTo(3);
+        await Assert.That(more.Context).IsSameReferenceAs(sut.Context);
+        await Assert.That(sut.Tools).Count().IsEqualTo(1);
     }
 
-    [Fact]
-    public void With_ExtraTools_ReusesTheExistingDeclarations()
+    [Test]
+    public async Task With_ExtraTools_ReusesTheExistingDeclarations()
     {
         // Arrange
         var sut = new ToolSet([new ReadFileTool()], _context, TimeProvider.System);
@@ -46,12 +46,12 @@ public sealed class ToolSetTests
         var more = sut.With([Named("extra_one")]);
 
         // Assert
-        more.Declarations[0].Should().BeSameAs(sut.Declarations[0]);
-        more.Declarations.Select(d => d.Name).Should().Equal("read_file", "extra_one");
+        await Assert.That(more.Declarations[0]).IsSameReferenceAs(sut.Declarations[0]);
+        await Assert.That(more.Declarations.Select(d => d.Name)).IsEquivalentTo(["read_file", "extra_one"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void With_NameAlreadyTaken_KeepsTheExistingToolAndSkipsTheNewOne()
+    [Test]
+    public async Task With_NameAlreadyTaken_KeepsTheExistingToolAndSkipsTheNewOne()
     {
         // Arrange
         var sut = new ToolSet([new ReadFileTool()], _context, TimeProvider.System);
@@ -60,43 +60,44 @@ public sealed class ToolSetTests
         var more = sut.With([Named("read_file"), Named("fresh"), Named("fresh")]);
 
         // Assert
-        more.Tools.Select(t => t.Name).Should().Equal("read_file", "fresh");
-        more.Find("read_file").Should().BeOfType<ReadFileTool>();
+        await Assert.That(more.Tools.Select(t => t.Name)).IsEquivalentTo(["read_file", "fresh"], CollectionOrdering.Matching);
+        await Assert.That(more.Find("read_file")).IsTypeOf<ReadFileTool>();
     }
 
-    [Fact]
-    public void With_NothingNew_ReturnsTheSameSet()
+    [Test]
+    public async Task With_NothingNew_ReturnsTheSameSet()
     {
         // Arrange
         var sut = new ToolSet([new ReadFileTool()], _context, TimeProvider.System);
 
         // Assert
-        sut.With([]).Should().BeSameAs(sut);
+        await Assert.That(sut.With([])).IsSameReferenceAs(sut);
     }
 
-    [Fact]
-    public void Declarations_BuiltInTools_HaveNamesAndSchemas()
+    [Test]
+    public async Task Declarations_BuiltInTools_HaveNamesAndSchemas()
     {
         // Act
         var sut = new ToolSet([new ReadFileTool(), new WriteFileTool(), new EditFileTool(), new ListFilesTool(), new SearchFilesTool()], _context, TimeProvider.System);
 
         // Assert
-        sut.Declarations.Select(d => d.Name).Should().Equal("read_file", "write_file", "edit_file", "list_files", "search_files");
-        sut.Tools.Select(t => JsonElement.Parse(t.InputSchema).GetProperty("type").GetString()).Should().AllBe("object");
+        await Assert.That(sut.Declarations.Select(d => d.Name)).IsEquivalentTo(["read_file", "write_file", "edit_file", "list_files", "search_files"], CollectionOrdering.Matching);
+        await Assert.That(sut.Tools.Select(t => JsonElement.Parse(t.InputSchema).GetProperty("type").GetString())).All(type => type == "object");
     }
 
-    [Fact]
-    public void Limit_LongText_IsCutWithANote()
+    [Test]
+    public async Task Limit_LongText_IsCutWithANote()
     {
         // Act
         var result = ToolSet.Limit(new string('a', ToolSet.MaxOutputCharacters + 25));
 
         // Assert
-        result.Should().StartWith(new string('a', ToolSet.MaxOutputCharacters)).And.EndWith("[Output cut: 25 more characters were left out.]");
+        await Assert.That(result).StartsWith(new string('a', ToolSet.MaxOutputCharacters));
+        await Assert.That(result).EndsWith("[Output cut: 25 more characters were left out.]");
     }
 
-    [Fact]
-    public void Limit_CutInsideASurrogatePair_KeepsTheTextValid()
+    [Test]
+    public async Task Limit_CutInsideASurrogatePair_KeepsTheTextValid()
     {
         // Arrange
         var text = new string('a', ToolSet.MaxOutputCharacters - 1) + "😀tail";
@@ -105,49 +106,49 @@ public sealed class ToolSetTests
         var result = ToolSet.Limit(text);
 
         // Assert
-        result.Should().NotContain("\uD83D");
+        await Assert.That(result).DoesNotContain("\uD83D");
     }
 
-    [Fact]
-    public void Limit_ShortText_IsUnchanged()
+    [Test]
+    public async Task Limit_ShortText_IsUnchanged()
     {
         // Act
         var result = ToolSet.Limit("short");
 
         // Assert
-        result.Should().Be("short");
+        await Assert.That(result).IsEqualTo("short");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_BadArguments_BecomesAnErrorResult()
+    [Test]
+    public async Task ExecuteAsync_BadArguments_BecomesAnErrorResult(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ToolSet([new ReadFileTool()], _context, TimeProvider.System);
 
         // Act
-        var missing = await sut.ExecuteAsync(sut.Find("read_file")!, "{}", TestContext.Current.CancellationToken);
-        var broken = await sut.ExecuteAsync(sut.Find("read_file")!, "{oops", TestContext.Current.CancellationToken);
+        var missing = await sut.ExecuteAsync(sut.Find("read_file")!, "{}", cancellationToken);
+        var broken = await sut.ExecuteAsync(sut.Find("read_file")!, "{oops", cancellationToken);
 
         // Assert
-        missing.Should().Be(ToolResult.Error("The 'path' argument is required."));
-        broken.IsError.Should().BeTrue();
+        await Assert.That(missing).IsEqualTo(ToolResult.Error("The 'path' argument is required."));
+        await Assert.That(broken.IsError).IsTrue();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_IoFailure_BecomesAnErrorResult()
+    [Test]
+    public async Task ExecuteAsync_IoFailure_BecomesAnErrorResult(CancellationToken cancellationToken)
     {
         // Arrange
-        var sut = new ToolSet([Tool(TimeSpan.FromSeconds(5), _ => throw new IOException("disk on fire"))], _context, TimeProvider.System);
+        var sut = new ToolSet([Tool(TimeSpan.FromSeconds(5), (_, _, _) => throw new IOException("disk on fire"))], _context, TimeProvider.System);
 
         // Act
-        var result = await sut.ExecuteAsync(sut.Tools[0], "{}", TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(sut.Tools[0], "{}", cancellationToken);
 
         // Assert
-        result.Should().Be(ToolResult.Error("disk on fire"));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("disk on fire"));
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ToolRunsTooLong_IsStoppedWithATimeoutResult()
+    [Test]
+    public async Task ExecuteAsync_ToolRunsTooLong_IsStoppedWithATimeoutResult(CancellationToken cancellationToken)
     {
         // Arrange
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -155,17 +156,17 @@ public sealed class ToolSetTests
         var sut = new ToolSet([Hanging(TimeSpan.FromSeconds(5), started)], _context, time);
 
         // Act
-        var run = sut.ExecuteAsync(sut.Tools[0], "{}", TestContext.Current.CancellationToken);
+        var run = sut.ExecuteAsync(sut.Tools[0], "{}", cancellationToken);
         await started.Task.Bounded();
         time.Advance(TimeSpan.FromSeconds(6));
         var result = await run.Bounded();
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("took longer");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("took longer");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_CallerCancels_Throws()
     {
         // Arrange
@@ -173,55 +174,55 @@ public sealed class ToolSetTests
         var cancelled = new CancellationToken(canceled: true);
 
         // Act
-        var act = () => sut.ExecuteAsync(sut.Tools[0], "{}", cancelled);
+        Func<Task<ToolResult?>> act = async () => await sut.ExecuteAsync(sut.Tools[0], "{}", cancelled);
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        await Assert.That(act).Throws<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_HugeOutput_IsLimited()
+    [Test]
+    public async Task ExecuteAsync_HugeOutput_IsLimited(CancellationToken cancellationToken)
     {
         // Arrange
-        var sut = new ToolSet([Tool(TimeSpan.FromSeconds(5), _ => Task.FromResult(ToolResult.Ok(new string('x', ToolSet.MaxOutputCharacters * 2))))], _context, TimeProvider.System);
+        var sut = new ToolSet([Tool(TimeSpan.FromSeconds(5), (_, _, _) => Task.FromResult(ToolResult.Ok(new string('x', ToolSet.MaxOutputCharacters * 2))))], _context, TimeProvider.System);
 
         // Act
-        var result = await sut.ExecuteAsync(sut.Tools[0], "{}", TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(sut.Tools[0], "{}", cancellationToken);
 
         // Assert
-        result.Output.Length.Should().BeLessThan(ToolSet.MaxOutputCharacters + 100);
+        await Assert.That(result.Output.Length).IsLessThan(ToolSet.MaxOutputCharacters + 100);
     }
 
-    [Fact]
-    public void Summarize_UnreadableArguments_IsEmpty()
+    [Test]
+    public async Task Summarize_UnreadableArguments_IsEmpty()
     {
         // Act
         var result = ToolSet.Summarize(new ReadFileTool(), "{oops");
 
         // Assert
-        result.Should().BeEmpty();
+        await Assert.That(result).IsEmpty();
     }
 
-    [Fact]
-    public void Summarize_PathArgument_IsThePath()
+    [Test]
+    public async Task Summarize_PathArgument_IsThePath()
     {
         // Act
         var result = ToolSet.Summarize(new ReadFileTool(), """{"path":"src/a.cs"}""");
 
         // Assert
-        result.Should().Be("src/a.cs");
+        await Assert.That(result).IsEqualTo("src/a.cs");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ToolBlockedInSynchronousIo_IsAbandonedWhenTheCallerCancels()
+    [Test]
+    public async Task ExecuteAsync_ToolBlockedInSynchronousIo_IsAbandonedWhenTheCallerCancels(CancellationToken cancellationToken)
     {
         // Arrange
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new ManualResetEventSlim();
-        var blocking = Tool(TimeSpan.FromMinutes(1), _ =>
+        var blocking = Tool(TimeSpan.FromMinutes(1), (_, _, token) =>
         {
             started.SetResult();
-            release.Wait(TestContext.Current.CancellationToken);
+            release.Wait(cancellationToken);
             return Task.FromResult(ToolResult.Ok("late"));
         });
         var sut = new ToolSet([blocking], _context, TimeProvider.System);
@@ -229,14 +230,14 @@ public sealed class ToolSetTests
         try
         {
             var call = sut.ExecuteAsync(sut.Tools[0], "{}", cancel.Token);
-            await started.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+            await started.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
 
             // Act
             await cancel.CancelAsync();
-            var act = () => call.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+            Func<Task<ToolResult?>> act = async () => await call.WaitAsync(TestTimeouts.Default, cancellationToken);
 
             // Assert
-            await act.Should().ThrowAsync<OperationCanceledException>();
+            await Assert.That(act).Throws<OperationCanceledException>();
         }
         finally
         {
@@ -246,31 +247,31 @@ public sealed class ToolSetTests
         }
     }
 
-    private static ITool Tool(TimeSpan timeout, Func<CancellationToken, Task<ToolResult>> run)
+    private static ITool Tool(TimeSpan timeout, Func<ToolArguments, ToolContext, CancellationToken, Task<ToolResult>> run)
     {
-        var tool = Substitute.For<ITool>();
+        var tool = ITool.Mock();
         tool.Name.Returns("fake");
         tool.Description.Returns("A fake tool.");
         tool.InputSchema.Returns("""{"type":"object"}""");
         tool.IsReadOnly.Returns(true);
         tool.Timeout.Returns(timeout);
-        tool.Summarize(Arg.Any<JsonElement>()).Returns(string.Empty);
-        tool.ExecuteAsync(Arg.Any<ToolArguments>(), Arg.Any<ToolContext>(), Arg.Any<CancellationToken>()).Returns(call => run(call.Arg<CancellationToken>()));
-        return tool;
+        tool.Summarize(Any<JsonElement>()).Returns(string.Empty);
+        tool.ExecuteAsync(Any<ToolArguments>(), Any<ToolContext>(), Any<CancellationToken>()).Returns(run);
+        return tool.Object;
     }
 
     private static ITool Named(string name)
     {
-        var tool = Substitute.For<ITool>();
+        var tool = ITool.Mock();
         tool.Name.Returns(name);
         tool.Description.Returns("A fake tool.");
         tool.InputSchema.Returns("""{"type":"object"}""");
-        return tool;
+        return tool.Object;
     }
 
     private static ITool Hanging(TimeSpan timeout, TaskCompletionSource? started)
     {
-        return Tool(timeout, async token =>
+        return Tool(timeout, async (_, _, token) =>
         {
             started?.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, token);

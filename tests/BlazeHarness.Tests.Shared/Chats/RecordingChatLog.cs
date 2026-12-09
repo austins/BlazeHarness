@@ -13,6 +13,7 @@ public sealed class RecordingChatLog : IChatLog
     public Exception? FailWith { get; set; }
 
     /// <summary>Gets a copy of the saved events.</summary>
+#pragma warning disable S2365 // A locked snapshot is the point: callers read a stable list while the fake keeps appending.
     public IReadOnlyList<ChatEvent> Events
     {
         get
@@ -23,6 +24,7 @@ public sealed class RecordingChatLog : IChatLog
             }
         }
     }
+#pragma warning restore S2365
 
     /// <inheritdoc />
     public Task AppendAsync(IReadOnlyCollection<ChatEvent> events, CancellationToken cancellationToken = default)

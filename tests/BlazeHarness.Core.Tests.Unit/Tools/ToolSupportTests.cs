@@ -2,34 +2,34 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class ToolSupportTests
+internal sealed class ToolSupportTests
 {
-    [Theory]
-    [InlineData(new byte[] { 0xEF, 0xBB, 0xBF, 0x61 })]
-    [InlineData(new byte[] { 0xFF, 0xFE, 0x61, 0x00 })]
-    [InlineData(new byte[] { 0xFE, 0xFF, 0x00, 0x61 })]
-    [InlineData(new byte[] { 0x00, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x61 })]
-    public void LooksBinary_TextWithAByteOrderMark_IsText(byte[] bytes)
+    [Test]
+    [Arguments(new byte[] { 0xEF, 0xBB, 0xBF, 0x61 })]
+    [Arguments(new byte[] { 0xFF, 0xFE, 0x61, 0x00 })]
+    [Arguments(new byte[] { 0xFE, 0xFF, 0x00, 0x61 })]
+    [Arguments(new byte[] { 0x00, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, 0x61 })]
+    public async Task LooksBinary_TextWithAByteOrderMark_IsText(byte[] bytes)
     {
         // Act
         var result = ToolSupport.LooksBinary(bytes);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void LooksBinary_ZeroByteWithoutAByteOrderMark_IsBinary()
+    [Test]
+    public async Task LooksBinary_ZeroByteWithoutAByteOrderMark_IsBinary()
     {
         // Act
         var result = ToolSupport.LooksBinary([0x61, 0x00, 0x62]);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void LooksBinary_ZeroByteBeyondTheSample_IsText()
+    [Test]
+    public async Task LooksBinary_ZeroByteBeyondTheSample_IsText()
     {
         // Arrange
         var bytes = new byte[9000];
@@ -40,6 +40,6 @@ public sealed class ToolSupportTests
         var result = ToolSupport.LooksBinary(bytes);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 }

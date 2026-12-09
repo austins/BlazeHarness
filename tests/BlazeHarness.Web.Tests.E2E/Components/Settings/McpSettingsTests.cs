@@ -2,16 +2,16 @@ using BlazeHarness.Core.Mcp.Config;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Settings;
 
-public sealed class McpSettingsTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class McpSettingsTests : TestBase
 {
-    [Fact]
-    public async Task Server_Expanded_ShowsControlsAndKeepsTheEnabledSwitchVisible()
+    [Test]
+    public async Task Server_Expanded_ShowsControlsAndKeepsTheEnabledSwitchVisible(CancellationToken cancellationToken)
     {
         // Arrange
         var config = Factory.Services.GetRequiredService<McpConfigFile>();
         await config.SaveAsync(
             """{"mcpServers":{"example":{"url":"https://example.com/mcp","disabled":true}}}""",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         await LaunchAsync();
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Settings", Exact = true }).ClickAsync();
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "MCP servers", Exact = true }).ClickAsync();

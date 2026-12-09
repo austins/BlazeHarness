@@ -2,11 +2,12 @@ using BlazeHarness.Core.Diff;
 using BlazeHarness.Core.Permissions;
 using BlazeHarness.Core.Tools;
 using BlazeHarness.Core.Tools.Files;
+using BlazeHarness.Tests.Shared;
 using System.Runtime.Versioning;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 
-public sealed class WriteFileToolTests : IDisposable
+internal sealed class WriteFileToolTests : IDisposable
 {
     private readonly TempRoot _root = new();
     private readonly WriteFileTool _sut = new();
@@ -18,18 +19,18 @@ public sealed class WriteFileToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_NewFileInNewFolders_CreatesIt()
     {
         // Act
         var result = await RunAsync(new { path = "a/b/new.txt", content = "hello\nworld\n" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("Created a/b/new.txt (2 lines, 12 bytes)."));
-        _root.Read("a/b/new.txt").Should().Be("hello\nworld\n");
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("Created a/b/new.txt (2 lines, 12 bytes)."));
+        await Assert.That(_root.Read("a/b/new.txt")).IsEqualTo("hello\nworld\n");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ExistingFile_ReplacesItAndLeavesNoTemporaryFile()
     {
         // Arrange
@@ -39,12 +40,12 @@ public sealed class WriteFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt", content = "new" });
 
         // Assert
-        result.Output.Should().StartWith("Replaced a.txt");
-        _root.Read("a.txt").Should().Be("new");
-        Directory.GetFileSystemEntries(_root.Root).Should().ContainSingle();
+        await Assert.That(result.Output).StartsWith("Replaced a.txt");
+        await Assert.That(_root.Read("a.txt")).IsEqualTo("new");
+        await Assert.That(Directory.GetFileSystemEntries(_root.Root)).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ExistingCrlfFileAndLfContent_KeepsCrlf()
     {
         // Arrange
@@ -54,10 +55,10 @@ public sealed class WriteFileToolTests : IDisposable
         await RunAsync(new { path = "win.txt", content = "a\nb\nc\n" });
 
         // Assert
-        _root.Read("win.txt").Should().Be("a\r\nb\r\nc\r\n");
+        await Assert.That(_root.Read("win.txt")).IsEqualTo("a\r\nb\r\nc\r\n");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ExistingLfFileAndCrlfContent_WritesTheContentAsGiven()
     {
         // Arrange
@@ -67,34 +68,36 @@ public sealed class WriteFileToolTests : IDisposable
         await RunAsync(new { path = "unix.txt", content = "a\r\nb\r\n" });
 
         // Assert
-        _root.Read("unix.txt").Should().Be("a\r\nb\r\n");
+        await Assert.That(_root.Read("unix.txt")).IsEqualTo("a\r\nb\r\n");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_NewFile_UsesTheLineEndingsGiven()
     {
         // Act
         await RunAsync(new { path = "new.txt", content = "a\nb\n" });
 
         // Assert
-        _root.Read("new.txt").Should().Be("a\nb\n");
+        await Assert.That(_root.Read("new.txt")).IsEqualTo("a\nb\n");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_ExistingFileWithBom_KeepsTheBom()
+    [Test]
+    public async Task ExecuteAsync_ExistingFileWithBom_KeepsTheBom(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllBytesAsync(Path.Combine(_root.Root, "bom.txt"), [0xEF, 0xBB, 0xBF, (byte)'a'], TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(Path.Combine(_root.Root, "bom.txt"), [0xEF, 0xBB, 0xBF, (byte)'a'], cancellationToken);
 
         // Act
         await RunAsync(new { path = "bom.txt", content = "b" });
 
         // Assert
-        (await File.ReadAllBytesAsync(Path.Combine(_root.Root, "bom.txt"), TestContext.Current.CancellationToken))
-            .Should().Equal(0xEF, 0xBB, 0xBF, (byte)'b');
+        byte[] expected = [0xEF, 0xBB, 0xBF, (byte)'b'];
+        await Assert.That(await File.ReadAllBytesAsync(Path.Combine(_root.Root, "bom.txt"), cancellationToken)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact(Skip = "Unix file modes only.", SkipWhen = nameof(IsWindows))]
+    [Test]
+
+    [SkipWhen("Unix file modes only.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
     public async Task ExecuteAsync_ExistingExecutable_KeepsItsPermissions()
     {
@@ -106,34 +109,34 @@ public sealed class WriteFileToolTests : IDisposable
         await RunAsync(new { path = "run.sh", content = "#!/bin/sh\necho hi\n" });
 
         // Assert
-        File.GetUnixFileMode(path).Should().HaveFlag(UnixFileMode.UserExecute);
+        await Assert.That(File.GetUnixFileMode(path)).HasFlag(UnixFileMode.UserExecute);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_EmptyContent_CreatesAnEmptyFile()
     {
         // Act
         var result = await RunAsync(new { path = "empty.txt", content = string.Empty });
 
         // Assert
-        result.Output.Should().Contain("0 lines, 0 bytes");
-        _root.Read("empty.txt").Should().BeEmpty();
+        await Assert.That(result.Output).Contains("0 lines, 0 bytes");
+        await Assert.That(_root.Read("empty.txt")).IsEmpty();
     }
 
-    [Theory]
-    [InlineData("../escape.txt")]
-    [InlineData("/etc/blazeharness-test.txt")]
+    [Test]
+    [Arguments("../escape.txt")]
+    [Arguments("/etc/blazeharness-test.txt")]
     public async Task ExecuteAsync_OutsideTheFolder_IsRefusedAndWritesNothing(string path)
     {
         // Act
         var result = await RunAsync(new { path, content = "x" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        File.Exists(Path.GetFullPath(Path.Combine(_root.Root, path))).Should().BeFalse();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(File.Exists(Path.GetFullPath(Path.Combine(_root.Root, path)))).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PathIsAFolder_IsAnError()
     {
         // Arrange
@@ -143,22 +146,22 @@ public sealed class WriteFileToolTests : IDisposable
         var result = await RunAsync(new { path = "dir", content = "x" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("is a folder");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("is a folder");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_MissingContent_ThrowsAnArgumentError()
     {
         // Act
-        var act = () => RunAsync(new { path = "a.txt" });
+        var act = async () => { await RunAsync(new { path = "a.txt" }); };
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void PreviewChange_ExistingFile_ComparesItWithTheNewContentWithoutWriting()
+    [Test]
+    public async Task PreviewChange_ExistingFile_ComparesItWithTheNewContentWithoutWriting()
     {
         // Arrange
         _root.Write("notes.txt", "first\r\nsecond\r\nthird");
@@ -167,27 +170,30 @@ public sealed class WriteFileToolTests : IDisposable
         var lines = Preview(new { path = "notes.txt", content = "first\nchanged\nthird" });
 
         // Assert
-        lines.Should().Equal(
-            new DiffLine(DiffKind.Same, "first"),
-            new DiffLine(DiffKind.Removed, "second"),
-            new DiffLine(DiffKind.Added, "changed"),
-            new DiffLine(DiffKind.Same, "third"));
-        _root.Read("notes.txt").Should().Be("first\r\nsecond\r\nthird");
+        await Assert.That(lines).IsEquivalentTo(
+            [
+                new DiffLine(DiffKind.Same, "first"),
+                new DiffLine(DiffKind.Removed, "second"),
+                new DiffLine(DiffKind.Added, "changed"),
+                new DiffLine(DiffKind.Same, "third"),
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(_root.Read("notes.txt")).IsEqualTo("first\r\nsecond\r\nthird");
     }
 
-    [Fact]
-    public void PreviewChange_NewFile_ShowsEveryLineAsAdded()
+    [Test]
+    public async Task PreviewChange_NewFile_ShowsEveryLineAsAdded()
     {
         // Act
         var lines = Preview(new { path = "sub/new.txt", content = "one\ntwo" });
 
         // Assert
-        lines.Should().Equal(new DiffLine(DiffKind.Added, "one"), new DiffLine(DiffKind.Added, "two"));
-        File.Exists(Path.Combine(_root.Root, "sub", "new.txt")).Should().BeFalse();
+        await Assert.That(lines).IsEquivalentTo([new DiffLine(DiffKind.Added, "one"), new DiffLine(DiffKind.Added, "two")], CollectionOrdering.Matching);
+        await Assert.That(File.Exists(Path.Combine(_root.Root, "sub", "new.txt"))).IsFalse();
     }
 
-    [Fact]
-    public void PreviewChange_BinaryFile_HasNoPreview()
+    [Test]
+    public async Task PreviewChange_BinaryFile_HasNoPreview()
     {
         // Arrange
         _root.Write("data.bin", [1, 0, 2, 0]);
@@ -196,11 +202,11 @@ public sealed class WriteFileToolTests : IDisposable
         var lines = Preview(new { path = "data.bin", content = "text" });
 
         // Assert
-        lines.Should().BeNull();
+        await Assert.That(lines).IsNull();
     }
 
-    [Fact]
-    public void PreviewChange_ProtectedFile_HasNoPreview()
+    [Test]
+    public async Task PreviewChange_ProtectedFile_HasNoPreview()
     {
         // Arrange
         var secret = _root.Write("secret.txt", "private");
@@ -210,17 +216,17 @@ public sealed class WriteFileToolTests : IDisposable
         var lines = ((IPreviewsChange)_sut).PreviewChange(TempRoot.Args(new { path = "secret.txt", content = "x" }), context);
 
         // Assert
-        lines.Should().BeNull();
+        await Assert.That(lines).IsNull();
     }
 
-    [Fact]
-    public void PreviewChange_ContentOverTheLimit_HasNoPreview()
+    [Test]
+    public async Task PreviewChange_ContentOverTheLimit_HasNoPreview()
     {
         // Act
         var lines = Preview(new { path = "big.txt", content = new string('x', WriteFileTool.MaxPreviewCharacters + 1) });
 
         // Assert
-        lines.Should().BeNull();
+        await Assert.That(lines).IsNull();
     }
 
     private IReadOnlyList<DiffLine>? Preview(object args)
@@ -230,6 +236,6 @@ public sealed class WriteFileToolTests : IDisposable
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

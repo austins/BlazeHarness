@@ -4,10 +4,10 @@ using DocumentFormat.OpenXml.Packaging;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content.Office;
 
-public sealed class PresentationTextReaderTests
+internal sealed class PresentationTextReaderTests
 {
-    [Fact]
-    public void Read_Slides_HaveTitleBodyAndNotes()
+    [Test]
+    public async Task Read_Slides_HaveTitleBodyAndNotes()
     {
         // Arrange
         var file = OfficeFiles.Presentation(
@@ -20,12 +20,12 @@ public sealed class PresentationTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("## Slide 1: Welcome\n\n- First point\n- Second point\n\nNotes: Say hello\n\n## Slide 2\n\n- Only body");
-        output.Headings.Should().Equal("## Slide 1: Welcome", "## Slide 2");
+        await Assert.That(output.ToString()).IsEqualTo("## Slide 1: Welcome\n\n- First point\n- Second point\n\nNotes: Say hello\n\n## Slide 2\n\n- Only body");
+        await Assert.That(output.Headings).IsEquivalentTo(["## Slide 1: Welcome", "## Slide 2"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Read_Table_BecomesMarkdownTable()
+    [Test]
+    public async Task Read_Table_BecomesMarkdownTable()
     {
         // Arrange
         var file = OfficeFiles.Presentation([new SlideSpec("Data", Table: [["A", "B"], ["1", "2"]])]);
@@ -34,11 +34,11 @@ public sealed class PresentationTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Contain("| A | B |\n| --- | --- |\n| 1 | 2 |");
+        await Assert.That(output.ToString()).Contains("| A | B |\n| --- | --- |\n| 1 | 2 |");
     }
 
-    [Fact]
-    public void Read_GroupedShape_IsReadToo()
+    [Test]
+    public async Task Read_GroupedShape_IsReadToo()
     {
         // Arrange
         var file = OfficeFiles.Presentation([new SlideSpec(Lines: ["Inside a group"], Grouped: true)]);
@@ -47,11 +47,11 @@ public sealed class PresentationTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Contain("- Inside a group");
+        await Assert.That(output.ToString()).Contains("- Inside a group");
     }
 
-    [Fact]
-    public void Read_NoSlides_WritesNothing()
+    [Test]
+    public async Task Read_NoSlides_WritesNothing()
     {
         // Arrange
         var file = OfficeFiles.Presentation([]);
@@ -60,7 +60,7 @@ public sealed class PresentationTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().BeEmpty();
+        await Assert.That(output.ToString()).IsEmpty();
     }
 
     private static OfficeTextBuilder Read(byte[] file)
@@ -68,7 +68,7 @@ public sealed class PresentationTextReaderTests
         using var stream = new MemoryStream(file);
         using var document = PresentationDocument.Open(stream, false);
         var output = new OfficeTextBuilder();
-        PresentationTextReader.Read(document, output, TestContext.Current.CancellationToken);
+        PresentationTextReader.Read(document, output, TestContext.Current!.Execution.CancellationToken);
         return output;
     }
 }

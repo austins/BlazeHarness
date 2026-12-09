@@ -9,7 +9,7 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Integration.Permissions;
 
-public sealed class PermissionEngineTests : IDisposable
+internal sealed class PermissionEngineTests : IDisposable
 {
     /// <summary>
     /// The shared empty background job registry for permission checks.
@@ -35,19 +35,19 @@ public sealed class PermissionEngineTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Evaluate_ReadInsideTheFolder_Allows()
+    [Test]
+    public async Task Evaluate_ReadInsideTheFolder_Allows()
     {
         // Act
         var decision = Evaluate(new ReadFileTool(), new { path = "a.txt" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.AllowOutside.Should().BeFalse();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.AllowOutside).IsFalse();
     }
 
-    [Fact]
-    public void Evaluate_ToolWithoutPathsOrCommands_Allows()
+    [Test]
+    public async Task Evaluate_ToolWithoutPathsOrCommands_Allows()
     {
         // Arrange
         var attachments = new Core.Attachments.ChatAttachments(_root.Root);
@@ -57,20 +57,20 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadAttachmentTool(attachments), new { id = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Theory]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.NeverAsk)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
-    public void Evaluate_UpdateTodos_AllowsAtEveryLevel(AccessLevel access, ApprovalMode approvals)
+    [Test]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.NeverAsk)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
+    public async Task Evaluate_UpdateTodos_AllowsAtEveryLevel(AccessLevel access, ApprovalMode approvals)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(access, approvals);
@@ -79,11 +79,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new TodoTool(), new { items = new[] { new { text = "a", status = "pending" } } });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_UpdateTodosWithRules_IgnoresRulesThatMatchOtherTargets()
+    [Test]
+    public async Task Evaluate_UpdateTodosWithRules_IgnoresRulesThatMatchOtherTargets()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst);
@@ -97,23 +97,23 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new TodoTool(), new { items = new[] { new { text = ".env", status = "pending" } } });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_ReadFileOutsideTheFolder_AsksAndKeysByThatFile()
+    [Test]
+    public async Task Evaluate_ReadFileOutsideTheFolder_AsksAndKeysByThatFile()
     {
         // Act
         var decision = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.AllowOutside.Should().BeTrue();
-        decision.GrantKey.Should().Be("file:" + Path.Combine(RootedPath.CanonicalRoot(_temp.Root), "note.txt"));
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.AllowOutside).IsTrue();
+        await Assert.That(decision.GrantKey).IsEqualTo("file:" + Path.Combine(RootedPath.CanonicalRoot(_temp.Root), "note.txt"));
     }
 
-    [Fact]
-    public void Evaluate_ReadFileOutsideAfterGrant_AllowsThatFileOnly()
+    [Test]
+    public async Task Evaluate_ReadFileOutsideAfterGrant_AllowsThatFileOnly()
     {
         // Arrange
         var first = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
@@ -124,23 +124,23 @@ public sealed class PermissionEngineTests : IDisposable
         var sibling = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "other.txt") });
 
         // Assert
-        again.Should().Be(PermissionDecision.Allow with { AllowOutside = true });
-        sibling.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(again).IsEqualTo(PermissionDecision.Allow with { AllowOutside = true });
+        await Assert.That(sibling.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ReadFolderOutside_AsksAndKeysByFolder()
+    [Test]
+    public async Task Evaluate_ReadFolderOutside_AsksAndKeysByFolder()
     {
         // Act
         var decision = Evaluate(new ListFilesTool(), new { path = _temp.Root });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("dir:" + RootedPath.CanonicalRoot(_temp.Root));
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("dir:" + RootedPath.CanonicalRoot(_temp.Root));
     }
 
-    [Fact]
-    public void Evaluate_ReadFolderOutsideAfterGrant_AllowsThatFolderOnly()
+    [Test]
+    public async Task Evaluate_ReadFolderOutsideAfterGrant_AllowsThatFolderOnly()
     {
         // Arrange
         var first = Evaluate(new ListFilesTool(), new { path = _temp.Root });
@@ -151,14 +151,14 @@ public sealed class PermissionEngineTests : IDisposable
         var elsewhere = Evaluate(new ListFilesTool(), new { path = Path.GetTempPath() });
 
         // Assert
-        inside.Should().Be(PermissionDecision.Allow with { AllowOutside = true });
-        elsewhere.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(inside).IsEqualTo(PermissionDecision.Allow with { AllowOutside = true });
+        await Assert.That(elsewhere.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Theory]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
-    public void Evaluate_ReadOutsideWhenSettingsAllowIt_Allows(AccessLevel access, ApprovalMode approvals)
+    [Test]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
+    public async Task Evaluate_ReadOutsideWhenSettingsAllowIt_Allows(AccessLevel access, ApprovalMode approvals)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(access, approvals);
@@ -167,12 +167,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.AllowOutside.Should().BeTrue();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.AllowOutside).IsTrue();
     }
 
-    [Fact]
-    public void Evaluate_WriteInsideAskFirst_AsksAndCanBeRemembered()
+    [Test]
+    public async Task Evaluate_WriteInsideAskFirst_AsksAndCanBeRemembered()
     {
         // Act
         var decision = Evaluate(new WriteFileTool(), new { path = "a.txt", content = "x" });
@@ -180,13 +180,13 @@ public sealed class PermissionEngineTests : IDisposable
         var again = Evaluate(new WriteFileTool(), new { path = "b.txt", content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("tool:write_file");
-        again.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("tool:write_file");
+        await Assert.That(again.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_WriteInsideAutoApprove_Allows()
+    [Test]
+    public async Task Evaluate_WriteInsideAutoApprove_Allows()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove);
@@ -195,11 +195,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = "a.txt", content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_WriteWhenReadOnly_Denies()
+    [Test]
+    public async Task Evaluate_WriteWhenReadOnly_Denies()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.NeverAsk);
@@ -208,12 +208,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = "a.txt", content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
-        decision.Reason.Should().Contain("Read only");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(decision.Reason).Contains("Read only");
     }
 
-    [Fact]
-    public void Evaluate_WriteOutsideBelowUnrestricted_Denies()
+    [Test]
+    public async Task Evaluate_WriteOutsideBelowUnrestricted_Denies()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
@@ -222,11 +222,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "new.txt"), content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_WriteOutsideUnrestricted_AsksWithoutAGrantKey()
+    [Test]
+    public async Task Evaluate_WriteOutsideUnrestricted_AsksWithoutAGrantKey()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AskFirst);
@@ -235,13 +235,13 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "new.txt"), content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
-        decision.AllowOutside.Should().BeTrue();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
+        await Assert.That(decision.AllowOutside).IsTrue();
     }
 
-    [Fact]
-    public void Evaluate_WriteOutsideUnrestrictedNeverAsk_AllowsOutside()
+    [Test]
+    public async Task Evaluate_WriteOutsideUnrestrictedNeverAsk_AllowsOutside()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -250,12 +250,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "new.txt"), content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.AllowOutside.Should().BeTrue();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.AllowOutside).IsTrue();
     }
 
-    [Fact]
-    public void Evaluate_ReadInAReadableFolder_AllowsWithoutAsking()
+    [Test]
+    public async Task Evaluate_ReadInAReadableFolder_AllowsWithoutAsking()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst);
@@ -265,12 +265,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.AllowOutside.Should().BeTrue();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.AllowOutside).IsTrue();
     }
 
-    [Fact]
-    public void Evaluate_WriteInAReadableFolder_StillDenied()
+    [Test]
+    public async Task Evaluate_WriteInAReadableFolder_StillDenied()
     {
         // Arrange
         _sut.ReadableFolders = () => [_temp.Root];
@@ -279,11 +279,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "note.txt"), content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_ShellWithAReadableFolder_CarriesIt()
+    [Test]
+    public async Task Evaluate_ShellWithAReadableFolder_CarriesIt()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -293,13 +293,14 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.ShellReadFolders.Should().ContainSingle().Which.Should().Be(RootedPath.CanonicalRoot(_temp.Root));
+        var folder = await Assert.That(decision.ShellReadFolders).HasSingleItem();
+        await Assert.That(folder).IsEqualTo(RootedPath.CanonicalRoot(_temp.Root));
     }
 
-    [Theory]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
-    public void Evaluate_ProtectedPath_DeniesAtEveryLevel(AccessLevel access, ApprovalMode approvals)
+    [Test]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
+    public async Task Evaluate_ProtectedPath_DeniesAtEveryLevel(AccessLevel access, ApprovalMode approvals)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(access, approvals);
@@ -310,12 +311,14 @@ public sealed class PermissionEngineTests : IDisposable
         var write = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "note.txt"), content = "x" });
 
         // Assert
-        read.Verdict.Should().Be(PermissionVerdict.Deny);
-        write.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(read.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(write.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Evaluate_SymlinkIntoProtectedFolder_Denies()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Evaluate_SymlinkIntoProtectedFolder_Denies()
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "innocent"), _temp.Root);
@@ -325,11 +328,13 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = "innocent/note.txt" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Evaluate_SymlinkOutOfTheFolder_CountsAsOutside()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Evaluate_SymlinkOutOfTheFolder_CountsAsOutside()
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "link"), _temp.Root);
@@ -339,12 +344,12 @@ public sealed class PermissionEngineTests : IDisposable
         var write = Evaluate(new WriteFileTool(), new { path = "link/new.txt", content = "x" });
 
         // Assert
-        read.Verdict.Should().Be(PermissionVerdict.Ask);
-        write.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(read.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(write.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_DotDotEscape_CountsAsOutside()
+    [Test]
+    public async Task Evaluate_DotDotEscape_CountsAsOutside()
     {
         // Arrange
         var escape = "../" + Path.GetFileName(_temp.Root) + "/note.txt";
@@ -353,13 +358,13 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = escape });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Theory]
-    [InlineData(AccessLevel.ReadOnly)]
-    [InlineData(AccessLevel.WriteInFolder)]
-    public void Evaluate_ShellWithoutSandbox_DeniesAndExplainsWhy(AccessLevel access)
+    [Test]
+    [Arguments(AccessLevel.ReadOnly)]
+    [Arguments(AccessLevel.WriteInFolder)]
+    public async Task Evaluate_ShellWithoutSandbox_DeniesAndExplainsWhy(AccessLevel access)
     {
         // Arrange
         _sut.Sandbox = SandboxStatus.Unavailable("Intel Macs are not supported.");
@@ -369,14 +374,15 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
-        decision.Reason.Should().Contain("Intel Macs are not supported.").And.Contain("Unrestricted");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(decision.Reason).Contains("Intel Macs are not supported.");
+        await Assert.That(decision.Reason).Contains("Unrestricted");
     }
 
-    [Theory]
-    [InlineData(AccessLevel.ReadOnly, ShellMode.ReadOnly)]
-    [InlineData(AccessLevel.WriteInFolder, ShellMode.Writable)]
-    public void Evaluate_ShellWithSandbox_RunsConfinedToTheAccessLevel(AccessLevel access, ShellMode expected)
+    [Test]
+    [Arguments(AccessLevel.ReadOnly, ShellMode.ReadOnly)]
+    [Arguments(AccessLevel.WriteInFolder, ShellMode.Writable)]
+    public async Task Evaluate_ShellWithSandbox_RunsConfinedToTheAccessLevel(AccessLevel access, ShellMode expected)
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -386,12 +392,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.Shell.Should().Be(expected);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.Shell).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void Evaluate_ShellWithSandboxAskFirst_Asks()
+    [Test]
+    public async Task Evaluate_ShellWithSandboxAskFirst_Asks()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -400,16 +406,16 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("shell:ls");
-        decision.Shell.Should().Be(ShellMode.Writable);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("shell:ls");
+        await Assert.That(decision.Shell).IsEqualTo(ShellMode.Writable);
     }
 
-    [Theory]
-    [InlineData(ApprovalMode.AskFirst, PermissionVerdict.Ask)]
-    [InlineData(ApprovalMode.AutoApprove, PermissionVerdict.Allow)]
-    [InlineData(ApprovalMode.NeverAsk, PermissionVerdict.Allow)]
-    public void Evaluate_ShellUnrestricted_FollowsTheApprovalModeWithoutASandbox(ApprovalMode approvals, PermissionVerdict expected)
+    [Test]
+    [Arguments(ApprovalMode.AskFirst, PermissionVerdict.Ask)]
+    [Arguments(ApprovalMode.AutoApprove, PermissionVerdict.Allow)]
+    [Arguments(ApprovalMode.NeverAsk, PermissionVerdict.Allow)]
+    public async Task Evaluate_ShellUnrestricted_FollowsTheApprovalModeWithoutASandbox(ApprovalMode approvals, PermissionVerdict expected)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, approvals);
@@ -418,12 +424,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(expected);
-        decision.Shell.Should().Be(ShellMode.Unconfined);
+        await Assert.That(decision.Verdict).IsEqualTo(expected);
+        await Assert.That(decision.Shell).IsEqualTo(ShellMode.Unconfined);
     }
 
-    [Fact]
-    public void Evaluate_ShellUnrestrictedWithARefusedFilePath_SaysRefusedFilesAreInReach()
+    [Test]
+    public async Task Evaluate_ShellUnrestrictedWithARefusedFilePath_SaysRefusedFilesAreInReach()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AskFirst);
@@ -433,12 +439,13 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.Reason.Should().Contain("outside the sandbox").And.Contain("refuse");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.Reason).Contains("outside the sandbox");
+        await Assert.That(decision.Reason).Contains("refuse");
     }
 
-    [Fact]
-    public void Settings_BypassNotAllowed_ReadsAsTheSaferOptions()
+    [Test]
+    public async Task Settings_BypassNotAllowed_ReadsAsTheSaferOptions()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -448,11 +455,11 @@ public sealed class PermissionEngineTests : IDisposable
         var settings = _sut.Settings;
 
         // Assert
-        settings.Should().Be(new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove));
+        await Assert.That(settings).IsEqualTo(new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove));
     }
 
-    [Fact]
-    public void Evaluate_UnrestrictedWhileBypassNotAllowed_StillGuardsPathsOutsideTheFolder()
+    [Test]
+    public async Task Evaluate_UnrestrictedWhileBypassNotAllowed_StillGuardsPathsOutsideTheFolder()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -462,11 +469,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new WriteFileTool(), new { path = Path.Combine(_temp.Root, "new.txt"), content = "x" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_ShellAfterAnApprovedFolderRead_CarriesTheApprovedFolder()
+    [Test]
+    public async Task Evaluate_ShellAfterAnApprovedFolderRead_CarriesTheApprovedFolder()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -477,11 +484,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "cat note.txt" });
 
         // Assert
-        decision.ShellReadFolders.Should().ContainSingle().Which.Should().Be(RootedPath.CanonicalRoot(_temp.Root));
+        var folder = await Assert.That(decision.ShellReadFolders).HasSingleItem();
+        await Assert.That(folder).IsEqualTo(RootedPath.CanonicalRoot(_temp.Root));
     }
 
-    [Fact]
-    public void Evaluate_ShellAfterAnApprovedFileRead_CarriesNoFolder()
+    [Test]
+    public async Task Evaluate_ShellAfterAnApprovedFileRead_CarriesNoFolder()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -492,11 +500,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "cat note.txt" });
 
         // Assert
-        decision.ShellReadFolders.Should().BeEmpty();
+        await Assert.That(decision.ShellReadFolders).IsEmpty();
     }
 
-    [Fact]
-    public void Evaluate_ShellWithoutApprovedReads_CarriesNoFolders()
+    [Test]
+    public async Task Evaluate_ShellWithoutApprovedReads_CarriesNoFolders()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -505,11 +513,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.ShellReadFolders.Should().BeEmpty();
+        await Assert.That(decision.ShellReadFolders).IsEmpty();
     }
 
-    [Fact]
-    public void Evaluate_ShellGrant_AllowsOnlyThatCommand()
+    [Test]
+    public async Task Evaluate_ShellGrant_AllowsOnlyThatCommand()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -520,15 +528,15 @@ public sealed class PermissionEngineTests : IDisposable
         var other = Evaluate(NewShell(), new { command = "rm -rf x" });
 
         // Assert
-        same.Verdict.Should().Be(PermissionVerdict.Allow);
-        same.Shell.Should().Be(ShellMode.Writable);
-        other.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(same.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(same.Shell).IsEqualTo(ShellMode.Writable);
+        await Assert.That(other.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Theory]
-    [InlineData(ApprovalMode.AskFirst)]
-    [InlineData(ApprovalMode.AutoApprove)]
-    public void Evaluate_ForbiddenShellCommand_AsksUnderEveryApprovalModeThatAsks(ApprovalMode approvals)
+    [Test]
+    [Arguments(ApprovalMode.AskFirst)]
+    [Arguments(ApprovalMode.AutoApprove)]
+    public async Task Evaluate_ForbiddenShellCommand_AsksUnderEveryApprovalModeThatAsks(ApprovalMode approvals)
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -538,14 +546,14 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "echo ok && rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.Reason.Should().Contain("every time");
-        decision.GrantKey.Should().BeNull();
-        decision.Shell.Should().Be(ShellMode.Writable);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.Reason).Contains("every time");
+        await Assert.That(decision.GrantKey).IsNull();
+        await Assert.That(decision.Shell).IsEqualTo(ShellMode.Writable);
     }
 
-    [Fact]
-    public void Evaluate_ForbiddenShellCommandNeverAsk_Denies()
+    [Test]
+    public async Task Evaluate_ForbiddenShellCommandNeverAsk_Denies()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -555,12 +563,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "echo ok && rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
-        decision.Reason.Should().Contain("never asks");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(decision.Reason).Contains("never asks");
     }
 
-    [Fact]
-    public void Evaluate_ForbiddenShellCommandWithAllowRule_StillAsks()
+    [Test]
+    public async Task Evaluate_ForbiddenShellCommandWithAllowRule_StillAsks()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -570,12 +578,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
     }
 
-    [Fact]
-    public void Evaluate_ForbiddenShellCommandWithGrantForSameText_StillAsks()
+    [Test]
+    public async Task Evaluate_ForbiddenShellCommandWithGrantForSameText_StillAsks()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -585,11 +593,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ForbiddenShellCommandUnrestricted_FollowsTheApprovalMode()
+    [Test]
+    public async Task Evaluate_ForbiddenShellCommandUnrestricted_FollowsTheApprovalMode()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -598,12 +606,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.Shell.Should().Be(ShellMode.Unconfined);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.Shell).IsEqualTo(ShellMode.Unconfined);
     }
 
-    [Fact]
-    public void Evaluate_ForbiddenShellCommandWithEmptyList_Runs()
+    [Test]
+    public async Task Evaluate_ForbiddenShellCommandWithEmptyList_Runs()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -614,22 +622,22 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "rm -rf build" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_MalformedArguments_DoesNotThrow()
+    [Test]
+    public async Task Evaluate_MalformedArguments_DoesNotThrow()
     {
         // The tool parses the same text with the same parser and refuses it, so allowing here cannot run anything.
         // Act
         var decision = _sut.Evaluate(new ReadFileTool(), "{not json", _root.Context);
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_RefuseRuleOnACommand_DeniesEvenWhenUnrestricted()
+    [Test]
+    public async Task Evaluate_RefuseRuleOnACommand_DeniesEvenWhenUnrestricted()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk);
@@ -639,11 +647,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "git push origin main" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_AskRuleOnACommand_AsksUnderAutoApproveAndCannotBeRemembered()
+    [Test]
+    public async Task Evaluate_AskRuleOnACommand_AsksUnderAutoApproveAndCannotBeRemembered()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -654,12 +662,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "git push" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
     }
 
-    [Fact]
-    public void Evaluate_AskRuleOnACommandNeverAsk_Denies()
+    [Test]
+    public async Task Evaluate_AskRuleOnACommandNeverAsk_Denies()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -670,12 +678,13 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "git push" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
-        decision.Reason.Should().Contain("git push*").And.Contain("never asks");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(decision.Reason).Contains("git push*");
+        await Assert.That(decision.Reason).Contains("never asks");
     }
 
-    [Fact]
-    public void Evaluate_AllowRuleOnACommand_SkipsTheQuestionButStaysSandboxed()
+    [Test]
+    public async Task Evaluate_AllowRuleOnACommand_SkipsTheQuestionButStaysSandboxed()
     {
         // Arrange
         _sut.Sandbox = Available;
@@ -685,12 +694,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "git status" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.Shell.Should().Be(ShellMode.Writable);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.Shell).IsEqualTo(ShellMode.Writable);
     }
 
-    [Fact]
-    public void Evaluate_AllowRuleWithoutASandbox_StillDenies()
+    [Test]
+    public async Task Evaluate_AllowRuleWithoutASandbox_StillDenies()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.ShellCommand, PermissionVerdict.Allow, "*")];
@@ -699,11 +708,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(NewShell(), new { command = "ls" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_AllowRuleOnAProtectedPath_StillDenies()
+    [Test]
+    public async Task Evaluate_AllowRuleOnAProtectedPath_StillDenies()
     {
         // Arrange
         _sut.Sensitive = () => new SensitivePaths([_temp.Root]);
@@ -713,11 +722,11 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void Evaluate_AllowRuleOnAFileOutsideTheFolder_SkipsTheQuestionToRead()
+    [Test]
+    public async Task Evaluate_AllowRuleOnAFileOutsideTheFolder_SkipsTheQuestionToRead()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Allow, RootedPath.CanonicalRoot(_temp.Root).Replace('\\', '/') + "/**")];
@@ -726,12 +735,12 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = Path.Combine(_temp.Root, "note.txt") });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
-        decision.AllowOutside.Should().BeTrue();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(decision.AllowOutside).IsTrue();
     }
 
-    [Fact]
-    public void Evaluate_RefuseRuleOnAFilePath_DeniesAReadInsideTheFolder()
+    [Test]
+    public async Task Evaluate_RefuseRuleOnAFilePath_DeniesAReadInsideTheFolder()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "a.txt")];
@@ -740,20 +749,20 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new ReadFileTool(), new { path = "a.txt" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Theory]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.ReadOnly, ApprovalMode.NeverAsk)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.AutoApprove)]
-    [InlineData(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
-    public void Evaluate_AskUser_AllowsAtEveryLevel(AccessLevel access, ApprovalMode approvals)
+    [Test]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.ReadOnly, ApprovalMode.NeverAsk)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.AskFirst)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.AutoApprove)]
+    [Arguments(AccessLevel.Unrestricted, ApprovalMode.NeverAsk)]
+    public async Task Evaluate_AskUser_AllowsAtEveryLevel(AccessLevel access, ApprovalMode approvals)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(access, approvals);
@@ -767,7 +776,7 @@ public sealed class PermissionEngineTests : IDisposable
         var decision = Evaluate(new AskUserTool(), new { question = "Which?", options = "A,B" });
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
     private static ShellTool NewShell()

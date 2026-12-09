@@ -2,69 +2,69 @@ using BlazeHarness.Core.Mcp.Config;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Config;
 
-public sealed class McpVariablesTests
+internal sealed class McpVariablesTests
 {
     private static readonly Dictionary<string, string> Environment = new() { ["HOME"] = "/home/a", ["EMPTY"] = string.Empty, ["TOKEN"] = "t0k" };
 
-    [Theory]
-    [InlineData("plain", "plain")]
-    [InlineData("${HOME}/x", "/home/a/x")]
-    [InlineData("a${HOME}b${TOKEN}c", "a/home/ab" + "t0k" + "c")]
-    [InlineData("${MISSING:-fallback}", "fallback")]
-    [InlineData("${EMPTY:-fallback}", "fallback")]
-    [InlineData("${HOME:-fallback}", "/home/a")]
-    [InlineData("${MISSING:-}", "")]
-    [InlineData("${EMPTY}", "")]
-    [InlineData("${MISSING:-a:-b}", "a:-b")]
-    public void TryExpand_ReplacesReferences(string text, string expected)
+    [Test]
+    [Arguments("plain", "plain")]
+    [Arguments("${HOME}/x", "/home/a/x")]
+    [Arguments("a${HOME}b${TOKEN}c", "a/home/ab" + "t0k" + "c")]
+    [Arguments("${MISSING:-fallback}", "fallback")]
+    [Arguments("${EMPTY:-fallback}", "fallback")]
+    [Arguments("${HOME:-fallback}", "/home/a")]
+    [Arguments("${MISSING:-}", "")]
+    [Arguments("${EMPTY}", "")]
+    [Arguments("${MISSING:-a:-b}", "a:-b")]
+    public async Task TryExpand_ReplacesReferences(string text, string expected)
     {
         // Act
         var ok = McpVariables.TryExpand(text, Lookup, out var result, out var missing);
 
         // Assert
-        ok.Should().BeTrue();
-        result.Should().Be(expected);
-        missing.Should().BeNull();
+        await Assert.That(ok).IsTrue();
+        await Assert.That(result).IsEqualTo(expected);
+        await Assert.That(missing).IsNull();
     }
 
-    [Theory]
-    [InlineData("${")]
-    [InlineData("${}")]
-    [InlineData("${1A}")]
-    [InlineData("${a b}")]
-    [InlineData("$HOME")]
-    [InlineData("${HOME")]
-    [InlineData("$")]
-    public void TryExpand_NotAReference_IsLeftAsItIs(string text)
+    [Test]
+    [Arguments("${")]
+    [Arguments("${}")]
+    [Arguments("${1A}")]
+    [Arguments("${a b}")]
+    [Arguments("$HOME")]
+    [Arguments("${HOME")]
+    [Arguments("$")]
+    public async Task TryExpand_NotAReference_IsLeftAsItIs(string text)
     {
         // Act
         var ok = McpVariables.TryExpand(text, Lookup, out var result, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        result.Should().Be(text);
+        await Assert.That(ok).IsTrue();
+        await Assert.That(result).IsEqualTo(text);
     }
 
-    [Fact]
-    public void TryExpand_UnsetWithoutDefault_NamesTheVariable()
+    [Test]
+    public async Task TryExpand_UnsetWithoutDefault_NamesTheVariable()
     {
         // Act
         var ok = McpVariables.TryExpand("x ${HOME} ${NOPE} ${ALSO}", Lookup, out _, out var missing);
 
         // Assert
-        ok.Should().BeFalse();
-        missing.Should().Be("NOPE");
+        await Assert.That(ok).IsFalse();
+        await Assert.That(missing).IsEqualTo("NOPE");
     }
 
-    [Fact]
-    public void TryExpand_TheValueOfAVariable_IsNotExpandedAgain()
+    [Test]
+    public async Task TryExpand_TheValueOfAVariable_IsNotExpandedAgain()
     {
         // Act
         var ok = McpVariables.TryExpand("${A}", name => name == "A" ? "${B}" : "boom", out var result, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        result.Should().Be("${B}");
+        await Assert.That(ok).IsTrue();
+        await Assert.That(result).IsEqualTo("${B}");
     }
 
     private static string? Lookup(string name)

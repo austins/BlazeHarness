@@ -3,20 +3,20 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Unit.Secrets;
 
-public sealed class MacKeychainStoreTests
+internal sealed class MacKeychainStoreTests
 {
-    [Theory]
-    [InlineData("a\nadd-generic-password -s x")]
-    [InlineData("a\rb")]
-    public async Task SetAsync_ValueWithLineBreak_ThrowsBeforeRunningAnything(string value)
+    [Test]
+    [Arguments("a\nadd-generic-password -s x")]
+    [Arguments("a\rb")]
+    public async Task SetAsync_ValueWithLineBreak_ThrowsBeforeRunningAnything(string value, CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new MacKeychainStore();
 
         // Act
-        var act = async () => await sut.SetAsync("k", value, TestContext.Current.CancellationToken);
+        var act = async () => await sut.SetAsync("k", value, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await Assert.That(act).Throws<ArgumentException>();
     }
 }

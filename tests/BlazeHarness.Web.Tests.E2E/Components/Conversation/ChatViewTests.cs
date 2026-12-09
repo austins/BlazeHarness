@@ -4,24 +4,24 @@ using BlazeHarness.Core.Skills;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Conversation;
 
-public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class ChatViewTests : TestBase
 {
-    [Fact]
-    public async Task NewChat_Pickers_KeepChoicesAfterTheFirstMessage()
+    [Test]
+    public async Task NewChat_Pickers_KeepChoicesAfterTheFirstMessage(CancellationToken cancellationToken)
     {
         // Arrange
         var config = Factory.Services.GetRequiredService<McpConfigFile>();
         await config.SaveAsync(
             """{"mcpServers":{"example":{"url":"https://example.com/mcp","disabled":true}}}""",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         var skillFolder = ProjectFolder.Combine(".agents", "skills", "example-skill");
         Directory.CreateDirectory(skillFolder);
         await File.WriteAllTextAsync(
             Path.Combine(skillFolder, "SKILL.md"),
             "---\nname: example-skill\ndescription: A test skill\n---\nTest instructions.",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         Factory.Services.GetRequiredService<SkillCatalog>().Refresh();
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
 
         // Act
@@ -41,7 +41,7 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(Page.GetByLabel("example-skill", new PageGetByLabelOptions { Exact = true })).Not.ToBeCheckedAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task Send_Message_ShowsTheStreamedReply()
     {
         // Arrange
@@ -56,28 +56,28 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(Page.Locator("[data-role=assistant]")).ToHaveAttributeAsync("data-status", "done");
     }
 
-    [Theory]
-    [InlineData(1280, false)]
-    [InlineData(390, false)]
-    [InlineData(1280, true)]
-    [InlineData(390, true)]
-    public async Task ChatPickers_GloballyDisabledItemEnabled_ShowsChatOverride(int width, bool existingChat)
+    [Test]
+    [Arguments(1280, false)]
+    [Arguments(390, false)]
+    [Arguments(1280, true)]
+    [Arguments(390, true)]
+    public async Task ChatPickers_GloballyDisabledItemEnabled_ShowsChatOverride(int width, bool existingChat, CancellationToken cancellationToken)
     {
         // Arrange
         const string hint = "Disabled globally; enabled for this chat";
         var config = Factory.Services.GetRequiredService<McpConfigFile>();
         await config.SaveAsync(
             """{"mcpServers":{"example":{"url":"https://example.com/mcp","disabled":true}}}""",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         var skillFolder = ProjectFolder.Combine(".agents", "skills", "example-skill");
         Directory.CreateDirectory(skillFolder);
         await File.WriteAllTextAsync(
             Path.Combine(skillFolder, "SKILL.md"),
             "---\nname: example-skill\ndescription: A test skill\n---\nTest instructions.",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         var catalog = Factory.Services.GetRequiredService<SkillCatalog>();
-        await catalog.SetDisabledAsync("example-skill", true, TestContext.Current.CancellationToken);
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await catalog.SetDisabledAsync("example-skill", true, cancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await Page.SetViewportSizeAsync(width, 844);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
         if (existingChat)
@@ -112,9 +112,9 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
             await Expect(checkbox).ToBeCheckedAsync();
             await Expect(note).ToBeVisibleAsync();
             var noteBox = (await note.BoundingBoxAsync())!;
-            noteBox.X.Should().BeGreaterThanOrEqualTo(0);
-            (noteBox.X + noteBox.Width).Should().BeLessThanOrEqualTo(width);
-            (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+            await Assert.That(noteBox.X).IsGreaterThanOrEqualTo(0);
+            await Assert.That(noteBox.X + noteBox.Width).IsLessThanOrEqualTo(width);
+            await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
             await checkbox.UncheckAsync();
             await Expect(note).ToHaveCountAsync(0);
             await checkbox.CheckAsync();
@@ -122,8 +122,8 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
             await Page.Keyboard.PressAsync("Escape");
         }
 
-        config.Servers.Single().Disabled.Should().BeTrue();
-        catalog.IsDisabledGlobally("example-skill").Should().BeTrue();
+        await Assert.That(config.Servers.Single().Disabled).IsTrue();
+        await Assert.That(catalog.IsDisabledGlobally("example-skill")).IsTrue();
         if (existingChat)
         {
             await ReloadAsync();
@@ -135,8 +135,8 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
             }
         }
 
-        await config.SetDisabledAsync("example", false, TestContext.Current.CancellationToken);
-        await catalog.SetDisabledAsync("example-skill", false, TestContext.Current.CancellationToken);
+        await config.SetDisabledAsync("example", false, cancellationToken);
+        await catalog.SetDisabledAsync("example-skill", false, cancellationToken);
         foreach (var picker in pickers)
         {
             await Page.GetByTitle(picker.Title).ClickAsync();
@@ -147,7 +147,7 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         }
     }
 
-    [Fact]
+    [Test]
     public async Task FindShortcut_CtrlF_OpensTheFindBar()
     {
         // Arrange
@@ -163,7 +163,7 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(Page.GetByPlaceholder("Find in this chat")).ToBeFocusedAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task Find_LiteralQueryAfterUnicodeText_HighlightsTheOriginalMatches()
     {
         // Arrange
@@ -178,10 +178,10 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         // Assert
         await Page.WaitForFunctionAsync("() => CSS.highlights.get('bh-find')?.size > 0");
         var matches = await Page.EvaluateAsync<string[]>("() => Array.from(CSS.highlights.get('bh-find'), range => range.toString())");
-        matches.Should().Equal("A.b", "a.b");
+        await Assert.That(matches).IsEquivalentTo(["A.b", "a.b"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task AttachFilesButton_Click_OpensTheFileChooser()
     {
         // Arrange
@@ -192,14 +192,14 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
             () => Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Attach files" }).ClickAsync());
 
         // Assert
-        chooser.Should().NotBeNull();
+        await Assert.That(chooser).IsNotNull();
     }
 
-    [Fact]
-    public async Task ToolApproval_Deny_LeavesTheFileUnwrittenAndTheChatContinues()
+    [Test]
+    public async Task ToolApproval_Deny_LeavesTheFileUnwrittenAndTheChatContinues(CancellationToken cancellationToken)
     {
         // Arrange
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
 
         // Act
@@ -211,11 +211,11 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(Page.Locator("[data-role=assistant]").Last).ToContainTextAsync("The file was not written.");
         await Expect(Page.Locator("[data-role=assistant]").Last).ToHaveAttributeAsync("data-status", "done");
         await Expect(Page.Locator(".tool-approval")).ToHaveCountAsync(0);
-        File.Exists(ProjectFolder.Combine("note.txt")).Should().BeFalse();
+        await Assert.That(File.Exists(ProjectFolder.Combine("note.txt"))).IsFalse();
     }
 
-    [Fact]
-    public async Task SkillSuggestions_EscapeThenBackspace_ShowOnlyTheListForTheNewText()
+    [Test]
+    public async Task SkillSuggestions_EscapeThenBackspace_ShowOnlyTheListForTheNewText(CancellationToken cancellationToken)
     {
         // Arrange
         var skillFolder = ProjectFolder.Combine(".agents", "skills", "example-skill");
@@ -223,9 +223,9 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await File.WriteAllTextAsync(
             Path.Combine(skillFolder, "SKILL.md"),
             "---\nname: example-skill\ndescription: A test skill\n---\nTest instructions.",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         Factory.Services.GetRequiredService<SkillCatalog>().Refresh();
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
         var input = Page.GetByRole(AriaRole.Textbox, new() { Name = "Message", Exact = true });
         var list = Page.Locator(".composer-suggestions");
@@ -259,11 +259,11 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         // Assert
         await Expect(list).ToBeVisibleAsync();
         await Expect(list).ToHaveAttributeAsync("data-for", "/e");
-        (await Page.EvaluateAsync<bool>("() => window.staleShown")).Should().BeFalse();
+        await Assert.That(await Page.EvaluateAsync<bool>("() => window.staleShown")).IsFalse();
     }
 
-    [Fact]
-    public async Task SkillSuggestions_TabWithNoneHighlighted_MovesFocusAndKeepsTheText()
+    [Test]
+    public async Task SkillSuggestions_TabWithNoneHighlighted_MovesFocusAndKeepsTheText(CancellationToken cancellationToken)
     {
         // Arrange
         var skillFolder = ProjectFolder.Combine(".agents", "skills", "example-skill");
@@ -271,9 +271,9 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await File.WriteAllTextAsync(
             Path.Combine(skillFolder, "SKILL.md"),
             "---\nname: example-skill\ndescription: A test skill\n---\nTest instructions.",
-            TestContext.Current.CancellationToken);
+            cancellationToken);
         Factory.Services.GetRequiredService<SkillCatalog>().Refresh();
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await LaunchAsync("/?folder=" + Uri.EscapeDataString(ProjectFolder.Root));
         var input = Page.GetByPlaceholder("Message the model");
         var list = Page.Locator(".composer-suggestions");
@@ -289,7 +289,7 @@ public sealed class ChatViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(input).ToHaveValueAsync("/ex");
     }
 
-    [Fact]
+    [Test]
     public async Task ImageAttachment_EnterOnTheLink_OpensTheLightbox()
     {
         // Arrange

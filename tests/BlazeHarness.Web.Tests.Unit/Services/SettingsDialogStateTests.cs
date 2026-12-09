@@ -2,7 +2,7 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class SettingsDialogStateTests
+internal sealed class SettingsDialogStateTests
 {
     private readonly SettingsDialogState _sut = new();
     private int _changes;
@@ -16,18 +16,18 @@ public sealed class SettingsDialogStateTests
         };
     }
 
-    [Fact]
+    [Test]
     public async Task OpenAsync_NoSection_ShowsGeneral()
     {
         // Act
         await _sut.OpenAsync();
 
         // Assert
-        _sut.Section.Should().Be(SettingsSection.General);
-        _changes.Should().Be(1);
+        await Assert.That(_sut.Section).IsEqualTo(SettingsSection.General);
+        await Assert.That(_changes).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task OpenAsync_OtherSection_SwitchesSection()
     {
         // Arrange
@@ -37,20 +37,20 @@ public sealed class SettingsDialogStateTests
         await _sut.OpenAsync(SettingsSection.Mcp);
 
         // Assert
-        _sut.Section.Should().Be(SettingsSection.Mcp);
+        await Assert.That(_sut.Section).IsEqualTo(SettingsSection.Mcp);
     }
 
-    [Fact]
+    [Test]
     public async Task CloseAsync_WhileClosed_RaisesNothing()
     {
         // Act
         await _sut.CloseAsync();
 
         // Assert
-        _changes.Should().Be(0);
+        await Assert.That(_changes).IsEqualTo(0);
     }
 
-    [Fact]
+    [Test]
     public async Task CloseAsync_WhileOpen_ClearsSection()
     {
         // Arrange
@@ -60,11 +60,11 @@ public sealed class SettingsDialogStateTests
         await _sut.CloseAsync();
 
         // Assert
-        _sut.Section.Should().BeNull();
-        _changes.Should().Be(2);
+        await Assert.That(_sut.Section).IsNull();
+        await Assert.That(_changes).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task OpenAsync_SlowHandler_CompletesAfterEveryHandler()
     {
         // Arrange
@@ -83,13 +83,13 @@ public sealed class SettingsDialogStateTests
         var open = _sut.OpenAsync();
 
         // Assert
-        secondRan.Should().BeTrue();
-        open.IsCompleted.Should().BeFalse();
+        await Assert.That(secondRan).IsTrue();
+        await Assert.That(open.IsCompleted).IsFalse();
         gate.SetResult();
         await open;
     }
 
-    [Fact]
+    [Test]
     public async Task OpenAsync_HandlerThrows_FaultsTheReturnedTask()
     {
         // Arrange
@@ -99,6 +99,6 @@ public sealed class SettingsDialogStateTests
         var open = () => _sut.OpenAsync();
 
         // Assert
-        await open.Should().ThrowAsync<InvalidOperationException>();
+        await Assert.That(open).Throws<InvalidOperationException>();
     }
 }

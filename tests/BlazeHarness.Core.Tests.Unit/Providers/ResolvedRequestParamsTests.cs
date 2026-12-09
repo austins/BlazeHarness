@@ -2,7 +2,7 @@ using BlazeHarness.Core.Providers;
 
 namespace BlazeHarness.Core.Tests.Unit.Providers;
 
-public sealed class ResolvedRequestParamsTests
+internal sealed class ResolvedRequestParamsTests
 {
     private static readonly ProviderConfig Provider = new()
     {
@@ -11,8 +11,8 @@ public sealed class ResolvedRequestParamsTests
         BaseUrl = new Uri("http://localhost/v1"),
     };
 
-    [Fact]
-    public void Resolve_LevelOverrides_WinOverModelDefaults()
+    [Test]
+    public async Task Resolve_LevelOverrides_WinOverModelDefaults()
     {
         // Arrange
         var model = new ModelConfig
@@ -29,24 +29,24 @@ public sealed class ResolvedRequestParamsTests
         var result = ResolvedRequestParams.Resolve(Provider, model, ThinkingLevel.Off);
 
         // Assert
-        result.Sampling.Temperature.Should().Be(0.7);
-        result.Sampling.TopP.Should().Be(0.8);
-        result.Sampling.PresencePenalty.Should().Be(1.5);
+        await Assert.That(result.Sampling.Temperature).IsEqualTo(0.7);
+        await Assert.That(result.Sampling.TopP).IsEqualTo(0.8);
+        await Assert.That(result.Sampling.PresencePenalty).IsEqualTo(1.5);
     }
 
-    [Fact]
-    public void Resolve_NothingSet_OmitsEverything()
+    [Test]
+    public async Task Resolve_NothingSet_OmitsEverything()
     {
         // Act
         var result = ResolvedRequestParams.Resolve(Provider, new ModelConfig { Id = "m" }, null);
 
         // Assert
-        result.Sampling.Temperature.Should().BeNull();
-        result.BodyFields.Should().BeEmpty();
+        await Assert.That(result.Sampling.Temperature).IsNull();
+        await Assert.That(result.BodyFields).IsEmpty();
     }
 
-    [Fact]
-    public void Resolve_NonStandardSampling_GoesToBodyFields()
+    [Test]
+    public async Task Resolve_NonStandardSampling_GoesToBodyFields()
     {
         // Arrange
         var model = new ModelConfig
@@ -59,14 +59,14 @@ public sealed class ResolvedRequestParamsTests
         var result = ResolvedRequestParams.Resolve(Provider, model, null);
 
         // Assert
-        result.BodyFields.ToJsonString().Should().Be("""{"top_k":20,"min_p":0.05,"repetition_penalty":1.1}""");
+        await Assert.That(result.BodyFields.ToJsonString()).IsEqualTo("""{"top_k":20,"min_p":0.05,"repetition_penalty":1.1}""");
     }
 
-    [Theory]
-    [InlineData(ThinkingSendMode.ReasoningEffort, null, """{"reasoning_effort":"high"}""")]
-    [InlineData(ThinkingSendMode.ReasoningObject, null, """{"reasoning":{"effort":"high"}}""")]
-    [InlineData(ThinkingSendMode.BodyField, "chat_template_kwargs.effort", """{"chat_template_kwargs":{"effort":"high"}}""")]
-    public void Resolve_ThinkingLevel_UsesConfiguredWireFormat(ThinkingSendMode mode, string? field, string expected)
+    [Test]
+    [Arguments(ThinkingSendMode.ReasoningEffort, null, """{"reasoning_effort":"high"}""")]
+    [Arguments(ThinkingSendMode.ReasoningObject, null, """{"reasoning":{"effort":"high"}}""")]
+    [Arguments(ThinkingSendMode.BodyField, "chat_template_kwargs.effort", """{"chat_template_kwargs":{"effort":"high"}}""")]
+    public async Task Resolve_ThinkingLevel_UsesConfiguredWireFormat(ThinkingSendMode mode, string? field, string expected)
     {
         // Arrange
         var provider = Provider with { ThinkingSend = new ThinkingSend { Mode = mode, Field = field } };
@@ -80,11 +80,11 @@ public sealed class ResolvedRequestParamsTests
         var result = ResolvedRequestParams.Resolve(provider, model, ThinkingLevel.High);
 
         // Assert
-        result.BodyFields.ToJsonString().Should().Be(expected);
+        await Assert.That(result.BodyFields.ToJsonString()).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void Resolve_BodyFieldBooleanValue_IsSentAsBoolean()
+    [Test]
+    public async Task Resolve_BodyFieldBooleanValue_IsSentAsBoolean()
     {
         // Arrange
         var provider = Provider with
@@ -101,11 +101,11 @@ public sealed class ResolvedRequestParamsTests
         var result = ResolvedRequestParams.Resolve(provider, model, ThinkingLevel.Off);
 
         // Assert
-        result.BodyFields.ToJsonString().Should().Be("""{"chat_template_kwargs":{"enable_thinking":false}}""");
+        await Assert.That(result.BodyFields.ToJsonString()).IsEqualTo("""{"chat_template_kwargs":{"enable_thinking":false}}""");
     }
 
-    [Fact]
-    public void Resolve_UnsupportedLevel_SendsNothing()
+    [Test]
+    public async Task Resolve_UnsupportedLevel_SendsNothing()
     {
         // Arrange
         var model = new ModelConfig
@@ -118,6 +118,6 @@ public sealed class ResolvedRequestParamsTests
         var result = ResolvedRequestParams.Resolve(Provider, model, ThinkingLevel.Low);
 
         // Assert
-        result.BodyFields.Should().BeEmpty();
+        await Assert.That(result.BodyFields).IsEmpty();
     }
 }

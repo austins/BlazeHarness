@@ -5,10 +5,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerFailureTests
+internal sealed class ChatRunnerFailureTests
 {
-    [Fact]
-    public async Task RunAsync_EveryRoundFails_AddsTheNoticeAfterTheLimit()
+    [Test]
+    public async Task RunAsync_EveryRoundFails_AddsTheNoticeAfterTheLimit(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -16,18 +16,18 @@ public sealed class ChatRunnerFailureTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(fail));
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(fail));
 
         // Assert
-        history.Count(m => HasNotice(m, ChatRunner.FailureNotice)).Should().Be(1);
-        history[^2].Role.Should().Be(ChatRole.Tool);
-        HasNotice(history[^2], ChatRunner.FailureNotice).Should().BeTrue();
-        HasNotice(client.Requests[^1][^1], ChatRunner.FailureNotice).Should().BeTrue();
-        history.Should().ContainSingle(m => m.Role == ChatRole.User);
+        await Assert.That(history.Count(m => HasNotice(m, ChatRunner.FailureNotice))).IsEqualTo(1);
+        await Assert.That(history[^2].Role).IsEqualTo(ChatRole.Tool);
+        await Assert.That(HasNotice(history[^2], ChatRunner.FailureNotice)).IsTrue();
+        await Assert.That(HasNotice(client.Requests[^1][^1], ChatRunner.FailureNotice)).IsTrue();
+        await Assert.That(history.Where(m => m.Role == ChatRole.User)).HasSingleItem();
     }
 
-    [Fact]
-    public async Task RunAsync_OneFewerFailedRounds_AddsNoNotice()
+    [Test]
+    public async Task RunAsync_OneFewerFailedRounds_AddsNoNotice(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -35,14 +35,14 @@ public sealed class ChatRunnerFailureTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(fail));
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(fail));
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.FailureNotice));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.FailureNotice))).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_ASuccessBetweenFailures_ResetsTheCount()
+    [Test]
+    public async Task RunAsync_ASuccessBetweenFailures_ResetsTheCount(CancellationToken cancellationToken)
     {
         // Arrange
         var results = new Queue<ToolResult>(
@@ -54,14 +54,14 @@ public sealed class ChatRunnerFailureTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(tool));
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(tool));
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.FailureNotice));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.FailureNotice))).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_MessageQueuedAtTheLimit_TakesThePlaceOfTheNotice()
+    [Test]
+    public async Task RunAsync_MessageQueuedAtTheLimit_TakesThePlaceOfTheNotice(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -70,15 +70,15 @@ public sealed class ChatRunnerFailureTests
         var inbox = new FakeRunInbox([.. new string?[ChatRunner.MaxFailedRounds - 1], "try this"]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(fail), inbox: inbox);
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(fail), inbox: inbox);
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.FailureNotice));
-        history[^2].Text.Should().Be("try this");
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.FailureNotice))).IsEmpty();
+        await Assert.That(history[^2].Text).IsEqualTo("try this");
     }
 
-    [Fact]
-    public async Task RunAsync_SameCallFailsRepeatedly_RefusesItWithoutRunning()
+    [Test]
+    public async Task RunAsync_SameCallFailsRepeatedly_RefusesItWithoutRunning(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -86,16 +86,15 @@ public sealed class ChatRunnerFailureTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(fail));
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(fail));
 
         // Assert
-        fail.Started.Should().Be(RepeatedFailures.MaxFailures);
-        history[^2].Contents.OfType<FunctionResultContent>().Single().Result.Should().BeOfType<string>()
-            .Which.Should().Contain(RepeatedFailures.RefusedError);
+        await Assert.That(fail.Started).IsEqualTo(RepeatedFailures.MaxFailures);
+        await Assert.That(history[^2].Contents.OfType<FunctionResultContent>().Single().Result as string).Contains(RepeatedFailures.RefusedError);
     }
 
-    [Fact]
-    public async Task RunAsync_MessageQueuedAfterFailures_RunsTheCallAgain()
+    [Test]
+    public async Task RunAsync_MessageQueuedAfterFailures_RunsTheCallAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -104,14 +103,14 @@ public sealed class ChatRunnerFailureTests
         var inbox = new FakeRunInbox([.. new string?[RepeatedFailures.MaxFailures - 1], "try again"]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(fail), inbox: inbox);
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(fail), inbox: inbox);
 
         // Assert
-        fail.Started.Should().Be(RepeatedFailures.MaxFailures + 1);
+        await Assert.That(fail.Started).IsEqualTo(RepeatedFailures.MaxFailures + 1);
     }
 
-    [Fact]
-    public async Task RunAsync_MessageQueuedAtTheEndOfTheReplyAfterFailures_RunsTheCallAgain()
+    [Test]
+    public async Task RunAsync_MessageQueuedAtTheEndOfTheReplyAfterFailures_RunsTheCallAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var fail = new FakeTool("fail", isReadOnly: true, (_, _) => Task.FromResult(ToolResult.Error("no")));
@@ -122,10 +121,10 @@ public sealed class ChatRunnerFailureTests
         var inbox = new FakeRunInbox([.. new string?[RepeatedFailures.MaxFailures], "I fixed it, try again"]);
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(fail), inbox: inbox);
+        await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(fail), inbox: inbox);
 
         // Assert
-        fail.Started.Should().Be(RepeatedFailures.MaxFailures + 1);
+        await Assert.That(fail.Started).IsEqualTo(RepeatedFailures.MaxFailures + 1);
     }
 
     private static ScriptedChatClient FailingRounds(int count, string tool = "fail", bool distinct = false)

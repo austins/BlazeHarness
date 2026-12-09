@@ -3,10 +3,10 @@ using BlazeHarness.Core.Git;
 
 namespace BlazeHarness.Core.Tests.Unit.Git;
 
-public sealed class GitDiffHunkTests
+internal sealed class GitDiffHunkTests
 {
-    [Fact]
-    public void SplitChanges_TwoChangesBetweenContext_GivesEachItsOwnRange()
+    [Test]
+    public async Task SplitChanges_TwoChangesBetweenContext_GivesEachItsOwnRange()
     {
         // Arrange
         var sut = new GitDiffHunk(
@@ -26,14 +26,17 @@ public sealed class GitDiffHunkTests
         var changes = sut.SplitChanges();
 
         // Assert
-        changes.Select(c => (c.Start, c.Change.Header, c.Change.Lines.Count)).Should().Equal(
-            (1, "@@ -2,1 +2,1 @@", 2),
-            (4, "@@ -4,1 +3,0 @@", 1),
-            (6, "@@ -5,0 +5,1 @@", 1));
+        await Assert.That(changes.Select(c => (c.Start, c.Change.Header, c.Change.Lines.Count))).IsEquivalentTo(
+            [
+                (1, "@@ -2,1 +2,1 @@", 2),
+                (4, "@@ -4,1 +3,0 @@", 1),
+                (6, "@@ -5,0 +5,1 @@", 1),
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SplitChanges_AdditionAtTheStartOfAnEmptyFile_NumbersFromZero()
+    [Test]
+    public async Task SplitChanges_AdditionAtTheStartOfAnEmptyFile_NumbersFromZero()
     {
         // Arrange
         var sut = new GitDiffHunk("@@ -0,0 +1,2 @@", [new GitDiffLine(DiffKind.Added, null, 1, "a"), new GitDiffLine(DiffKind.Added, null, 2, "b")]);
@@ -42,11 +45,12 @@ public sealed class GitDiffHunkTests
         var changes = sut.SplitChanges();
 
         // Assert
-        changes.Should().ContainSingle().Which.Change.Header.Should().Be("@@ -0,0 +1,2 @@");
+        var change = await Assert.That(changes).HasSingleItem();
+        await Assert.That(change.Change.Header).IsEqualTo("@@ -0,0 +1,2 @@");
     }
 
-    [Fact]
-    public void SplitChanges_UnreadableHeader_ReturnsNone()
+    [Test]
+    public async Task SplitChanges_UnreadableHeader_ReturnsNone()
     {
         // Arrange
         var sut = new GitDiffHunk("not a header", [new GitDiffLine(DiffKind.Added, null, 1, "a")]);
@@ -55,6 +59,6 @@ public sealed class GitDiffHunkTests
         var changes = sut.SplitChanges();
 
         // Assert
-        changes.Should().BeEmpty();
+        await Assert.That(changes).IsEmpty();
     }
 }

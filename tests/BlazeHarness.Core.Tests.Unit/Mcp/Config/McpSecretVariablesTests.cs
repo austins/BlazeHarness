@@ -3,38 +3,38 @@ using McpSecretVariables = BlazeHarness.Core.Mcp.Config.McpSecretVariables;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Config;
 
-public sealed class McpSecretVariablesTests
+internal sealed class McpSecretVariablesTests
 {
-    [Theory]
-    [InlineData("github", "token", "MCP_GITHUB_TOKEN")]
-    [InlineData("my-server", "api.key", "MCP_MY_SERVER_API_KEY")]
-    public void NameFor_ServerAndKey_GivesAnUppercaseVariable(string server, string key, string expected)
+    [Test]
+    [Arguments("github", "token", "MCP_GITHUB_TOKEN")]
+    [Arguments("my-server", "api.key", "MCP_MY_SERVER_API_KEY")]
+    public async Task NameFor_ServerAndKey_GivesAnUppercaseVariable(string server, string key, string expected)
     {
         // Act
         var name = McpSecretVariables.NameFor(server, key);
 
         // Assert
-        name.Should().Be(expected);
+        await Assert.That(name).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("${MCP_A_B}", true, "MCP_A_B")]
-    [InlineData("${OTHER}", false, "")]
-    [InlineData("Bearer ${MCP_A_B}", false, "")]
-    [InlineData("${MCP_A_B:-x}", false, "")]
-    [InlineData(null, false, "")]
-    public void TryParseReference_Value_AcceptsOnlyAWholeSecretReference(string? value, bool expected, string variable)
+    [Test]
+    [Arguments("${MCP_A_B}", true, "MCP_A_B")]
+    [Arguments("${OTHER}", false, "")]
+    [Arguments("Bearer ${MCP_A_B}", false, "")]
+    [Arguments("${MCP_A_B:-x}", false, "")]
+    [Arguments(null, false, "")]
+    public async Task TryParseReference_Value_AcceptsOnlyAWholeSecretReference(string? value, bool expected, string variable)
     {
         // Act
         var parsed = McpSecretVariables.TryParseReference(value, out var found);
 
         // Assert
-        parsed.Should().Be(expected);
-        found.Should().Be(variable);
+        await Assert.That(parsed).IsEqualTo(expected);
+        await Assert.That(found).IsEqualTo(variable);
     }
 
-    [Fact]
-    public void Referenced_Server_ReturnsOnlyItsOwnVariables()
+    [Test]
+    public async Task Referenced_Server_ReturnsOnlyItsOwnVariables()
     {
         // Arrange
         var server = new McpServerConfig(
@@ -52,6 +52,6 @@ public sealed class McpSecretVariablesTests
         var variables = McpSecretVariables.Referenced(server);
 
         // Assert
-        variables.Should().BeEquivalentTo("MCP_A_TOKEN", "MCP_A_KEY");
+        await Assert.That(variables).IsEquivalentTo(["MCP_A_TOKEN", "MCP_A_KEY"]);
     }
 }

@@ -2,7 +2,7 @@ using BlazeHarness.Core.Mcp.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Tools;
 
-public sealed class McpToolRankerTests
+internal sealed class McpToolRankerTests
 {
     private static readonly McpToolListing[] Tools =
     [
@@ -13,75 +13,79 @@ public sealed class McpToolRankerTests
         Listing("cjk", "search_news", "查询最新新闻"),
     ];
 
-    [Fact]
-    public void Rank_QueryNamingTheWork_PutsTheMatchingToolFirst()
+    [Test]
+    public async Task Rank_QueryNamingTheWork_PutsTheMatchingToolFirst()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "open a new issue");
 
         // Assert
-        ranked[0].Tool.Name.Should().Be("github__create_issue");
+        await Assert.That(ranked[0].Tool.Name).IsEqualTo("github__create_issue");
     }
 
-    [Fact]
-    public void Rank_CamelCaseName_IsSplitIntoWords()
+    [Test]
+    public async Task Rank_CamelCaseName_IsSplitIntoWords()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "pull request");
 
         // Assert
-        ranked[0].Tool.RemoteName.Should().Be("searchPullRequests");
+        await Assert.That(ranked[0].Tool.RemoteName).IsEqualTo("searchPullRequests");
     }
 
-    [Fact]
-    public void Rank_ExactToolName_BeatsEverythingElse()
+    [Test]
+    public async Task Rank_ExactToolName_BeatsEverythingElse()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "github__create_issue");
 
         // Assert
-        ranked[0].Tool.Name.Should().Be("github__create_issue");
+        await Assert.That(ranked[0].Tool.Name).IsEqualTo("github__create_issue");
     }
 
-    [Fact]
-    public void Rank_QueryInTheDescriptionLanguage_MatchesByBigrams()
+    [Test]
+    public async Task Rank_QueryInTheDescriptionLanguage_MatchesByBigrams()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "新闻");
 
         // Assert
-        ranked.Should().NotBeEmpty();
-        ranked[0].Tool.RemoteName.Should().Be("search_news");
+        await Assert.That(ranked).IsNotEmpty();
+        await Assert.That(ranked[0].Tool.RemoteName).IsEqualTo("search_news");
     }
 
-    [Fact]
-    public void Rank_NothingInCommon_ReturnsNoResults()
+    [Test]
+    public async Task Rank_NothingInCommon_ReturnsNoResults()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "quantum entanglement");
 
         // Assert
-        ranked.Should().BeEmpty();
+        await Assert.That(ranked).IsEmpty();
     }
 
-    [Fact]
-    public void Rank_OnlyStopWords_ReturnsNoResults()
+    [Test]
+    public async Task Rank_OnlyStopWords_ReturnsNoResults()
     {
         // Act
         var ranked = McpToolRanker.Rank(Tools, "the of a");
 
         // Assert
-        ranked.Should().BeEmpty();
+        await Assert.That(ranked).IsEmpty();
     }
 
-    [Fact]
-    public void Tokenize_MixedText_SplitsCaseAndPunctuation()
+    [Test]
+    public async Task Tokenize_MixedText_SplitsCaseAndPunctuation()
     {
         // Act
         var words = McpToolRanker.Tokenize("getUserName-from_db");
 
         // Assert
-        words.Should().Contain(["get", "user", "name", "db"]);
+        await Assert.That(words)
+            .Contains("get")
+            .And.Contains("user")
+            .And.Contains("name")
+            .And.Contains("db");
     }
 
     private static McpToolListing Listing(string server, string tool, string description, string schema = """{"type":"object","properties":{}}""")

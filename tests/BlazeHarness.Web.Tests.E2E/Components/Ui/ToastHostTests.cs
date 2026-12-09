@@ -1,10 +1,10 @@
 namespace BlazeHarness.Web.Tests.E2E.Components.Ui;
 
-public sealed class ToastHostTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class ToastHostTests : TestBase
 {
-    [Theory]
-    [InlineData(1280)]
-    [InlineData(390)]
+    [Test]
+    [Arguments(1280)]
+    [Arguments(390)]
     public async Task CopyMessage_ToastShown_UsesCompactCenteredRowAndCanBeDismissed(int width)
     {
         // Arrange
@@ -33,11 +33,11 @@ public sealed class ToastHostTests(BrowserFixture browser) : TestBase(browser)
         var dismissBox = (await dismiss.BoundingBoxAsync())!;
         var toastBox = (await toast.BoundingBoxAsync())!;
         var rootSize = await Page.Locator("html").EvaluateAsync<float>("element => parseFloat(getComputedStyle(element).fontSize)");
-        (textBox.Y + (textBox.Height / 2)).Should().BeApproximately(dismissBox.Y + (dismissBox.Height / 2), 1);
-        toastBox.Height.Should().BeLessThan(4 * rootSize);
-        dismissBox.Width.Should().BeGreaterThanOrEqualTo(2 * rootSize);
-        dismissBox.Height.Should().BeGreaterThanOrEqualTo(2 * rootSize);
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+        await Assert.That(textBox.Y + (textBox.Height / 2)).IsEqualTo(dismissBox.Y + (dismissBox.Height / 2)).Within(1);
+        await Assert.That(toastBox.Height).IsLessThan(4 * rootSize);
+        await Assert.That(dismissBox.Width).IsGreaterThanOrEqualTo(2 * rootSize);
+        await Assert.That(dismissBox.Height).IsGreaterThanOrEqualTo(2 * rootSize);
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
 
         await dismiss.FocusAsync();
         await Page.Keyboard.PressAsync("Enter");

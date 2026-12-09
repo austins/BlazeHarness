@@ -6,9 +6,11 @@ using ChatService = BlazeHarness.Core.Chats.ChatService;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceWorktreesTests : IDisposable
+internal sealed class ChatServiceWorktreesTests : IDisposable
 {
     private const string Reason = "git is not installed.";
+    private static readonly string[] FeatureAndMainBranches = ["feature", "main"];
+    private static readonly string[] MainBranchOnly = ["main"];
 
     private readonly ChatServiceRig _rig = new("bh-svc-worktrees-", "ok");
     private readonly GitBranches _branches = new(TimeProvider.System);
@@ -25,79 +27,83 @@ public sealed class ChatServiceWorktreesTests : IDisposable
         _rig.Dispose();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task MoveToWorktreeAsync_ThenLeave_ReturnsChatToFolderAndKeepsBranch()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task MoveToWorktreeAsync_ThenLeave_ReturnsChatToFolderAndKeepsBranch(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         await InitAsync();
-        var info = await Sut.CreateAsync(_rig.Work, ct);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
         var worktree = _rig.Paths.ChatWorktreeDirectory(info.Id);
 
         // Act
-        var moved = await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", ct).Bounded();
+        var moved = await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", cancellationToken).Bounded();
         var during = Sut.Store.Find(info.Id)!;
         var left = await Sut.LeaveWorktreeAsync(info.Id, deleteBranch: false).Bounded();
 
         // Assert
-        moved.Should().Be(GitBranchResult.Done);
-        during.FolderPath.Should().Be(worktree);
-        during.Worktree!.RepositoryPath.Should().Be(_rig.Work);
-        during.HomeFolder.Should().Be(_rig.Work);
-        left.Should().BeTrue();
-        Sut.Store.Find(info.Id)!.Should().Match<Core.Chats.ChatInfo>(c => c.FolderPath == _rig.Work && c.Worktree == null);
-        Directory.Exists(worktree).Should().BeFalse();
-        (await _branches.ListAsync(_rig.Work, ct))!.Branches.Select(b => b.Name).Should().Equal("feature", "main");
+        await Assert.That(moved).IsEqualTo(GitBranchResult.Done);
+        await Assert.That(during.FolderPath).IsEqualTo(worktree);
+        await Assert.That(during.Worktree!.RepositoryPath).IsEqualTo(_rig.Work);
+        await Assert.That(during.HomeFolder).IsEqualTo(_rig.Work);
+        await Assert.That(left).IsTrue();
+        await Assert.That(Sut.Store.Find(info.Id)).Satisfies(c => c is not null && c.FolderPath == _rig.Work && c.Worktree == null);
+        await Assert.That(Directory.Exists(worktree)).IsFalse();
+        await Assert.That((await _branches.ListAsync(_rig.Work, cancellationToken))!.Branches.Select(b => b.Name)).IsEquivalentTo(FeatureAndMainBranches, CollectionOrdering.Matching);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task DeleteAsync_WorktreeChat_RemovesWorktreeAndBranch()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task DeleteAsync_WorktreeChat_RemovesWorktreeAndBranch(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         await InitAsync();
-        var info = await Sut.CreateAsync(_rig.Work, ct);
-        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", ct).Bounded();
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", cancellationToken).Bounded();
 
         // Act
-        var deleted = await Sut.DeleteAsync(info.Id, deleteBranch: true, ct).Bounded();
+        var deleted = await Sut.DeleteAsync(info.Id, deleteBranch: true, cancellationToken).Bounded();
 
         // Assert
-        deleted.Should().BeTrue();
-        Directory.Exists(_rig.Paths.ChatDirectory(info.Id)).Should().BeFalse();
-        (await _branches.ListAsync(_rig.Work, ct))!.Branches.Select(b => b.Name).Should().Equal("main");
+        await Assert.That(deleted).IsTrue();
+        await Assert.That(Directory.Exists(_rig.Paths.ChatDirectory(info.Id))).IsFalse();
+        await Assert.That((await _branches.ListAsync(_rig.Work, cancellationToken))!.Branches.Select(b => b.Name)).IsEquivalentTo(MainBranchOnly, CollectionOrdering.Matching);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task LeaveWorktreeAsync_ChatHeldByAnotherChange_LeavesWorktreeAlone()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task LeaveWorktreeAsync_ChatHeldByAnotherChange_LeavesWorktreeAlone(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         await InitAsync();
-        var info = await Sut.CreateAsync(_rig.Work, ct);
-        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", ct).Bounded();
-        var chat = (await Sut.OpenAsync(info.Id, ct))!;
-        chat.TryHold().Should().BeTrue();
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", cancellationToken).Bounded();
+        var chat = (await Sut.OpenAsync(info.Id, cancellationToken))!;
+        await Assert.That(chat.TryHold()).IsTrue();
 
         // Act
         var left = await Sut.LeaveWorktreeAsync(info.Id, deleteBranch: true).Bounded();
-        var deleted = await Sut.DeleteAsync(info.Id, cancellationToken: ct).Bounded();
+        var deleted = await Sut.DeleteAsync(info.Id, cancellationToken: cancellationToken).Bounded();
 
         // Assert
-        left.Should().BeFalse();
-        deleted.Should().BeFalse();
-        Directory.Exists(_rig.Paths.ChatWorktreeDirectory(info.Id)).Should().BeTrue();
+        await Assert.That(left).IsFalse();
+        await Assert.That(deleted).IsFalse();
+        await Assert.That(Directory.Exists(_rig.Paths.ChatWorktreeDirectory(info.Id))).IsTrue();
         chat.Release();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RelocateFolderAsync_RepositoryMoved_ReconnectsWorktree()
+    [Test]
+
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RelocateFolderAsync_RepositoryMoved_ReconnectsWorktree(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         await InitAsync();
-        var info = await Sut.CreateAsync(_rig.Work, ct);
-        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", ct).Bounded();
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", cancellationToken).Bounded();
         var moved = Path.Combine(Path.GetDirectoryName(_rig.Work)!, "moved");
         Directory.Move(_rig.Work, moved);
 
@@ -106,22 +112,22 @@ public sealed class ChatServiceWorktreesTests : IDisposable
 
         // Assert
         var worktree = Sut.Store.Find(info.Id)!.Worktree!;
-        worktree.RepositoryPath.Should().Be(moved);
-        worktree.GitDirectory.Should().Be(Path.Combine(RootedPath.CanonicalRoot(moved), ".git"));
-        (await Sut.InspectWorktreeAsync(info.Id, ct).Bounded()).Should().Be(new GitWorktreeState(0, 0));
+        await Assert.That(worktree.RepositoryPath).IsEqualTo(moved);
+        await Assert.That(worktree.GitDirectory).IsEqualTo(Path.Combine(RootedPath.CanonicalRoot(moved), ".git"));
+        await Assert.That(await Sut.InspectWorktreeAsync(info.Id, cancellationToken).Bounded()).IsEqualTo(new GitWorktreeState(0, 0));
     }
 
-    [Fact]
-    public async Task MoveToWorktreeAsync_GeneralChat_IsNotAllowed()
+    [Test]
+    public async Task MoveToWorktreeAsync_GeneralChat_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var result = await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", TestContext.Current.CancellationToken);
+        var result = await Sut.MoveToWorktreeAsync(info.Id, "feature", "main", cancellationToken);
 
         // Assert
-        result.Should().Be(GitBranchResult.NotAllowed);
+        await Assert.That(result).IsEqualTo(GitBranchResult.NotAllowed);
     }
 
     private async Task InitAsync()

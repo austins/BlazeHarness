@@ -24,7 +24,9 @@ public static class LocalHttpListener
             var listener = new HttpListener();
             foreach (var host in hosts)
             {
+#pragma warning disable S5332 // Loopback test server; there is no certificate to use https.
                 listener.Prefixes.Add($"http://{host}:{port}/");
+#pragma warning restore S5332
             }
 
             try

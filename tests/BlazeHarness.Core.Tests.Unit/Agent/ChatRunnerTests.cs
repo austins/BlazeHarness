@@ -5,10 +5,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerTests
+internal sealed class ChatRunnerTests
 {
-    [Fact]
-    public async Task RunAsync_TextReasoningAndUsage_EmitsEventsAndAppendsReply()
+    [Test]
+    public async Task RunAsync_TextReasoningAndUsage_EmitsEventsAndAppendsReply(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient(
@@ -21,23 +21,27 @@ public sealed class ChatRunnerTests
         var history = new List<ChatMessage> { new(ChatRole.User, "hi") };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        events.Should().Equal(
-            new ReasoningDelta("hmm"),
-            new TextDelta("Hel"),
-            new TextDelta("lo"),
-            new UsageReported(10, 2, 4),
-            new Done(StopReason.Completed));
-        history.Should().HaveCount(2);
-        history[1].Role.Should().Be(ChatRole.Assistant);
-        history[1].Text.Should().Be("Hello");
-        history[1].Contents[0].Should().BeOfType<TextReasoningContent>().Which.Text.Should().Be("hmm");
+        await Assert.That(events).IsEquivalentTo(
+            new AgentEvent[]
+            {
+                new ReasoningDelta("hmm"),
+                new TextDelta("Hel"),
+                new TextDelta("lo"),
+                new UsageReported(10, 2, 4),
+                new Done(StopReason.Completed),
+            },
+            CollectionOrdering.Matching);
+        await Assert.That(history).Count().IsEqualTo(2);
+        await Assert.That(history[1].Role).IsEqualTo(ChatRole.Assistant);
+        await Assert.That(history[1].Text).IsEqualTo("Hello");
+        await Assert.That(history[1].Contents[0] is TextReasoningContent { Text: "hmm" }).IsTrue();
     }
 
-    [Fact]
-    public async Task RunAsync_ReplyCutOffAtTheOutputLimit_ReportsItBeforeDone()
+    [Test]
+    public async Task RunAsync_ReplyCutOffAtTheOutputLimit_ReportsItBeforeDone(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient(
@@ -48,42 +52,42 @@ public sealed class ChatRunnerTests
         var history = new List<ChatMessage> { new(ChatRole.User, "hi") };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        events.Should().Equal(new TextDelta("partial"), new ResponseTruncated(), new Done(StopReason.Completed));
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new TextDelta("partial"), new ResponseTruncated(), new Done(StopReason.Completed) }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RunAsync_ThinkingWithoutAnAnswer_AddsNothingToHistory()
+    [Test]
+    public async Task RunAsync_ThinkingWithoutAnAnswer_AddsNothingToHistory(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([Update(new TextReasoningContent("hmm"))]);
         var history = new List<ChatMessage> { new(ChatRole.User, "hi") };
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken);
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        history.Should().ContainSingle();
+        await Assert.That(history).HasSingleItem();
     }
 
-    [Fact]
-    public async Task RunAsync_ClientThrows_KeepsPartialReplyAndReportsError()
+    [Test]
+    public async Task RunAsync_ClientThrows_KeepsPartialReplyAndReportsError(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([Update(new TextContent("par"))], new InvalidOperationException("boom"));
         var history = new List<ChatMessage> { new(ChatRole.User, "hi") };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        events.Should().Equal(new TextDelta("par"), new AgentError("boom"), new Done(StopReason.Error));
-        history[1].Text.Should().Be("par");
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new TextDelta("par"), new AgentError("boom"), new Done(StopReason.Error) }, CollectionOrdering.Matching);
+        await Assert.That(history[1].Text).IsEqualTo("par");
     }
 
-    [Fact]
+    [Test]
     public async Task RunAsync_Cancelled_EndsWithCancelledAndKeepsPartialReply()
     {
         // Arrange
@@ -95,23 +99,23 @@ public sealed class ChatRunnerTests
         var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token);
 
         // Assert
-        events.Should().Equal(new TextDelta("so far"), new Done(StopReason.Cancelled));
-        history[1].Text.Should().Be("so far");
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new TextDelta("so far"), new Done(StopReason.Cancelled) }, CollectionOrdering.Matching);
+        await Assert.That(history[1].Text).IsEqualTo("so far");
     }
 
-    [Fact]
-    public async Task RunAsync_EmptyReply_DoesNotAppendAssistantMessage()
+    [Test]
+    public async Task RunAsync_EmptyReply_DoesNotAppendAssistantMessage(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([]);
         var history = new List<ChatMessage> { new(ChatRole.User, "hi") };
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        events.Should().Equal(new Done(StopReason.Completed));
-        history.Should().ContainSingle();
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Completed) }, CollectionOrdering.Matching);
+        await Assert.That(history).HasSingleItem();
     }
 
     private static ChatResponseUpdate Update(AIContent content)

@@ -4,8 +4,10 @@ using System.Runtime.Versioning;
 
 namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
-public sealed class FileSecretStoreTests : IDisposable
+internal sealed class FileSecretStoreTests : IDisposable
 {
+    private static readonly string[] SecretsFileOnly = ["secrets.json"];
+
     private readonly TempFolder _temp = new("bh-secrets-");
     private readonly FileSecretStore _sut;
 
@@ -22,83 +24,85 @@ public sealed class FileSecretStoreTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task SetAsync_ThenGet_ReturnsValue()
+    [Test]
+    public async Task SetAsync_ThenGet_ReturnsValue(CancellationToken cancellationToken)
     {
         // Act
-        await _sut.SetAsync("k", "v", TestContext.Current.CancellationToken);
+        await _sut.SetAsync("k", "v", cancellationToken);
 
         // Assert
-        (await _sut.GetAsync("k", TestContext.Current.CancellationToken)).Should().Be("v");
-        _sut.IsSecure.Should().BeFalse();
+        await Assert.That(await _sut.GetAsync("k", cancellationToken)).IsEqualTo("v");
+        await Assert.That(_sut.IsSecure).IsFalse();
     }
 
-    [Fact]
-    public async Task DeleteAsync_RemovesValue()
+    [Test]
+    public async Task DeleteAsync_RemovesValue(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SetAsync("k", "v", TestContext.Current.CancellationToken);
+        await _sut.SetAsync("k", "v", cancellationToken);
 
         // Act
-        await _sut.DeleteAsync("k", TestContext.Current.CancellationToken);
+        await _sut.DeleteAsync("k", cancellationToken);
 
         // Assert
-        (await _sut.GetAsync("k", TestContext.Current.CancellationToken)).Should().BeNull();
+        await Assert.That(await _sut.GetAsync("k", cancellationToken)).IsNull();
     }
 
-    [Fact]
-    public async Task GetAsync_CorruptFile_MovesItAsideAndTreatsItAsEmpty()
+    [Test]
+    public async Task GetAsync_CorruptFile_MovesItAsideAndTreatsItAsEmpty(CancellationToken cancellationToken)
     {
         // Arrange
         var path = Path.Combine(_temp.Root, "secrets.json");
         Directory.CreateDirectory(_temp.Root);
-        await File.WriteAllTextAsync(path, "{ not json", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, "{ not json", cancellationToken);
 
         // Act
-        var value = await _sut.GetAsync("k", TestContext.Current.CancellationToken);
-        await _sut.SetAsync("k", "v", TestContext.Current.CancellationToken);
+        var value = await _sut.GetAsync("k", cancellationToken);
+        await _sut.SetAsync("k", "v", cancellationToken);
 
         // Assert
-        value.Should().BeNull();
-        File.Exists(path + ".corrupt").Should().BeTrue();
-        (await _sut.GetAsync("k", TestContext.Current.CancellationToken)).Should().Be("v");
+        await Assert.That(value).IsNull();
+        await Assert.That(File.Exists(path + ".corrupt")).IsTrue();
+        await Assert.That(await _sut.GetAsync("k", cancellationToken)).IsEqualTo("v");
     }
 
-    [Fact]
-    public async Task SetAsync_Twice_LeavesNoTempFiles()
+    [Test]
+    public async Task SetAsync_Twice_LeavesNoTempFiles(CancellationToken cancellationToken)
     {
         // Act
-        await _sut.SetAsync("a", "1", TestContext.Current.CancellationToken);
-        await _sut.SetAsync("b", "2", TestContext.Current.CancellationToken);
+        await _sut.SetAsync("a", "1", cancellationToken);
+        await _sut.SetAsync("b", "2", cancellationToken);
 
         // Assert
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().Equal("secrets.json");
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(SecretsFileOnly, CollectionOrdering.Matching);
     }
 
-    [Fact(Skip = "Unix file modes only.", SkipWhen = nameof(IsWindows))]
+    [Test]
+
+    [SkipWhen("Unix file modes only.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
-    public async Task SetAsync_OnUnix_FileIsOwnerOnly()
+    public async Task SetAsync_OnUnix_FileIsOwnerOnly(CancellationToken cancellationToken)
     {
         // Act
-        await _sut.SetAsync("k", "v", TestContext.Current.CancellationToken);
+        await _sut.SetAsync("k", "v", cancellationToken);
 
         // Assert
-        File.GetUnixFileMode(Path.Combine(_temp.Root, "secrets.json")).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        await Assert.That(File.GetUnixFileMode(Path.Combine(_temp.Root, "secrets.json"))).IsEqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
 
-    [Fact]
-    public async Task GetAsync_UnprotectThrowsFormatOrCryptoFailure_ReturnsNull()
+    [Test]
+    public async Task GetAsync_UnprotectThrowsFormatOrCryptoFailure_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
         var path = Path.Combine(_temp.Root, "protected.json");
-        await File.WriteAllTextAsync(path, """{"k":"not-base64!!!"}""", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, """{"k":"not-base64!!!"}""", cancellationToken);
         using var sut = new ThrowingUnprotectStore(path);
 
         // Act
-        var value = await sut.GetAsync("k", TestContext.Current.CancellationToken);
+        var value = await sut.GetAsync("k", cancellationToken);
 
         // Assert
-        value.Should().BeNull();
+        await Assert.That(value).IsNull();
     }
 
     private sealed class ThrowingUnprotectStore(string path)

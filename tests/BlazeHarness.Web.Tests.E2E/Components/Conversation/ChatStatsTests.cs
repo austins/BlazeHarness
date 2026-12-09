@@ -1,10 +1,10 @@
 namespace BlazeHarness.Web.Tests.E2E.Components.Conversation;
 
-public sealed class ChatStatsTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class ChatStatsTests : TestBase
 {
-    [Theory]
-    [InlineData("One token", "1 prompt token was served from the provider's cache")]
-    [InlineData("Two tokens", "2 prompt tokens were served from the provider's cache")]
+    [Test]
+    [Arguments("One token", "1 prompt token was served from the provider's cache")]
+    [Arguments("Two tokens", "2 prompt tokens were served from the provider's cache")]
     public async Task CachedTokens_Count_ShowsTheMatchingTooltip(string message, string expected)
     {
         // Arrange

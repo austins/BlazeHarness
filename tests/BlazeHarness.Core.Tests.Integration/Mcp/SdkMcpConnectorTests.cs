@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp;
 
-public sealed class SdkMcpConnectorTests : IDisposable
+internal sealed class SdkMcpConnectorTests : IDisposable
 {
     private const string EchoServer = """
         import sys, json
@@ -38,27 +38,31 @@ public sealed class SdkMcpConnectorTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact(Skip = PythonSkip, SkipUnless = nameof(TestPython.IsAvailable), SkipType = typeof(TestPython))]
-    public async Task ConnectAsync_StdioServer_ListsAndCallsItsTools()
+    [Test]
+
+    [SkipUnless(PythonSkip, nameof(TestPython.IsAvailable), typeof(TestPython))]
+    public async Task ConnectAsync_StdioServer_ListsAndCallsItsTools(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var script = Path.Combine(_temp.Root, "server.py");
-        await File.WriteAllTextAsync(script, EchoServer, ct);
+        await File.WriteAllTextAsync(script, EchoServer, cancellationToken);
         using var timeout = Timeout();
 
         // Act
         await using var connection = await _sut.ConnectAsync(Config(["-u", script]), timeout.Token);
-        var tools = await connection.ListToolsAsync(ct).Bounded();
-        var result = await connection.CallToolAsync("echo", """{"text":"hi"}""", ct).Bounded();
+        var tools = await connection.ListToolsAsync(cancellationToken).Bounded();
+        var result = await connection.CallToolAsync("echo", """{"text":"hi"}""", cancellationToken).Bounded();
 
         // Assert
-        tools.Should().ContainSingle().Which.Name.Should().Be("echo");
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Be("echo:hi");
+        var tool = await Assert.That(tools).HasSingleItem();
+        await Assert.That(tool.Name).IsEqualTo("echo");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("echo:hi");
     }
 
-    [Fact(Skip = PythonSkip, SkipUnless = nameof(TestPython.IsAvailable), SkipType = typeof(TestPython))]
+    [Test]
+
+    [SkipUnless(PythonSkip, nameof(TestPython.IsAvailable), typeof(TestPython))]
     public async Task ConnectAsync_ServerExitsWritingASetting_FailsWithoutRevealingTheValue()
     {
         // Arrange
@@ -69,23 +73,23 @@ public sealed class SdkMcpConnectorTests : IDisposable
         var act = async () => await _sut.ConnectAsync(Config(["-c", FailingServer], env), timeout.Token);
 
         // Assert
-        var thrown = await act.Should().ThrowAsync<McpConnectException>();
+        var thrown = await Assert.That(act).Throws<McpConnectException>();
 
         // The stderr tail can arrive after the exit is noticed, so only the absence of the value is deterministic.
-        thrown.Which.Message.Should().NotContain("topsecret-value");
+        await Assert.That(thrown!.Message).DoesNotContain("topsecret-value");
     }
 
-    [Fact]
-    public async Task ConnectAsync_CommandDoesNotExist_ThrowsConnectException()
+    [Test]
+    public async Task ConnectAsync_CommandDoesNotExist_ThrowsConnectException(CancellationToken cancellationToken)
     {
         // Arrange
         var config = Config([]) with { Command = Path.Combine(_temp.Root, "no-such-server") };
 
         // Act
-        var act = async () => await _sut.ConnectAsync(config, TestContext.Current.CancellationToken).Bounded();
+        var act = async () => await _sut.ConnectAsync(config, cancellationToken).Bounded();
 
         // Assert
-        await act.Should().ThrowAsync<McpConnectException>();
+        await Assert.That(act).Throws<McpConnectException>();
     }
 
     /// <summary>
@@ -98,7 +102,7 @@ public sealed class SdkMcpConnectorTests : IDisposable
     /// <returns>The source of the token, for the test to dispose.</returns>
     private static CancellationTokenSource Timeout()
     {
-        var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
         timeout.CancelAfter(TestTimeouts.Default);
         return timeout;
     }

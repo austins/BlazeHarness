@@ -11,7 +11,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatQuestionTests
+internal sealed class ChatQuestionTests
 {
     private const string Choice = """{"question":"Which one?","options":[{"label":"A"},{"label":"B"}]}""";
     private const string Multi = """{"question":"Which ones?","options":[{"label":"A"},{"label":"B"}],"multi_select":true}""";
@@ -19,7 +19,7 @@ public sealed class ChatQuestionTests
     private readonly RecordingChatLog _log = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    [Fact]
+    [Test]
     public async Task Answer_OfAWaitingQuestion_SavesASucceededResultAndContinues()
     {
         // Arrange
@@ -27,24 +27,24 @@ public sealed class ChatQuestionTests
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
         await WaitUntilWaiting(sut);
-        sut.IsWaitingForUser.Should().BeTrue();
-        sut.NeedsUser.Should().BeTrue();
+        await Assert.That(sut.IsWaitingForUser).IsTrue();
+        await Assert.That(sut.NeedsUser).IsTrue();
 
         // Act
         var taken = sut.Answer("c1", UserAnswer.Chose(["B"]));
         await turn.Bounded();
 
         // Assert
-        taken.Should().BeTrue();
-        sut.IsWaitingForUser.Should().BeFalse();
-        sut.NeedsUser.Should().BeFalse();
+        await Assert.That(taken).IsTrue();
+        await Assert.That(sut.IsWaitingForUser).IsFalse();
+        await Assert.That(sut.NeedsUser).IsFalse();
         var call = sut.Entries[1].ToolCalls.Single();
-        (call.Status, call.Output).Should().Be((ToolCallStatus.Succeeded, "The user chose: \"B\"."));
-        sut.Entries[^1].Text.Should().Be("thanks");
-        _log.Events.OfType<ToolResultEvent>().Single().Status.Should().Be(ToolCallStatus.Succeeded);
+        await Assert.That((call.Status, call.Output)).IsEqualTo((ToolCallStatus.Succeeded, "The user chose: \"B\"."));
+        await Assert.That(sut.Entries[^1].Text).IsEqualTo("thanks");
+        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Status).IsEqualTo(ToolCallStatus.Succeeded);
     }
 
-    [Fact]
+    [Test]
     public async Task Answer_SecondAnswerToTheSameQuestion_ReturnsFalseAndKeepsTheFirst()
     {
         // Arrange
@@ -59,11 +59,11 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        (first, second).Should().Be((true, false));
-        sut.Entries[1].ToolCalls.Single().Output.Should().Contain("\"A\"");
+        await Assert.That((first, second)).IsEqualTo((true, false));
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Output).Contains("\"A\"");
     }
 
-    [Fact]
+    [Test]
     public async Task Answer_NotOfferedOrTooManyOptions_IsRefusedAndTheQuestionKeepsWaiting()
     {
         // Arrange
@@ -81,10 +81,10 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        (unknown, both, empty, stillWaiting).Should().Be((false, false, false, true));
+        await Assert.That((unknown, both, empty, stillWaiting)).IsEqualTo((false, false, false, true));
     }
 
-    [Fact]
+    [Test]
     public async Task Answer_SeveralOptionsOfAMultiSelectQuestion_AreAllTaken()
     {
         // Arrange
@@ -98,11 +98,11 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        taken.Should().BeTrue();
-        sut.Entries[1].ToolCalls.Single().Output.Should().Be("The user chose: \"A\", \"B\". They added: both");
+        await Assert.That(taken).IsTrue();
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Output).IsEqualTo("The user chose: \"A\", \"B\". They added: both");
     }
 
-    [Fact]
+    [Test]
     public async Task Answer_VeryLongText_IsCutAtTheLimit()
     {
         // Arrange
@@ -116,11 +116,11 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        sut.Entries[1].ToolCalls.Single().Output.Should().HaveLength(AnswerText.AnsweredPrefix.Length + UserAnswer.MaxTextLength);
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Output).Length().IsEqualTo(AnswerText.AnsweredPrefix.Length + UserAnswer.MaxTextLength);
     }
 
-    [Fact]
-    public void Answer_NothingWaiting_ReturnsFalse()
+    [Test]
+    public async Task Answer_NothingWaiting_ReturnsFalse()
     {
         // Arrange
         using var client = new ScriptedChatClient();
@@ -130,10 +130,10 @@ public sealed class ChatQuestionTests
         var taken = sut.Answer("c1", UserAnswer.Skip());
 
         // Assert
-        taken.Should().BeFalse();
+        await Assert.That(taken).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task IsWaitingForUser_AfterALongTime_IsStillTrue()
     {
         // Arrange
@@ -146,13 +146,13 @@ public sealed class ChatQuestionTests
         _time.Advance(Chat.ApprovalTimeout * 2);
 
         // Assert
-        sut.IsWaitingForUser.Should().BeTrue();
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.AwaitingAnswer);
+        await Assert.That(sut.IsWaitingForUser).IsTrue();
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.AwaitingAnswer);
         sut.Stop();
         await turn.Bounded();
     }
 
-    [Fact]
+    [Test]
     public async Task Queue_WhileAQuestionWaits_BecomesTheAnswerAndIsNotQueued()
     {
         // Arrange
@@ -166,13 +166,13 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        accepted.Should().BeTrue();
-        sut.GetQueued().Should().BeEmpty();
-        sut.Entries[1].ToolCalls.Single().Output.Should().Be("The user answered: neither, use C");
-        sut.Entries.Select(e => e.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Assistant);
+        await Assert.That(accepted).IsTrue();
+        await Assert.That(sut.GetQueued()).IsEmpty();
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Output).IsEqualTo("The user answered: neither, use C");
+        await Assert.That(sut.Entries.Select(e => e.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.Assistant }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SetPermissionsAsync_NeverAskWhileAQuestionWaits_LeavesItToTheModel()
     {
         // Arrange
@@ -186,12 +186,12 @@ public sealed class ChatQuestionTests
         await turn.Bounded();
 
         // Assert
-        sut.IsWaitingForUser.Should().BeFalse();
+        await Assert.That(sut.IsWaitingForUser).IsFalse();
         var call = sut.Entries[1].ToolCalls.Single();
-        (call.Status, call.Output).Should().Be((ToolCallStatus.Succeeded, AnswerText.YouDecide));
+        await Assert.That((call.Status, call.Output)).IsEqualTo((ToolCallStatus.Succeeded, AnswerText.YouDecide));
     }
 
-    [Fact]
+    [Test]
     public async Task Stop_WhileAQuestionWaits_CancelsTheCallWithTheStoppedNotice()
     {
         // Arrange
@@ -206,12 +206,12 @@ public sealed class ChatQuestionTests
 
         // Assert
         var call = sut.Entries[1].ToolCalls.Single();
-        (call.Status, call.Output).Should().Be((ToolCallStatus.Cancelled, AnswerText.Stopped));
-        sut.IsWaitingForUser.Should().BeFalse();
-        sut.Answer("c1", UserAnswer.Skip()).Should().BeFalse();
+        await Assert.That((call.Status, call.Output)).IsEqualTo((ToolCallStatus.Cancelled, AnswerText.Stopped));
+        await Assert.That(sut.IsWaitingForUser).IsFalse();
+        await Assert.That(sut.Answer("c1", UserAnswer.Skip())).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task Restore_WhileAQuestionWaited_MarksItInterruptedWithTheQuestionNotice()
     {
         // Arrange
@@ -226,14 +226,14 @@ public sealed class ChatQuestionTests
 
         // Assert
         var call = sut.Entries[1].ToolCalls.Single();
-        (call.Status, call.Output).Should().Be((ToolCallStatus.Interrupted, AnswerText.Interrupted));
-        call.Question!.Question.Should().Be("Which one?");
-        sut.NeedsUser.Should().BeFalse();
+        await Assert.That((call.Status, call.Output)).IsEqualTo((ToolCallStatus.Interrupted, AnswerText.Interrupted));
+        await Assert.That(call.Question!.Question).IsEqualTo("Which one?");
+        await Assert.That(sut.NeedsUser).IsFalse();
         live.Stop();
         await turn.Bounded();
     }
 
-    [Fact]
+    [Test]
     public async Task Restore_AfterTheAnswer_EqualsTheLiveChat()
     {
         // Arrange
@@ -249,8 +249,8 @@ public sealed class ChatQuestionTests
         sut.Restore(_log.Events);
 
         // Assert
-        sut.Entries[1].ToolCalls.Select(c => (c.Status, c.Output)).Should().Equal(live.Entries[1].ToolCalls.Select(c => (c.Status, c.Output)));
-        sut.GetHistory().Select(m => m.Text).Should().Equal(live.GetHistory().Select(m => m.Text));
+        await Assert.That(sut.Entries[1].ToolCalls.Select(c => (c.Status, c.Output))).IsEquivalentTo(live.Entries[1].ToolCalls.Select(c => (c.Status, c.Output)), CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(live.GetHistory().Select(m => m.Text), CollectionOrdering.Matching);
     }
 
     private static ScriptedChatClient Asking(string callId, string arguments)
@@ -274,7 +274,7 @@ public sealed class ChatQuestionTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
         }
         finally
         {

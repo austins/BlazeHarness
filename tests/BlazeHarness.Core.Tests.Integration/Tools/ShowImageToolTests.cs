@@ -2,7 +2,7 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools;
 
-public sealed class ShowImageToolTests : IDisposable
+internal sealed class ShowImageToolTests : IDisposable
 {
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
 
@@ -14,7 +14,7 @@ public sealed class ShowImageToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PngInTheFolder_ConfirmsItIsShown()
     {
         // Arrange
@@ -24,11 +24,11 @@ public sealed class ShowImageToolTests : IDisposable
         var result = await RunAsync("out/chart.png");
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("out/chart.png").And.Contain("image/png");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("out/chart.png").And.Contains("image/png");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Svg_IsShown()
     {
         // Arrange
@@ -38,11 +38,11 @@ public sealed class ShowImageToolTests : IDisposable
         var result = await RunAsync("logo.svg");
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("image/svg+xml");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("image/svg+xml");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Avif_IsShown()
     {
         // Arrange
@@ -52,13 +52,13 @@ public sealed class ShowImageToolTests : IDisposable
         var result = await RunAsync("photo.avif");
 
         // Assert
-        result.Output.Should().Contain("image/avif");
+        await Assert.That(result.Output).Contains("image/avif");
     }
 
-    [Theory]
-    [InlineData("notes.txt")]
-    [InlineData("fake.svg")]
-    [InlineData("missing.png")]
+    [Test]
+    [Arguments("notes.txt")]
+    [Arguments("fake.svg")]
+    [Arguments("missing.png")]
     public async Task ExecuteAsync_NotAnImageOrMissing_IsAnError(string path)
     {
         // Arrange
@@ -69,20 +69,20 @@ public sealed class ShowImageToolTests : IDisposable
         var result = await RunAsync(path);
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PathOutsideTheFolder_IsAnError()
     {
         // Act
         var result = await RunAsync("../outside.png");
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ImageOverTheSizeCap_IsAnError()
     {
         // Arrange
@@ -94,20 +94,20 @@ public sealed class ShowImageToolTests : IDisposable
         var result = await RunAsync("big.png");
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("larger than");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("larger than");
     }
 
-    [Fact]
-    public void Properties_Always_AreReadOnly()
+    [Test]
+    public async Task Properties_Always_AreReadOnly()
     {
         // Assert
-        _sut.IsReadOnly.Should().BeTrue();
-        _sut.Name.Should().Be("show_image");
+        await Assert.That(_sut.IsReadOnly).IsTrue();
+        await Assert.That(_sut.Name).IsEqualTo("show_image");
     }
 
     private Task<ToolResult> RunAsync(string path)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(new { path }), _root.Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(new { path }), _root.Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

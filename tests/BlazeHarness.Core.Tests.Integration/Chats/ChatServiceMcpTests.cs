@@ -12,10 +12,10 @@ using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceMcpTests : IAsyncLifetime
+internal sealed class ChatServiceMcpTests : IAsyncDisposable
 {
     private readonly ChatServiceRig _rig = new("bh-svc-mcp-", "ok");
-    private readonly IMcpConnector _connector = Substitute.For<IMcpConnector>();
+    private readonly Mock<IMcpConnector> _connector = IMcpConnector.Mock();
     private readonly McpConfigFile _file;
     private readonly McpManager _manager;
     private readonly JsonFileStore<AppConfig> _config;
@@ -23,8 +23,8 @@ public sealed class ChatServiceMcpTests : IAsyncLifetime
 
     public ChatServiceMcpTests()
     {
-        _file = new McpConfigFile(Path.Combine(_rig.Root, "mcp.json"), new LoggerFake<McpConfigFile>(), TimeProvider.System, watch: false);
-        _manager = new McpManager(_file, _connector, new LoggerFake<McpManager>(), TimeProvider.System);
+        _file = new McpConfigFile(Path.Combine(_rig.Root, "mcp.json"), Mock.Logger<McpConfigFile>(), TimeProvider.System, watch: false);
+        _manager = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), TimeProvider.System);
         _config = new JsonFileStore<AppConfig>(Path.Combine(_rig.Root, "config.json"), NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
         _defaults = new PermissionDefaults(_config, _rig.Paths);
         _rig.Build(defaults: _defaults, mcp: _manager);
@@ -32,13 +32,14 @@ public sealed class ChatServiceMcpTests : IAsyncLifetime
 
     private ChatService Sut => _rig.Service;
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        await _file.SaveAsync("""{"mcpServers": {"files": {"command": "f", "alwaysLoad": true}, "off": {"command": "o", "disabled": true, "alwaysLoad": true}, "lazy": {"command": "l"}}}""", TestContext.Current.CancellationToken);
-        var connection = Substitute.For<IMcpConnection>();
+        await _file.SaveAsync("""{"mcpServers": {"files": {"command": "f", "alwaysLoad": true}, "off": {"command": "o", "disabled": true, "alwaysLoad": true}, "lazy": {"command": "l"}}}""", TestContext.Current!.Execution.CancellationToken);
+        var connection = IMcpConnection.Mock();
         connection.Closed.Returns(new TaskCompletionSource().Task);
-        connection.ListToolsAsync(Arg.Any<CancellationToken>()).Returns([new McpToolInfo("read", "Reads.", """{"type":"object","properties":{}}""")]);
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(connection);
+        connection.ListToolsAsync(Any<CancellationToken>()).Returns([new McpToolInfo("read", "Reads.", """{"type":"object","properties":{}}""")]);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(connection.Object);
     }
 
     public async ValueTask DisposeAsync()
@@ -49,95 +50,100 @@ public sealed class ChatServiceMcpTests : IAsyncLifetime
         _config.Dispose();
     }
 
-    [Fact]
-    public async Task SendAsync_ServerOnByDefault_OffersItsToolsAndLeavesTheDisabledOneAlone()
+    [Test]
+    public async Task SendAsync_ServerOnByDefault_OffersItsToolsAndLeavesTheDisabledOneAlone(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain("files__read").And.NotContain(name => name.StartsWith("off__", StringComparison.Ordinal));
-        await _connector.Received(1).ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        var toolNames = _rig.Client.Options[0]!.Tools!.Select(t => t.Name);
+        await Assert.That(toolNames).Contains("files__read");
+        await Assert.That(toolNames.Any(name => name.StartsWith("off__", StringComparison.Ordinal))).IsFalse();
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task SendAsync_ServerWithoutAlwaysLoad_OffersTheSearchToolsAndDoesNotStartIt()
+    [Test]
+    public async Task SendAsync_ServerWithoutAlwaysLoad_OffersTheSearchToolsAndDoesNotStartIt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
         var names = _rig.Client.Options[0]!.Tools!.Select(t => t.Name).ToList();
-        names.Should().Contain(["find_tools", "use_tool"]).And.NotContain("lazy__read");
-        names[^1].Should().Be("use_tool");
-        await _connector.Received(1).ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "files"), Arg.Any<CancellationToken>());
+        await Assert.That(names)
+            .Contains("find_tools")
+            .And.Contains("use_tool")
+            .And.DoesNotContain("lazy__read");
+        await Assert.That(names[^1]).IsEqualTo("use_tool");
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "files"), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task SendAsync_ServerTurnedOffForTheChat_DoesNotOfferOrStartIt()
+    [Test]
+    public async Task SendAsync_ServerTurnedOffForTheChat_DoesNotOfferOrStartIt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SetMcpServerAsync(info.Id, "files", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SetMcpServerAsync(info.Id, "files", enabled: false, cancellationToken: cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().NotContain("files__read");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(_rig.Client.Options[0]!.Tools!.Select(t => t.Name)).DoesNotContain("files__read");
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task SendAsync_ServerThatIsOffGloballyButOnForTheChat_OffersIt()
+    [Test]
+    public async Task SendAsync_ServerThatIsOffGloballyButOnForTheChat_OffersIt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SetMcpServerAsync(info.Id, "off", enabled: true, cancellationToken: TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SetMcpServerAsync(info.Id, "off", enabled: true, cancellationToken: cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain("off__read");
+        await Assert.That(_rig.Client.Options[0]!.Tools!.Select(t => t.Name)).Contains("off__read");
     }
 
-    [Fact]
-    public async Task SetMcpServerAsync_ChoiceThenNull_SavesAndClearsIt()
+    [Test]
+    public async Task SetMcpServerAsync_ChoiceThenNull_SavesAndClearsIt(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
         var files = _manager.Statuses().Single(s => s.Config.Name == "files").Config;
 
         // Act
-        await Sut.SetMcpServerAsync(info.Id, "files", enabled: false, cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SetMcpServerAsync(info.Id, "files", enabled: false, cancellationToken: cancellationToken);
         var chosen = _rig.Store.Find(info.Id)!.McpServers;
         var effective = Sut.IsMcpServerEnabled(info.Id, files);
-        await Sut.SetMcpServerAsync(info.Id, "files", enabled: null, cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SetMcpServerAsync(info.Id, "files", enabled: null, cancellationToken: cancellationToken);
 
         // Assert
-        chosen.Should().Equal(new Dictionary<string, bool> { ["files"] = false });
-        effective.Should().BeFalse();
-        _rig.Store.Find(info.Id)!.McpServers.Should().BeNull();
-        Sut.IsMcpServerEnabled(info.Id, files).Should().BeTrue();
+        await Assert.That(chosen).IsEquivalentTo(new Dictionary<string, bool> { ["files"] = false });
+        await Assert.That(effective).IsFalse();
+        await Assert.That(_rig.Store.Find(info.Id)!.McpServers).IsNull();
+        await Assert.That(Sut.IsMcpServerEnabled(info.Id, files)).IsTrue();
     }
 
-    [Fact]
-    public async Task OpenAsync_ServerTheUserTrusts_IsTrustedByTheChatsPermissions()
+    [Test]
+    public async Task OpenAsync_ServerTheUserTrusts_IsTrustedByTheChatsPermissions(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        var chat = await Sut.OpenAsync(info.Id, cancellationToken: TestContext.Current.CancellationToken);
-        await _defaults.SetMcpServerTrustedAsync("files", trusted: true, TestContext.Current.CancellationToken);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        var chat = await Sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
+        await _defaults.SetMcpServerTrustedAsync("files", trusted: true, cancellationToken);
 
         // Assert
-        chat!.Permissions.TrustedMcpServer("files").Should().BeTrue();
-        chat.Permissions.TrustedMcpServer("off").Should().BeFalse();
+        await Assert.That(chat!.Permissions.TrustedMcpServer("files")).IsTrue();
+        await Assert.That(chat.Permissions.TrustedMcpServer("off")).IsFalse();
     }
 }

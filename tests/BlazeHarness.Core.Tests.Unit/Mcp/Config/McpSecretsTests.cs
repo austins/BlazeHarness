@@ -1,20 +1,21 @@
+#pragma warning disable S5332 // The URLs are sample data passed to the code under test; nothing connects to them.
 using BlazeHarness.Core.Mcp;
 using McpSecrets = BlazeHarness.Core.Mcp.Config.McpSecrets;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Config;
 
-public sealed class McpSecretsTests
+internal sealed class McpSecretsTests
 {
-    [Theory]
-    [InlineData("GITHUB_TOKEN", "ghp_abcdef", true)]
-    [InlineData("API_KEY", "abc123", true)]
-    [InlineData("DB_PASSWORD", "hunter2", true)]
-    [InlineData("SOMETHING", "sk-abc123", true)]
-    [InlineData("GITHUB_TOKEN", "${GITHUB_TOKEN}", false)]
-    [InlineData("GITHUB_TOKEN", "", false)]
-    [InlineData("LOG_LEVEL", "debug", false)]
-    [InlineData("HOME_DIR", "/home/me", false)]
-    public void LiteralsIn_EnvValue_IsFlaggedOnlyWhenItLooksLikeASecret(string name, string value, bool flagged)
+    [Test]
+    [Arguments("GITHUB_TOKEN", "ghp_abcdef", true)]
+    [Arguments("API_KEY", "abc123", true)]
+    [Arguments("DB_PASSWORD", "hunter2", true)]
+    [Arguments("SOMETHING", "sk-abc123", true)]
+    [Arguments("GITHUB_TOKEN", "${GITHUB_TOKEN}", false)]
+    [Arguments("GITHUB_TOKEN", "", false)]
+    [Arguments("LOG_LEVEL", "debug", false)]
+    [Arguments("HOME_DIR", "/home/me", false)]
+    public async Task LiteralsIn_EnvValue_IsFlaggedOnlyWhenItLooksLikeASecret(string name, string value, bool flagged)
     {
         // Arrange
         var server = Stdio(new Dictionary<string, string> { [name] = value });
@@ -23,12 +24,12 @@ public sealed class McpSecretsTests
         var found = McpSecrets.LiteralsIn(server);
 
         // Assert
-        found.Should().HaveCount(flagged ? 1 : 0);
-        found.Should().OnlyContain(label => label == "env " + name);
+        await Assert.That(found).Count().IsEqualTo(flagged ? 1 : 0);
+        await Assert.That(found).All(label => label == "env " + name);
     }
 
-    [Fact]
-    public void LiteralsIn_Headers_AreChecked()
+    [Test]
+    public async Task LiteralsIn_Headers_AreChecked()
     {
         // Arrange
         var server = Remote("https://x.test/mcp", new Dictionary<string, string> { ["Authorization"] = "Bearer abc", ["Accept"] = "text/event-stream", ["X-Api-Key"] = "${KEY}" });
@@ -37,31 +38,31 @@ public sealed class McpSecretsTests
         var found = McpSecrets.LiteralsIn(server);
 
         // Assert
-        found.Should().Equal("header Authorization");
+        await Assert.That(found).IsEquivalentTo(["header Authorization"], CollectionOrdering.Matching);
     }
 
-    [Theory]
-    [InlineData("https://x.test/mcp?token=abc", true)]
-    [InlineData("https://x.test/mcp?a=1&api_key=abc", true)]
-    [InlineData("https://x.test/mcp?token=${TOKEN}", false)]
-    [InlineData("https://x.test/mcp?page=2", false)]
+    [Test]
+    [Arguments("https://x.test/mcp?token=abc", true)]
+    [Arguments("https://x.test/mcp?a=1&api_key=abc", true)]
+    [Arguments("https://x.test/mcp?token=${TOKEN}", false)]
+    [Arguments("https://x.test/mcp?page=2", false)]
 #pragma warning disable CA1054 // InlineData requires string constants, including unexpanded ${TOKEN} templates.
-    public void LiteralsIn_Url_IsFlaggedWhenItCarriesASecretInTheQuery(string url, bool flagged)
+    public async Task LiteralsIn_Url_IsFlaggedWhenItCarriesASecretInTheQuery(string url, bool flagged)
 #pragma warning restore CA1054
     {
         // Act
         var found = McpSecrets.LiteralsIn(Remote(url, new Dictionary<string, string>()));
 
         // Assert
-        found.Should().HaveCount(flagged ? 1 : 0);
+        await Assert.That(found).Count().IsEqualTo(flagged ? 1 : 0);
     }
 
-    [Theory]
-    [InlineData("http://example.test/mcp", "header Authorization (sent over plain http)")]
-    [InlineData("https://example.test/mcp", "header Authorization")]
-    [InlineData("http://localhost:3000/mcp", "header Authorization")]
+    [Test]
+    [Arguments("http://example.test/mcp", "header Authorization (sent over plain http)")]
+    [Arguments("https://example.test/mcp", "header Authorization")]
+    [Arguments("http://localhost:3000/mcp", "header Authorization")]
 #pragma warning disable CA1054 // InlineData requires string constants.
-    public void LiteralsIn_SecretHeader_IsNotedWhenItGoesOverPlainHttpToAnotherMachine(string url, string expected)
+    public async Task LiteralsIn_SecretHeader_IsNotedWhenItGoesOverPlainHttpToAnotherMachine(string url, string expected)
 #pragma warning restore CA1054
     {
         // Arrange
@@ -71,17 +72,17 @@ public sealed class McpSecretsTests
         var found = McpSecrets.LiteralsIn(server);
 
         // Assert
-        found.Should().Equal(expected);
+        await Assert.That(found).IsEquivalentTo(new[] { expected }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void LiteralsIn_NeverIncludesTheValue()
+    [Test]
+    public async Task LiteralsIn_NeverIncludesTheValue()
     {
         // Act
         var found = McpSecrets.LiteralsIn(Stdio(new Dictionary<string, string> { ["API_KEY"] = "topsecret" }));
 
         // Assert
-        found.Should().NotContain(label => label.Contains("topsecret", StringComparison.Ordinal));
+        await Assert.That(found.Any(label => label.Contains("topsecret", StringComparison.Ordinal))).IsFalse();
     }
 
     private static McpServerConfig Stdio(Dictionary<string, string> env)

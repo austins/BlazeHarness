@@ -7,7 +7,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatTodosTests
+internal sealed class ChatTodosTests
 {
     private const string FirstList = """{"items":[{"text":"read","status":"completed"},{"text":"edit","status":"in_progress"}]}""";
     private const string SecondList = """{"items":[{"text":"read","status":"completed"},{"text":"edit","status":"completed"},{"text":"test","status":"pending"}]}""";
@@ -15,8 +15,8 @@ public sealed class ChatTodosTests
     private readonly RecordingChatLog _log = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    [Fact]
-    public void Todos_NewChat_IsEmpty()
+    [Test]
+    public async Task Todos_NewChat_IsEmpty()
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("hi")]);
@@ -26,10 +26,10 @@ public sealed class ChatTodosTests
         var todos = sut.Todos;
 
         // Assert
-        todos.Items.Should().BeEmpty();
+        await Assert.That(todos.Items).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task Todos_AfterTwoUpdates_IsTheLastOne()
     {
         // Arrange
@@ -42,12 +42,12 @@ public sealed class ChatTodosTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        sut.Todos.Items.Select(i => i.Text).Should().Equal("read", "edit", "test");
-        sut.Todos.CompletedCount.Should().Be(2);
-        sut.Todos.Current!.Text.Should().Be("test");
+        await Assert.That(sut.Todos.Items.Select(i => i.Text)).IsEquivalentTo(["read", "edit", "test"], CollectionOrdering.Matching);
+        await Assert.That(sut.Todos.CompletedCount).IsEqualTo(2);
+        await Assert.That(sut.Todos.Current!.Text).IsEqualTo("test");
     }
 
-    [Fact]
+    [Test]
     public async Task Todos_AFailedUpdate_KeepsTheEarlierList()
     {
         // Arrange
@@ -60,11 +60,11 @@ public sealed class ChatTodosTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        sut.Entries.SelectMany(e => e.ToolCalls).Last().Status.Should().Be(ToolCallStatus.Failed);
-        sut.Todos.Items.Select(i => i.Text).Should().Equal("read", "edit");
+        await Assert.That(sut.Entries.SelectMany(e => e.ToolCalls).Last().Status).IsEqualTo(ToolCallStatus.Failed);
+        await Assert.That(sut.Todos.Items.Select(i => i.Text)).IsEquivalentTo(["read", "edit"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task Todos_AfterEditingTheMessageThatSetThem_IsEmptyAgain()
     {
         // Arrange
@@ -73,13 +73,13 @@ public sealed class ChatTodosTests
             .Enqueue([ScriptedChatClient.Text("different answer")]);
         using var sut = Create(client);
         await sut.SendAsync("go", TestTargets.Create());
-        sut.Todos.Items.Should().HaveCount(2);
+        await Assert.That(sut.Todos.Items).Count().IsEqualTo(2);
 
         // Act
         await sut.EditAsync(sut.Entries[0].Id, "go again", TestTargets.Create());
 
         // Assert
-        sut.Todos.Items.Should().BeEmpty();
+        await Assert.That(sut.Todos.Items).IsEmpty();
     }
 
     private Chat Create(ScriptedChatClient client)

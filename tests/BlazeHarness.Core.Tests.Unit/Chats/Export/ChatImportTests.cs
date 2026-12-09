@@ -6,10 +6,10 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Chats.Export;
 
-public sealed class ChatImportTests
+internal sealed class ChatImportTests
 {
-    [Fact]
-    public void TryParse_ExportedChat_RoundTrips()
+    [Test]
+    public async Task TryParse_ExportedChat_RoundTrips()
     {
         // Arrange
         var json = ChatExport.ToJson(SampleChat.Info(), SampleChat.Events(), SampleChat.Time);
@@ -18,21 +18,21 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out var error);
 
         // Assert
-        ok.Should().BeTrue();
-        error.Should().BeNull();
-        chat!.Info.Title.Should().Be("Fix the build");
-        chat.Info.TitleSource.Should().Be(TitleSource.Generated);
-        chat.Info.CreatedAt.Should().Be(SampleChat.Time);
-        chat.Info.ProviderId.Should().Be("p1");
-        chat.Info.ModelId.Should().Be("fast");
-        chat.Info.Level.Should().Be(ThinkingLevel.Low);
-        chat.Info.FolderPath.Should().BeNull();
-        chat.Events.Should().HaveCount(8);
-        chat.Events.OfType<AssistantDeltaEvent>().Select(d => d.Text + d.Reasoning).Should().Equal("Let me look.", "A missing ", "file.");
+        await Assert.That(ok).IsTrue();
+        await Assert.That(error).IsNull();
+        await Assert.That(chat!.Info.Title).IsEqualTo("Fix the build");
+        await Assert.That(chat.Info.TitleSource).IsEqualTo(TitleSource.Generated);
+        await Assert.That(chat.Info.CreatedAt).IsEqualTo(SampleChat.Time);
+        await Assert.That(chat.Info.ProviderId).IsEqualTo("p1");
+        await Assert.That(chat.Info.ModelId).IsEqualTo("fast");
+        await Assert.That(chat.Info.Level).IsEqualTo(ThinkingLevel.Low);
+        await Assert.That(chat.Info.FolderPath).IsNull();
+        await Assert.That(chat.Events).Count().IsEqualTo(8);
+        await Assert.That(chat.Events.OfType<AssistantDeltaEvent>().Select(d => d.Text + d.Reasoning)).IsEquivalentTo(["Let me look.", "A missing ", "file."], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void TryParse_ImportedChat_DropsAttachmentsAndOutputFilePaths()
+    [Test]
+    public async Task TryParse_ImportedChat_DropsAttachmentsAndOutputFilePaths()
     {
         // Arrange
         var json = ChatExport.ToJson(SampleChat.Info(), SampleChat.Events(), SampleChat.Time);
@@ -41,15 +41,15 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        chat!.Events.OfType<UserMessageEvent>().Should().OnlyContain(u => u.Attachments == null);
+        await Assert.That(ok).IsTrue();
+        await Assert.That(chat!.Events.OfType<UserMessageEvent>()).All(u => u.Attachments == null);
         var result = chat.Events.OfType<ToolResultEvent>().Single();
-        result.OutputFile.Should().BeNull();
-        result.Output.Should().Be("echo ```hi```\n");
+        await Assert.That(result.OutputFile).IsNull();
+        await Assert.That(result.Output).IsEqualTo("echo ```hi```\n");
     }
 
-    [Fact]
-    public void TryParse_LongTitle_IsCut()
+    [Test]
+    public async Task TryParse_LongTitle_IsCut()
     {
         // Arrange
         var json = ChatExport.ToJson(SampleChat.Info(new string('x', 5000)), SampleChat.Events(), SampleChat.Time);
@@ -58,12 +58,12 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        chat!.Info.Title.Should().HaveLength(200);
+        await Assert.That(ok).IsTrue();
+        await Assert.That(chat!.Info.Title).Length().IsEqualTo(200);
     }
 
-    [Fact]
-    public void TryParse_TitleCutInsideSurrogatePair_DoesNotSplitIt()
+    [Test]
+    public async Task TryParse_TitleCutInsideSurrogatePair_DoesNotSplitIt()
     {
         // Arrange
         var title = new string('x', 199) + "😀tail";
@@ -73,12 +73,12 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        chat!.Info.Title.Should().Be(new string('x', 199));
+        await Assert.That(ok).IsTrue();
+        await Assert.That(chat!.Info.Title).IsEqualTo(new string('x', 199));
     }
 
-    [Fact]
-    public void TryParse_EventsWithNullFields_ReplacesThemWithEmptyValues()
+    [Test]
+    public async Task TryParse_EventsWithNullFields_ReplacesThemWithEmptyValues()
     {
         // Arrange
         var json = """
@@ -93,15 +93,15 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        chat!.Events.OfType<UserMessageEvent>().Single().Text.Should().BeEmpty();
+        await Assert.That(ok).IsTrue();
+        await Assert.That(chat!.Events.OfType<UserMessageEvent>().Single().Text).IsEmpty();
         var call = chat.Events.OfType<ToolCallEvent>().Single();
-        call.Name.Should().BeEmpty();
-        call.ArgumentsJson.Should().Be("{}");
+        await Assert.That(call.Name).IsEmpty();
+        await Assert.That(call.ArgumentsJson).IsEqualTo("{}");
     }
 
-    [Fact]
-    public void TryParse_MessageThatClaimsToBeFromAChat_DropsTheClaim()
+    [Test]
+    public async Task TryParse_MessageThatClaimsToBeFromAChat_DropsTheClaim()
     {
         // Arrange
         var json = """
@@ -115,34 +115,34 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out var chat, out _);
 
         // Assert
-        ok.Should().BeTrue();
+        await Assert.That(ok).IsTrue();
         var imported = chat!.Events.OfType<UserMessageEvent>().Last();
-        imported.Source.Should().BeNull();
-        imported.Origin.Should().NotBe(UserMessageOrigin.FromChat);
-        imported.Text.Should().Be("do it");
+        await Assert.That(imported.Source).IsNull();
+        await Assert.That(imported.Origin).IsNotEqualTo(UserMessageOrigin.FromChat);
+        await Assert.That(imported.Text).IsEqualTo("do it");
     }
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("not json")]
-    [InlineData("[]")]
-    [InlineData("{}")]
-    [InlineData("""{"format":"other","version":1,"chat":{},"events":[]}""")]
-    [InlineData("""{"format":"blazeharness-chat","version":1,"chat":{"title":"x"}}""")]
-    [InlineData("""{"format":"blazeharness-chat","version":1,"chat":{"title":"x"},"events":[{"type":"nope"}]}""")]
-    public void TryParse_NotAChatExport_IsRejected(string json)
+    [Test]
+    [Arguments("")]
+    [Arguments("not json")]
+    [Arguments("[]")]
+    [Arguments("{}")]
+    [Arguments("""{"format":"other","version":1,"chat":{},"events":[]}""")]
+    [Arguments("""{"format":"blazeharness-chat","version":1,"chat":{"title":"x"}}""")]
+    [Arguments("""{"format":"blazeharness-chat","version":1,"chat":{"title":"x"},"events":[{"type":"nope"}]}""")]
+    public async Task TryParse_NotAChatExport_IsRejected(string json)
     {
         // Act
         var ok = ChatImport.TryParse(json, out var chat, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        chat.Should().BeNull();
-        error.Should().Be(ChatImportError.NotAnExport);
+        await Assert.That(ok).IsFalse();
+        await Assert.That(chat).IsNull();
+        await Assert.That(error).IsEqualTo(ChatImportError.NotAnExport);
     }
 
-    [Fact]
-    public void TryParse_NewerVersion_IsRejected()
+    [Test]
+    public async Task TryParse_NewerVersion_IsRejected()
     {
         // Arrange
         using var document = JsonDocument.Parse(ChatExport.ToJson(SampleChat.Info(), SampleChat.Events(), SampleChat.Time));
@@ -152,12 +152,12 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Be(ChatImportError.NewerVersion);
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).IsEqualTo(ChatImportError.NewerVersion);
     }
 
-    [Fact]
-    public void TryParse_NoMessages_IsRejected()
+    [Test]
+    public async Task TryParse_NoMessages_IsRejected()
     {
         // Arrange
         var json = ChatExport.ToJson(SampleChat.Info(), [new RewindEvent(SampleChat.Time, Guid.Empty)], SampleChat.Time);
@@ -166,7 +166,7 @@ public sealed class ChatImportTests
         var ok = ChatImport.TryParse(json, out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Be(ChatImportError.NoMessages);
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).IsEqualTo(ChatImportError.NoMessages);
     }
 }

@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools;
 
-public sealed class ReadAttachmentToolTests : IDisposable
+internal sealed class ReadAttachmentToolTests : IDisposable
 {
     private readonly TempRoot _root = new();
     private readonly ChatAttachments _attachments;
@@ -22,7 +22,7 @@ public sealed class ReadAttachmentToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ById_ReadsTheFile()
     {
         // Arrange
@@ -32,10 +32,10 @@ public sealed class ReadAttachmentToolTests : IDisposable
         var result = await RunAsync(new { id = info.Id });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("one\ntwo\nthree"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("one\ntwo\nthree"));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_WithOffsetAndLimit_ReadsAPiece()
     {
         // Arrange
@@ -45,10 +45,10 @@ public sealed class ReadAttachmentToolTests : IDisposable
         var result = await RunAsync(new { id = info.Id, offset = 3, limit = 2 });
 
         // Assert
-        result.Output.Should().StartWith("line3\nline4").And.Contain("[Showing lines 3-4. Call again with offset=5 to continue.]");
+        await Assert.That(result.Output).StartsWith("line3\nline4").And.Contains("[Showing lines 3-4. Call again with offset=5 to continue.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Image_ReturnsThePictureWithItsAttachment()
     {
         // Arrange
@@ -59,28 +59,28 @@ public sealed class ReadAttachmentToolTests : IDisposable
         var result = await RunAsync(new { id = info.Id });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("pic.png").And.Contain("follows the tool results");
-        var image = result.Images.Should().ContainSingle().Subject;
-        image.Attachment!.Id.Should().Be(info.Id);
-        image.Content.MediaType.Should().Be("image/png");
-        image.Content.Data.ToArray().Should().Equal(png);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("pic.png").And.Contains("follows the tool results");
+        var image = await Assert.That(result.Images).HasSingleItem();
+        await Assert.That(image.Attachment!.Id).IsEqualTo(info.Id);
+        await Assert.That(image.Content.MediaType).IsEqualTo("image/png");
+        await Assert.That(image.Content.Data.ToArray()).IsEquivalentTo(png, CollectionOrdering.Matching);
     }
 
-    [Theory]
-    [InlineData("0123abcd")]
-    [InlineData("../../etc/passwd")]
+    [Test]
+    [Arguments("0123abcd")]
+    [Arguments("../../etc/passwd")]
     public async Task ExecuteAsync_UnknownOrMalformedId_IsAnError(string id)
     {
         // Act
         var result = await RunAsync(new { id });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("no attachment");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("no attachment");
     }
 
-    [Fact]
+    [Test]
     public async Task Summarize_KnownId_ShowsTheFileName()
     {
         // Arrange
@@ -91,19 +91,19 @@ public sealed class ReadAttachmentToolTests : IDisposable
         var summary = _sut.Summarize(document.RootElement);
 
         // Assert
-        summary.Should().Be("report.txt");
+        await Assert.That(summary).IsEqualTo("report.txt");
     }
 
-    [Fact]
-    public void Properties_Always_AreReadOnlyAndNeedNoApproval()
+    [Test]
+    public async Task Properties_Always_AreReadOnlyAndNeedNoApproval()
     {
         // Assert
-        _sut.IsReadOnly.Should().BeTrue();
-        _sut.Name.Should().Be("read_attachment");
+        await Assert.That(_sut.IsReadOnly).IsTrue();
+        await Assert.That(_sut.Name).IsEqualTo("read_attachment");
     }
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

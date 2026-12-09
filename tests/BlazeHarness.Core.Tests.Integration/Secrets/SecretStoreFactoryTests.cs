@@ -4,38 +4,38 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
-public sealed class SecretStoreFactoryTests : IDisposable
+internal sealed class SecretStoreFactoryTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-factory-");
 
-    [Fact]
-    public async Task CreateAsync_OnThisMachine_ChoosesTheStoreForTheOs()
+    [Test]
+    public async Task CreateAsync_OnThisMachine_ChoosesTheStoreForTheOs(CancellationToken cancellationToken)
     {
         // Arrange
         var paths = new AppPaths(_temp.Root, _temp.Root);
 
         // Act
-        using var store = await SecretStoreFactory.CreateAsync(paths, TestContext.Current.CancellationToken);
+        using var store = await SecretStoreFactory.CreateAsync(paths, cancellationToken);
 
         // Assert
         if (OperatingSystem.IsWindows())
         {
-            store.Name.Should().Be("Windows DPAPI");
+            await Assert.That(store.Name).IsEqualTo("Windows DPAPI");
         }
         else if (OperatingSystem.IsMacOS())
         {
-            store.Should().BeOfType<MacKeychainStore>();
+            await Assert.That(store).IsTypeOf<MacKeychainStore>();
         }
         else
         {
-            store.Should().Match<ISecretStore>(s => s is LibsecretStore || s is FileSecretStore);
+            await Assert.That(store).Satisfies(s => s is LibsecretStore || s is FileSecretStore);
         }
 
-        store.IsSecure.Should().Be(store is not FileSecretStore);
+        await Assert.That(store.IsSecure).IsEqualTo(store is not FileSecretStore);
     }
 
-    [Fact]
-    public void KeyFor_ProviderOrId_AreTheSame()
+    [Test]
+    public async Task KeyFor_ProviderOrId_AreTheSame()
     {
         // Arrange
         var provider = new ProviderConfig { Id = "openai", DisplayName = "OpenAI", BaseUrl = new Uri("http://localhost") };
@@ -44,7 +44,8 @@ public sealed class SecretStoreFactoryTests : IDisposable
         var fromProvider = SecretStoreFactory.KeyFor(provider);
 
         // Assert
-        fromProvider.Should().Be("provider:openai").And.Be(SecretStoreFactory.KeyFor("openai"));
+        await Assert.That(fromProvider).IsEqualTo("provider:openai");
+        await Assert.That(fromProvider).IsEqualTo(SecretStoreFactory.KeyFor("openai"));
     }
 
     public void Dispose()

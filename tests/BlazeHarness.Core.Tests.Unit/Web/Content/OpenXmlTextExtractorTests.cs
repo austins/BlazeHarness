@@ -6,149 +6,151 @@ using System.IO.Compression;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content;
 
-public sealed class OpenXmlTextExtractorTests
+internal sealed class OpenXmlTextExtractorTests
 {
     private readonly OpenXmlTextExtractor _sut = new();
 
-    [Fact]
-    public void Extract_Word_ReturnsTitleAndText()
+    [Test]
+    public async Task Extract_Word_ReturnsTitleAndText(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("Hello")], title: " My doc ");
 
         // Act
-        var result = _sut.Extract(file, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        result.Title.Should().Be("My doc");
-        result.Text.Should().Be("Hello");
-        result.Notice.Should().BeNull();
+        await Assert.That(result.Title).IsEqualTo("My doc");
+        await Assert.That(result.Text).IsEqualTo("Hello");
+        await Assert.That(result.Notice).IsNull();
     }
 
-    [Fact]
-    public void Extract_Spreadsheet_ReturnsSheets()
+    [Test]
+    public async Task Extract_Spreadsheet_ReturnsSheets(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet([("S", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "x"))])]);
 
         // Act
-        var result = _sut.Extract(file, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("## S").And.Contain("| x |");
+        await Assert.That(result.Text).Contains("## S");
+        await Assert.That(result.Text).Contains("| x |");
     }
 
-    [Fact]
-    public void Extract_Presentation_ReturnsSlides()
+    [Test]
+    public async Task Extract_Presentation_ReturnsSlides(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Presentation([new SlideSpec("Title", ["Body"])]);
 
         // Act
-        var result = _sut.Extract(file, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("## Slide 1: Title").And.Contain("- Body");
-        result.Headings.Should().ContainSingle();
+        await Assert.That(result.Text).Contains("## Slide 1: Title");
+        await Assert.That(result.Text).Contains("- Body");
+        await Assert.That(result.Headings).HasSingleItem();
     }
 
-    [Fact]
-    public void Extract_DocumentWithoutText_Throws()
+    [Test]
+    public async Task Extract_DocumentWithoutText_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph(" ")]);
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*no text*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*no text*");
     }
 
-    [Fact]
-    public void Extract_OldOfficeFormat_ThrowsWithAHint()
+    [Test]
+    public async Task Extract_OldOfficeFormat_ThrowsWithAHint(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract([0xD0, 0xCF, 0x11, 0xE0, 0, 0], TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract([0xD0, 0xCF, 0x11, 0xE0, 0, 0], cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*password-protected or in an old*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*password-protected or in an old*");
     }
 
-    [Fact]
-    public void Extract_NotAZipFile_Throws()
+    [Test]
+    public async Task Extract_NotAZipFile_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract([1, 2, 3, 4], TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract([1, 2, 3, 4], cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*could not be read*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*could not be read*");
     }
 
-    [Fact]
-    public void Extract_ZipWithoutOfficeParts_Throws()
+    [Test]
+    public async Task Extract_ZipWithoutOfficeParts_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(OfficeFiles.ZipWithEntry("readme.txt"), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(OfficeFiles.ZipWithEntry("readme.txt"), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*not a Word, Excel or PowerPoint*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*not a Word, Excel or PowerPoint*");
     }
 
-    [Fact]
-    public void Extract_SpreadsheetAndPresentation_ReturnTheirTitles()
+    [Test]
+    public async Task Extract_SpreadsheetAndPresentation_ReturnTheirTitles(CancellationToken cancellationToken)
     {
         // Arrange
         var sheet = OfficeFiles.Spreadsheet([("S", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "x"))])], title: "Budget");
         var slides = OfficeFiles.Presentation([new SlideSpec("T", ["Body"])], title: "Deck");
 
         // Act
-        var sheetResult = _sut.Extract(sheet, TestContext.Current.CancellationToken);
-        var slidesResult = _sut.Extract(slides, TestContext.Current.CancellationToken);
+        var sheetResult = _sut.Extract(sheet, cancellationToken);
+        var slidesResult = _sut.Extract(slides, cancellationToken);
 
         // Assert
-        sheetResult.Title.Should().Be("Budget");
-        slidesResult.Title.Should().Be("Deck");
+        await Assert.That(sheetResult.Title).IsEqualTo("Budget");
+        await Assert.That(slidesResult.Title).IsEqualTo("Deck");
     }
 
-    [Fact]
-    public void Extract_PresentationWithoutSlides_Throws()
+    [Test]
+    public async Task Extract_PresentationWithoutSlides_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(OfficeFiles.Presentation([]), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(OfficeFiles.Presentation([]), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*no text*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*no text*");
     }
 
-    [Fact]
-    public void Extract_ZipWithTooManyEntries_Throws()
+    [Test]
+    public async Task Extract_ZipWithTooManyEntries_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.ZipWithEntries(OpenXmlTextExtractor.MaxEntries + 1);
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*too large*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*too large*");
     }
 
-    [Fact]
-    public void Extract_ZipThatUnpacksToTooMuch_Throws()
+    [Test]
+    public async Task Extract_ZipThatUnpacksToTooMuch_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.ZipWithLargeEntry(OpenXmlTextExtractor.MaxUncompressedBytes + 1);
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*too large*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*too large*");
     }
 
-    [Fact]
-    public void Extract_VeryLongDocument_StopsWithANotice()
+    [Test]
+    public async Task Extract_VeryLongDocument_StopsWithANotice(CancellationToken cancellationToken)
     {
         // Arrange
         var text = new string('x', 10_000);
@@ -156,77 +158,77 @@ public sealed class OpenXmlTextExtractorTests
         var file = OfficeFiles.Word(paragraphs);
 
         // Act
-        var result = _sut.Extract(file, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        result.Notice.Should().Contain("characters");
-        result.Text.Length.Should().BeLessThan(2_100_000);
+        await Assert.That(result.Notice).Contains("characters");
+        await Assert.That(result.Text.Length).IsLessThan(2_100_000);
     }
 
-    [Fact]
-    public void Extract_WordPartWithBrokenXml_Throws()
+    [Test]
+    public async Task Extract_WordPartWithBrokenXml_Throws(CancellationToken cancellationToken)
     {
         var file = OfficeFiles.WithBrokenEntry(OfficeFiles.Word([OfficeFiles.Paragraph("text")]), "word/document.xml");
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*could not be read*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*could not be read*");
     }
 
-    [Fact]
-    public void Extract_DeeplyNestedWordPart_ThrowsInsteadOfOverflowingTheStack()
+    [Test]
+    public async Task Extract_DeeplyNestedWordPart_ThrowsInsteadOfOverflowingTheStack(CancellationToken cancellationToken)
     {
         // Arrange
         var file = WithNestedRun(OfficeFiles.Word([OfficeFiles.Paragraph("text")]), 100_000);
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*nested too deeply*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*nested too deeply*");
     }
 
-    [Fact]
-    public void Extract_NestingBelowTheLimit_ReadsTheText()
+    [Test]
+    public async Task Extract_NestingBelowTheLimit_ReadsTheText(CancellationToken cancellationToken)
     {
         // Arrange
         var file = WithNestedRun(OfficeFiles.Word([OfficeFiles.Paragraph("text")]), 100);
 
         // Act
-        var result = _sut.Extract(file, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        result.Text.Should().Be("text");
+        await Assert.That(result.Text).IsEqualTo("text");
     }
 
-    [Fact]
-    public void Extract_EntriesSharingOnePayload_Throws()
+    [Test]
+    public async Task Extract_EntriesSharingOnePayload_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         var file = WithRepeatedEntry(10);
 
         // Act
-        var act = () => _sut.Extract(file, TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(file, cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*could not be read*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*could not be read*");
     }
 
-    [Fact]
-    public void Extract_Cancelled_ThrowsOperationCanceled()
+    [Test]
+    public async Task Extract_Cancelled_ThrowsOperationCanceled()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("Hello")]);
         using var cts = new CancellationTokenSource();
-        cts.Cancel();
+        await cts.CancelAsync();
 
         // Act
         var act = () => _sut.Extract(file, cts.Token);
 
         // Assert
-        act.Should().Throw<OperationCanceledException>();
+        await Assert.That(act).Throws<OperationCanceledException>();
     }
 
     /// <summary>

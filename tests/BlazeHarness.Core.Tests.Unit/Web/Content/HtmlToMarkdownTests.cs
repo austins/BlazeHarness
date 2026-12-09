@@ -3,10 +3,10 @@ using HtmlAgilityPack;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content;
 
-public sealed class HtmlToMarkdownTests
+internal sealed class HtmlToMarkdownTests
 {
-    [Fact]
-    public void Convert_Page_KeepsStructureAndDropsFurniture()
+    [Test]
+    public async Task Convert_Page_KeepsStructureAndDropsFurniture()
     {
         // Arrange
         const string Html = """
@@ -21,41 +21,50 @@ public sealed class HtmlToMarkdownTests
         var result = Convert(Html);
 
         // Assert
-        result.Title.Should().Be("My Page");
-        result.Text.Should().Contain("# Heading").And.Contain("[link](https://example.com/x)").And.Contain("**bold**");
-        result.Text.Should().Contain("- one").And.Contain("```cs\nvar a = 1;\n```");
-        result.Text.Should().NotContain("Menu").And.NotContain("Copyright").And.NotContain("evil");
-        result.Headings.Should().Equal("# Heading");
+        await Assert.That(result.Title).IsEqualTo("My Page");
+        await Assert.That(result.Text)
+            .Contains("# Heading")
+            .And.Contains("[link](https://example.com/x)")
+            .And.Contains("**bold**")
+            .And.Contains("- one")
+            .And.Contains("```cs\nvar a = 1;\n```")
+            .And.DoesNotContain("Menu")
+            .And.DoesNotContain("Copyright")
+            .And.DoesNotContain("evil");
+        await Assert.That(result.Headings).IsEquivalentTo(["# Heading"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Convert_Table_BecomesPipeTable()
+    [Test]
+    public async Task Convert_Table_BecomesPipeTable()
     {
         // Act
         var result = Convert("<body><table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr></table></body>");
 
         // Assert
-        result.Text.Should().Contain("| A | B |").And.Contain("| --- | --- |").And.Contain("| 1 | 2 |");
+        await Assert.That(result.Text)
+            .Contains("| A | B |")
+            .And.Contains("| --- | --- |")
+            .And.Contains("| 1 | 2 |");
     }
 
-    [Fact]
-    public void Convert_ScriptDrivenPage_AddsNotice()
+    [Test]
+    public async Task Convert_ScriptDrivenPage_AddsNotice()
     {
         // Act
         var result = Convert("<body><div id=\"root\"></div><script src=a></script><script src=b></script><script src=c></script></body>");
 
         // Assert
-        result.Notice.Should().Contain("JavaScript");
+        await Assert.That(result.Notice).Contains("JavaScript");
     }
 
-    [Fact]
-    public void Convert_HiddenElement_Dropped()
+    [Test]
+    public async Task Convert_HiddenElement_Dropped()
     {
         // Act
         var result = Convert("<body><p>shown</p><p style=\"display:none\">secret</p><p hidden>also</p></body>");
 
         // Assert
-        result.Text.Should().Be("shown");
+        await Assert.That(result.Text).IsEqualTo("shown");
     }
 
     private static ExtractedDocument Convert(string html)

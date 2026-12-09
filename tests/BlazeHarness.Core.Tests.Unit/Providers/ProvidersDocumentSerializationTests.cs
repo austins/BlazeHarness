@@ -1,13 +1,14 @@
+#pragma warning disable S5332 // The URL is sample data that must round-trip unchanged.
 using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Providers;
 using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Providers;
 
-public sealed class ProvidersDocumentSerializationTests
+internal sealed class ProvidersDocumentSerializationTests
 {
-    [Fact]
-    public void RoundTrip_LevelsAndUnknownFields_ArePreserved()
+    [Test]
+    public async Task RoundTrip_LevelsAndUnknownFields_ArePreserved()
     {
         // Arrange
         const string json = """
@@ -26,14 +27,14 @@ public sealed class ProvidersDocumentSerializationTests
 
         // Assert
         var levels = config.Providers[0].Models[0].Levels!;
-        levels[ThinkingLevel.Off].Value.Should().Be("none");
-        levels[ThinkingLevel.Xhigh].Value.Should().Be("max");
-        written.Should().Contain("futureSetting");
-        written.Should().Contain("\"xhigh\"");
+        await Assert.That(levels[ThinkingLevel.Off].Value).IsEqualTo("none");
+        await Assert.That(levels[ThinkingLevel.Xhigh].Value).IsEqualTo("max");
+        await Assert.That(written).Contains("futureSetting");
+        await Assert.That(written).Contains("\"xhigh\"");
     }
 
-    [Fact]
-    public void Serialize_DoesNotContainApiKeyValues()
+    [Test]
+    public async Task Serialize_DoesNotContainApiKeyValues()
     {
         // Arrange
         var config = new ProvidersDocument
@@ -45,6 +46,7 @@ public sealed class ProvidersDocumentSerializationTests
         var json = JsonSerializer.Serialize(config, JsonDefaults.Options);
 
         // Assert
-        json.Should().Contain("${KEY}").And.NotContain("sk-");
+        await Assert.That(json).Contains("${KEY}");
+        await Assert.That(json).DoesNotContain("sk-");
     }
 }

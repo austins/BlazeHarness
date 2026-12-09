@@ -1,12 +1,13 @@
+#pragma warning disable S5332 // The URLs are sample endpoints; nothing connects to them.
 using BlazeHarness.Core.Providers;
 using BlazeHarness.Web.Settings;
 
 namespace BlazeHarness.Web.Tests.Unit.Settings;
 
-public sealed class ProviderEditModelTests
+internal sealed class ProviderEditModelTests
 {
-    [Fact]
-    public void ToConfig_RoundTrip_PreservesProvider()
+    [Test]
+    public async Task ToConfig_RoundTrip_PreservesProvider()
     {
         // Arrange
         var provider = new ProviderConfig
@@ -37,19 +38,21 @@ public sealed class ProviderEditModelTests
         var result = ProviderEditModel.FromConfig(provider).ToConfig();
 
         // Assert
-        result.Id.Should().Be("my-provider");
-        result.BaseUrl.Should().Be(new Uri("https://api.example.com/v1"));
-        result.ApiKeyRef.Should().Be("${PROVIDER_API_KEY}");
-        result.Headers.Should().ContainSingle().Which.Should().Be(new KeyValuePair<string, string>("X-Org", "acme"));
-        result.SendStreamUsage.Should().BeFalse();
-        result.LegacyMaxTokens.Should().BeFalse();
-        result.ThinkingSend.Mode.Should().Be(ThinkingSendMode.BodyField);
-        result.ThinkingSend.Field.Should().Be("thinking.level");
-        result.Models.Should().ContainSingle().Which.Should().BeEquivalentTo(provider.Models[0]);
+        await Assert.That(result.Id).IsEqualTo("my-provider");
+        await Assert.That(result.BaseUrl).IsEqualTo(new Uri("https://api.example.com/v1"));
+        await Assert.That(result.ApiKeyRef).IsEqualTo("${PROVIDER_API_KEY}");
+        await Assert.That(result.Headers).Count().IsEqualTo(1);
+        await Assert.That(result.Headers!.Single()).IsEqualTo(new KeyValuePair<string, string>("X-Org", "acme"));
+        await Assert.That(result.SendStreamUsage).IsFalse();
+        await Assert.That(result.LegacyMaxTokens).IsFalse();
+        await Assert.That(result.ThinkingSend.Mode).IsEqualTo(ThinkingSendMode.BodyField);
+        await Assert.That(result.ThinkingSend.Field).IsEqualTo("thinking.level");
+        var model = await Assert.That(result.Models).HasSingleItem();
+        await Assert.That(model).IsEquivalentTo(provider.Models[0]);
     }
 
-    [Fact]
-    public void ToConfig_NoKeyOrHeaders_LeavesThemNull()
+    [Test]
+    public async Task ToConfig_NoKeyOrHeaders_LeavesThemNull()
     {
         // Arrange
         var sut = new ProviderEditModel { Id = "local", DisplayName = "Local", BaseUrl = "http://localhost:8080/v1" };
@@ -58,12 +61,12 @@ public sealed class ProviderEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result.ApiKeyRef.Should().BeNull();
-        result.Headers.Should().BeNull();
+        await Assert.That(result.ApiKeyRef).IsNull();
+        await Assert.That(result.Headers).IsNull();
     }
 
-    [Fact]
-    public void ToConfig_BlankAndDuplicateHeaders_DropsBlankAndKeepsLast()
+    [Test]
+    public async Task ToConfig_BlankAndDuplicateHeaders_DropsBlankAndKeepsLast()
     {
         // Arrange
         var sut = new ProviderEditModel { Id = "p", DisplayName = "P", BaseUrl = "http://x/v1" };
@@ -75,11 +78,12 @@ public sealed class ProviderEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result.Headers.Should().ContainSingle().Which.Value.Should().Be("2");
+        await Assert.That(result.Headers).Count().IsEqualTo(1);
+        await Assert.That(result.Headers!.Single().Value).IsEqualTo("2");
     }
 
-    [Fact]
-    public void ToConfig_NonBodyFieldMode_DropsField()
+    [Test]
+    public async Task ToConfig_NonBodyFieldMode_DropsField()
     {
         // Arrange
         var sut = new ProviderEditModel
@@ -95,11 +99,11 @@ public sealed class ProviderEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result.ThinkingSend.Field.Should().BeNull();
+        await Assert.That(result.ThinkingSend.Field).IsNull();
     }
 
-    [Fact]
-    public void ToConfig_ModelWithoutImage_IsTextOnly()
+    [Test]
+    public async Task ToConfig_ModelWithoutImage_IsTextOnly()
     {
         // Arrange
         var sut = new ModelEditModel { Id = " m ", DisplayName = " ", ContextWindow = 10, MaxOutputTokens = 5 };
@@ -108,8 +112,8 @@ public sealed class ProviderEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result.Id.Should().Be("m");
-        result.DisplayName.Should().BeNull();
-        result.Input.Should().Be(InputTypes.Text);
+        await Assert.That(result.Id).IsEqualTo("m");
+        await Assert.That(result.DisplayName).IsNull();
+        await Assert.That(result.Input).IsEqualTo(InputTypes.Text);
     }
 }

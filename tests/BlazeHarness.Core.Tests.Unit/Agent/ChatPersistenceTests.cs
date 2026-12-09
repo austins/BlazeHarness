@@ -8,12 +8,12 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatPersistenceTests
+internal sealed class ChatPersistenceTests
 {
     private readonly RecordingChatLog _log = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    [Fact]
+    [Test]
     public async Task SendAsync_SavesTheUserMessageThenTheReplyInBatches()
     {
         // Arrange
@@ -24,17 +24,20 @@ public sealed class ChatPersistenceTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        _log.Events.Select(e => e.GetType()).Should().Equal(
-            typeof(UserMessageEvent),
-            typeof(AssistantStartEvent),
-            typeof(AssistantDeltaEvent),
-            typeof(AssistantEndEvent));
-        _log.Events.OfType<AssistantDeltaEvent>().Single().Text.Should().Be("Hello");
-        _log.Events.OfType<AssistantEndEvent>().Single().Status.Should().Be(EntryStatus.Done);
-        _log.Events.OfType<AssistantStartEvent>().Single().EntryId.Should().Be(sut.Entries[1].Id);
+        await Assert.That(_log.Events.Select(e => e.GetType())).IsEquivalentTo(
+            [
+                typeof(UserMessageEvent),
+                typeof(AssistantStartEvent),
+                typeof(AssistantDeltaEvent),
+                typeof(AssistantEndEvent),
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(_log.Events.OfType<AssistantDeltaEvent>().Single().Text).IsEqualTo("Hello");
+        await Assert.That(_log.Events.OfType<AssistantEndEvent>().Single().Status).IsEqualTo(EntryStatus.Done);
+        await Assert.That(_log.Events.OfType<AssistantStartEvent>().Single().EntryId).IsEqualTo(sut.Entries[1].Id);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WhenTheFlushIntervalPasses_SavesTextBeforeTheReplyEnds()
     {
         // Arrange
@@ -47,11 +50,11 @@ public sealed class ChatPersistenceTests
 
         // Assert
         var deltas = _log.Events.OfType<AssistantDeltaEvent>().ToList();
-        deltas.Count.Should().BeGreaterThan(1);
-        string.Concat(deltas.Select(d => d.Text)).Should().Be("abc");
+        await Assert.That(deltas.Count).IsGreaterThan(1);
+        await Assert.That(string.Concat(deltas.Select(d => d.Text))).IsEqualTo("abc");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ReplyFails_SavesTheFailureWithTheTextSoFar()
     {
         // Arrange
@@ -63,12 +66,12 @@ public sealed class ChatPersistenceTests
 
         // Assert
         var end = _log.Events.OfType<AssistantEndEvent>().Single();
-        end.Status.Should().Be(EntryStatus.Failed);
-        end.Error.Should().Be("boom");
-        _log.Events.OfType<AssistantDeltaEvent>().Single().Text.Should().Be("part");
+        await Assert.That(end.Status).IsEqualTo(EntryStatus.Failed);
+        await Assert.That(end.Error).IsEqualTo("boom");
+        await Assert.That(_log.Events.OfType<AssistantDeltaEvent>().Single().Text).IsEqualTo("part");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_SavingFails_StillCompletesTheReply()
     {
         // Arrange
@@ -80,11 +83,11 @@ public sealed class ChatPersistenceTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        sut.Entries[1].Text.Should().Be("ok");
-        sut.Entries[1].Status.Should().Be(EntryStatus.Done);
+        await Assert.That(sut.Entries[1].Text).IsEqualTo("ok");
+        await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Done);
     }
 
-    [Fact]
+    [Test]
     public async Task RetryAsync_SavesARewindToTheUserMessage()
     {
         // Arrange
@@ -98,11 +101,11 @@ public sealed class ChatPersistenceTests
         await sut.RetryAsync(TestTargets.Create());
 
         // Assert
-        _log.Events.OfType<RewindEvent>().Single().ToEntryId.Should().Be(userId);
-        _log.Events.Select(e => e.GetType()).Should().ContainInConsecutiveOrder(typeof(RewindEvent), typeof(AssistantStartEvent));
+        await Assert.That(_log.Events.OfType<RewindEvent>().Single().ToEntryId).IsEqualTo(userId);
+        await Assert.That(ContainsInConsecutiveOrder(_log.Events.Select(e => e.GetType()).ToList(), typeof(RewindEvent), typeof(AssistantStartEvent))).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WhileAReplyRuns_IsIgnored()
     {
         // Arrange
@@ -119,10 +122,10 @@ public sealed class ChatPersistenceTests
         await first.Bounded();
 
         // Assert
-        sut.Entries.Select(e => e.Text).Should().Equal("one", "first");
+        await Assert.That(sut.Entries.Select(e => e.Text)).IsEquivalentTo(["one", "first"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task Entries_WhileStreaming_IsASnapshotThatDoesNotChange()
     {
         // Arrange
@@ -139,12 +142,12 @@ public sealed class ChatPersistenceTests
         await turn.Bounded();
 
         // Assert
-        before.Should().HaveCountLessThanOrEqualTo(2);
-        sut.Entries.Should().HaveCount(2);
+        await Assert.That(before.Count).IsLessThanOrEqualTo(2);
+        await Assert.That(sut.Entries).Count().IsEqualTo(2);
     }
 
-    [Fact]
-    public async Task Restore_RebuildsEntriesAndHistoryFromASavedChat()
+    [Test]
+    public async Task Restore_RebuildsEntriesAndHistoryFromASavedChat(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Hel"), ScriptedChatClient.Text("lo")]);
@@ -153,15 +156,15 @@ public sealed class ChatPersistenceTests
         using var sut = new Chat((_, _) => throw new InvalidOperationException(), TimeProvider.System);
 
         // Act
-        sut.Restore(await _log.ReadAsync(TestContext.Current.CancellationToken));
+        sut.Restore(await _log.ReadAsync(cancellationToken));
 
         // Assert
-        sut.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status)).Should().Equal(original.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status)));
-        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "Hello");
-        sut.Entries[1].Label.Should().Be("P1 · fast");
+        await Assert.That(sut.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status))).IsEquivalentTo(original.Entries.Select(e => (e.Id, e.Role, e.Text, e.Status)), CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(["hi", "Hello"], CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[1].Label).IsEqualTo("P1 · fast");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_StampsTheUserMessageWhenSentAndTheReplyWhenFinished()
     {
         // Arrange
@@ -173,13 +176,13 @@ public sealed class ChatPersistenceTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        sut.Entries[0].At.Should().Be(_log.Events.OfType<UserMessageEvent>().Single().At);
-        sut.Entries[1].At.Should().Be(_log.Events.OfType<AssistantEndEvent>().Single().At);
-        sut.Entries[1].At.Should().BeAfter(sut.Entries[0].At);
+        await Assert.That(sut.Entries[0].At).IsEqualTo(_log.Events.OfType<UserMessageEvent>().Single().At);
+        await Assert.That(sut.Entries[1].At).IsEqualTo(_log.Events.OfType<AssistantEndEvent>().Single().At);
+        await Assert.That(sut.Entries[1].At).IsAfter(sut.Entries[0].At);
     }
 
-    [Fact]
-    public void Restore_KeepsTheOriginalTimes_AndAnInterruptedReplyKeepsItsStartTime()
+    [Test]
+    public async Task Restore_KeepsTheOriginalTimes_AndAnInterruptedReplyKeepsItsStartTime()
     {
         // Arrange
         var first = new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero);
@@ -199,11 +202,11 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.Entries.Select(e => e.At).Should().Equal(first, first.AddMinutes(2), first.AddMinutes(3), first.AddMinutes(4));
+        await Assert.That(sut.Entries.Select(e => e.At)).IsEquivalentTo(new[] { first, first.AddMinutes(2), first.AddMinutes(3), first.AddMinutes(4) }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Restore_ReplyWithNoEnd_IsInterruptedAndCanBeRetried()
+    [Test]
+    public async Task Restore_ReplyWithNoEnd_IsInterruptedAndCanBeRetried()
     {
         // Arrange
         var user = Guid.NewGuid();
@@ -220,14 +223,14 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.Entries[1].Status.Should().Be(EntryStatus.Interrupted);
-        sut.Entries[1].Text.Should().Be("half an ans");
-        sut.CanRetry.Should().BeTrue();
-        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "half an ans");
+        await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Interrupted);
+        await Assert.That(sut.Entries[1].Text).IsEqualTo("half an ans");
+        await Assert.That(sut.CanRetry).IsTrue();
+        await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(["hi", "half an ans"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Restore_ReplyCutOffBeforeAnyText_KeepsAReplyBetweenTheUserMessages()
+    [Test]
+    public async Task Restore_ReplyCutOffBeforeAnyText_KeepsAReplyBetweenTheUserMessages()
     {
         // Arrange
         var at = DateTimeOffset.UnixEpoch;
@@ -243,10 +246,10 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User);
+        await Assert.That(sut.GetHistory().Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_SavesARewindThenTheNewMessage()
     {
         // Arrange
@@ -262,18 +265,21 @@ public sealed class ChatPersistenceTests
         await sut.EditAsync(sut.Entries[2].Id, "b2", TestTargets.Create());
 
         // Assert
-        _log.Events.OfType<RewindEvent>().Single().ToEntryId.Should().Be(keep);
-        _log.Events.Select(e => e.GetType()).TakeLast(5).Should().Equal(
-            typeof(RewindEvent),
-            typeof(UserMessageEvent),
-            typeof(AssistantStartEvent),
-            typeof(AssistantDeltaEvent),
-            typeof(AssistantEndEvent));
-        _log.Events.OfType<UserMessageEvent>().Last().Text.Should().Be("b2");
+        await Assert.That(_log.Events.OfType<RewindEvent>().Single().ToEntryId).IsEqualTo(keep);
+        await Assert.That(_log.Events.Select(e => e.GetType()).TakeLast(5)).IsEquivalentTo(
+            [
+                typeof(RewindEvent),
+                typeof(UserMessageEvent),
+                typeof(AssistantStartEvent),
+                typeof(AssistantDeltaEvent),
+                typeof(AssistantEndEvent),
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Text).IsEqualTo("b2");
     }
 
-    [Fact]
-    public async Task Restore_AfterEditingTheFirstMessage_ShowsOnlyTheNewConversation()
+    [Test]
+    public async Task Restore_AfterEditingTheFirstMessage_ShowsOnlyTheNewConversation(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("one")])
@@ -284,15 +290,15 @@ public sealed class ChatPersistenceTests
         using var sut = new Chat((_, _) => throw new InvalidOperationException(), TimeProvider.System);
 
         // Act
-        sut.Restore(await _log.ReadAsync(TestContext.Current.CancellationToken));
+        sut.Restore(await _log.ReadAsync(cancellationToken));
 
         // Assert
-        sut.Entries.Select(e => e.Text).Should().Equal("a2", "fresh");
-        sut.GetHistory().Select(m => m.Text).Should().Equal("a2", "fresh");
+        await Assert.That(sut.Entries.Select(e => e.Text)).IsEquivalentTo(["a2", "fresh"], CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(["a2", "fresh"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Restore_Rewind_DropsLaterMessagesFromTheConversation()
+    [Test]
+    public async Task Restore_Rewind_DropsLaterMessagesFromTheConversation()
     {
         // Arrange
         var user = Guid.NewGuid();
@@ -315,12 +321,12 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.Entries.Select(e => e.Text).Should().Equal("hi", "good");
-        sut.GetHistory().Select(m => m.Text).Should().Equal("hi", "good");
+        await Assert.That(sut.Entries.Select(e => e.Text)).IsEquivalentTo(["hi", "good"], CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(["hi", "good"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Restore_ReplyWithWarnings_KeepsThem()
+    [Test]
+    public async Task Restore_ReplyWithWarnings_KeepsThem()
     {
         // Arrange
         var at = DateTimeOffset.UnixEpoch;
@@ -336,10 +342,10 @@ public sealed class ChatPersistenceTests
         ]);
 
         // Assert
-        sut.Entries[^1].Warnings.Should().Be(ReplyWarnings.ResponseTruncated | ReplyWarnings.CompactionFailed);
+        await Assert.That(sut.Entries[^1].Warnings).IsEqualTo(ReplyWarnings.ResponseTruncated | ReplyWarnings.CompactionFailed);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ReplyCutOff_MarksTheEntry()
     {
         // Arrange
@@ -350,10 +356,10 @@ public sealed class ChatPersistenceTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        sut.Entries[^1].Warnings.Should().Be(ReplyWarnings.ResponseTruncated);
+        await Assert.That(sut.Entries[^1].Warnings).IsEqualTo(ReplyWarnings.ResponseTruncated);
     }
 
-    [Fact]
+    [Test]
     public async Task Restore_ThenSend_ContinuesWithTheSavedHistory()
     {
         // Arrange
@@ -374,10 +380,10 @@ public sealed class ChatPersistenceTests
         await sut.SendAsync("more", TestTargets.Create());
 
         // Assert
-        client.Requests[0].Select(m => m.Text).Should().Equal("hi", "hello", "more");
+        await Assert.That(client.Requests[0].Select(m => m.Text)).IsEquivalentTo(["hi", "hello", "more"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task Restore_NotEmpty_Throws()
     {
         // Arrange
@@ -389,7 +395,13 @@ public sealed class ChatPersistenceTests
         var act = () => sut.Restore([]);
 
         // Assert
-        act.Should().Throw<InvalidOperationException>();
+        await Assert.That(act).Throws<InvalidOperationException>();
+    }
+
+    private static bool ContainsInConsecutiveOrder<T>(List<T> items, params T[] expected)
+    {
+        return items.Count >= expected.Length
+            && Enumerable.Range(0, items.Count - expected.Length + 1).Any(start => items.Skip(start).Take(expected.Length).SequenceEqual(expected));
     }
 
     private Chat Create(ScriptedChatClient client, TimeProvider? time = null)

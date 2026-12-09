@@ -2,10 +2,10 @@ using McpConfigParser = BlazeHarness.Core.Mcp.Config.McpConfigParser;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp;
 
-public sealed class McpServerConfigTests
+internal sealed class McpServerConfigTests
 {
-    [Fact]
-    public void TryExpand_ReplacesEveryFieldThatCanHoldAReference()
+    [Test]
+    public async Task TryExpand_ReplacesEveryFieldThatCanHoldAReference()
     {
         // Arrange
         var parsed = McpConfigParser.Parse("""
@@ -21,18 +21,18 @@ public sealed class McpServerConfigTests
         var remote = parsed.Servers[1].TryExpand(values.GetValueOrDefault, out var web, out var webError);
 
         // Assert
-        stdio.Should().BeTrue(localError);
-        local.Command.Should().Be("tool");
-        local.Args.Should().Equal("--root", "/r");
-        local.Env["KEY"].Should().Be("s3");
-        local.Cwd.Should().Be("/r/w");
-        remote.Should().BeTrue(webError);
-        web.Url.Should().Be("https://h.test/mcp");
-        web.Headers["Authorization"].Should().Be("Bearer s3");
+        await Assert.That(stdio).IsTrue().Because(localError ?? string.Empty);
+        await Assert.That(local.Command).IsEqualTo("tool");
+        await Assert.That(local.Args).IsEquivalentTo(["--root", "/r"], CollectionOrdering.Matching);
+        await Assert.That(local.Env["KEY"]).IsEqualTo("s3");
+        await Assert.That(local.Cwd).IsEqualTo("/r/w");
+        await Assert.That(remote).IsTrue().Because(webError ?? string.Empty);
+        await Assert.That(web.Url).IsEqualTo("https://h.test/mcp");
+        await Assert.That(web.Headers["Authorization"]).IsEqualTo("Bearer s3");
     }
 
-    [Fact]
-    public void TryExpand_AVariableIsMissing_FailsAndNamesIt()
+    [Test]
+    public async Task TryExpand_AVariableIsMissing_FailsAndNamesIt()
     {
         // Arrange
         var server = McpConfigParser.Parse("""{"mcpServers": {"s": {"command": "x", "env": {"K": "${NOPE}"}}}}""").Servers.Single();
@@ -41,17 +41,17 @@ public sealed class McpServerConfigTests
         var ok = server.TryExpand(_ => null, out var expanded, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Contain("NOPE");
-        expanded.Should().BeSameAs(server);
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).Contains("NOPE");
+        await Assert.That(expanded).IsSameReferenceAs(server);
     }
 
-    [Theory]
-    [InlineData("own", false)]
-    [InlineData("old_x", true)]
-    [InlineData("pinned", true)]
-    [InlineData("other", false)]
-    public void IsExcludedByPattern_OnlyAWildcardCounts_NotTheToolsOwnName(string tool, bool expected)
+    [Test]
+    [Arguments("own", false)]
+    [Arguments("old_x", true)]
+    [Arguments("pinned", true)]
+    [Arguments("other", false)]
+    public async Task IsExcludedByPattern_OnlyAWildcardCounts_NotTheToolsOwnName(string tool, bool expected)
     {
         // Arrange
         var server = McpConfigParser.Parse("""{"mcpServers": {"s": {"command": "x", "excludeTools": ["own", "old_*", "pinned", "pin*"]}}}""").Servers.Single();
@@ -60,11 +60,11 @@ public sealed class McpServerConfigTests
         var result = server.IsExcludedByPattern(tool);
 
         // Assert
-        result.Should().Be(expected);
+        await Assert.That(result).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void TryExpand_DoesNotChangeTheOriginal()
+    [Test]
+    public async Task TryExpand_DoesNotChangeTheOriginal()
     {
         // Arrange
         var server = McpConfigParser.Parse("""{"mcpServers": {"s": {"command": "${BIN}"}}}""").Servers.Single();
@@ -73,7 +73,7 @@ public sealed class McpServerConfigTests
         server.TryExpand(_ => "x", out var expanded, out _);
 
         // Assert
-        server.Command.Should().Be("${BIN}");
-        expanded.Command.Should().Be("x");
+        await Assert.That(server.Command).IsEqualTo("${BIN}");
+        await Assert.That(expanded.Command).IsEqualTo("x");
     }
 }

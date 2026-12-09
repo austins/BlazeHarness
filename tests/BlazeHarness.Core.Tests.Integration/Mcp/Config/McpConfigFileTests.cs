@@ -6,7 +6,7 @@ using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp.Config;
 
-public sealed class McpConfigFileTests : IDisposable
+internal sealed class McpConfigFileTests : IDisposable
 {
     private const string OneServer = """{"mcpServers": {"files": {"command": "run"}}}""";
 
@@ -24,53 +24,54 @@ public sealed class McpConfigFileTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Constructor_NoFile_IsEmpty()
+    [Test]
+    public async Task Constructor_NoFile_IsEmpty()
     {
         // Act
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Assert
-        sut.Text.Should().BeEmpty();
-        sut.Parsed.Servers.Should().BeEmpty();
-        sut.Parsed.Errors.Should().BeEmpty();
+        await Assert.That(sut.Text).IsEmpty();
+        await Assert.That(sut.Parsed.Servers).IsEmpty();
+        await Assert.That(sut.Parsed.Errors).IsEmpty();
     }
 
-    [Fact]
-    public async Task Constructor_ExistingFile_ParsesIt()
+    [Test]
+    public async Task Constructor_ExistingFile_ParsesIt(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
 
         // Act
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Assert
-        sut.Parsed.Servers.Should().ContainSingle().Which.Name.Should().Be("files");
+        var server = await Assert.That(sut.Parsed.Servers).HasSingleItem();
+        await Assert.That(server.Name).IsEqualTo("files");
     }
 
-    [Fact]
-    public async Task OnExternalChange_EditedOnDisk_ReloadsAndRaisesChanged()
+    [Test]
+    public async Task OnExternalChange_EditedOnDisk_ReloadsAndRaisesChanged(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
         var raised = 0;
         sut.Changed += (_, _) => raised++;
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
 
         // Act
         sut.OnExternalChange();
 
         // Assert
-        raised.Should().Be(1);
-        sut.Parsed.Servers.Should().ContainSingle();
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(sut.Parsed.Servers).HasSingleItem();
     }
 
-    [Fact]
-    public async Task OnExternalChange_FileCannotBeRead_KeepsTheLoadedServersAndRetries()
+    [Test]
+    public async Task OnExternalChange_FileCannotBeRead_KeepsTheLoadedServersAndRetries(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         var time = new FakeTimeProvider();
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, time, watch: false);
         var raised = 0;
@@ -81,37 +82,37 @@ public sealed class McpConfigFileTests : IDisposable
         sut.OnExternalChange();
         var keptWhileLocked = (raised, sut.Text, sut.Servers.Count);
         await locked.DisposeAsync();
-        await File.WriteAllTextAsync(_path, """{"mcpServers": {}}""", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, """{"mcpServers": {}}""", cancellationToken);
         time.Advance(TimeSpan.FromSeconds(1));
 
         // Assert
-        keptWhileLocked.Should().Be((0, OneServer, 1));
-        raised.Should().Be(1);
-        sut.Servers.Should().BeEmpty();
+        await Assert.That(keptWhileLocked).IsEqualTo((0, OneServer, 1));
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(sut.Servers).IsEmpty();
     }
 
-    [Fact]
-    public async Task OnExternalChange_EditBreaksTheFile_ShowsTheErrorsAndKeepsTheServersUntilFixed()
+    [Test]
+    public async Task OnExternalChange_EditBreaksTheFile_ShowsTheErrorsAndKeepsTheServersUntilFixed(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        await File.WriteAllTextAsync(_path, "{ nope", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, "{ nope", cancellationToken);
         sut.OnExternalChange();
         var whileBroken = (sut.Text, sut.Parsed.Errors.Count > 0, sut.Servers.Count);
-        await File.WriteAllTextAsync(_path, """{"mcpServers": {}}""", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, """{"mcpServers": {}}""", cancellationToken);
         sut.OnExternalChange();
 
         // Assert
-        whileBroken.Should().Be(("{ nope", true, 1));
-        sut.Servers.Should().BeEmpty();
+        await Assert.That(whileBroken).IsEqualTo(("{ nope", true, 1));
+        await Assert.That(sut.Servers).IsEmpty();
     }
 
-    [Fact]
+    [Test]
 #pragma warning disable IDISP016, IDISP017 // Using the file after disposal is the point of the test.
-    public void OnExternalChange_AfterDispose_DoesNotThrow()
+    public async Task OnExternalChange_AfterDispose_DoesNotThrow()
     {
         // Arrange
         var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
@@ -121,12 +122,12 @@ public sealed class McpConfigFileTests : IDisposable
         var act = sut.OnExternalChange;
 
         // Assert
-        act.Should().NotThrow();
+        await Assert.That(act).ThrowsNothing();
     }
 #pragma warning restore IDISP016, IDISP017
 
-    [Fact]
-    public async Task SaveAsync_ValidText_WritesTheTextAsGiven()
+    [Test]
+    public async Task SaveAsync_ValidText_WritesTheTextAsGiven(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
@@ -134,132 +135,134 @@ public sealed class McpConfigFileTests : IDisposable
         sut.Changed += (_, _) => raised++;
 
         // Act
-        var result = await sut.SaveAsync(OneServer, TestContext.Current.CancellationToken);
+        var result = await sut.SaveAsync(OneServer, cancellationToken);
 
         // Assert
-        result.Errors.Should().BeEmpty();
-        (await File.ReadAllTextAsync(_path, TestContext.Current.CancellationToken)).Should().Be(OneServer);
-        sut.Text.Should().Be(OneServer);
-        sut.Parsed.Servers.Should().HaveCount(1);
-        raised.Should().Be(1);
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().BeEquivalentTo("mcp.json");
-        new FileInfo(_path).ShouldBeOwnerOnly();
+        await Assert.That(result.Errors).IsEmpty();
+        await Assert.That(await File.ReadAllTextAsync(_path, cancellationToken)).IsEqualTo(OneServer);
+        await Assert.That(sut.Text).IsEqualTo(OneServer);
+        await Assert.That(sut.Parsed.Servers).Count().IsEqualTo(1);
+        await Assert.That(raised).IsEqualTo(1);
+        string[] expected = ["mcp.json"];
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(expected);
+        await new FileInfo(_path).ShouldBeOwnerOnly();
     }
 
-    [Fact]
-    public async Task SaveAsync_TextWithErrors_LeavesTheFileAlone()
+    [Test]
+    public async Task SaveAsync_TextWithErrors_LeavesTheFileAlone(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        var result = await sut.SaveAsync("{ nope", TestContext.Current.CancellationToken);
+        var result = await sut.SaveAsync("{ nope", cancellationToken);
 
         // Assert
-        result.Errors.Should().NotBeEmpty();
-        (await File.ReadAllTextAsync(_path, TestContext.Current.CancellationToken)).Should().Be(OneServer);
-        sut.Text.Should().Be(OneServer);
+        await Assert.That(result.Errors).IsNotEmpty();
+        await Assert.That(await File.ReadAllTextAsync(_path, cancellationToken)).IsEqualTo(OneServer);
+        await Assert.That(sut.Text).IsEqualTo(OneServer);
     }
 
-    [Fact]
-    public async Task SetDisabledAsync_KnownServer_WritesTheFlag()
+    [Test]
+    public async Task SetDisabledAsync_KnownServer_WritesTheFlag(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        var saved = await sut.SetDisabledAsync("files", disabled: true, TestContext.Current.CancellationToken);
+        var saved = await sut.SetDisabledAsync("files", disabled: true, cancellationToken);
 
         // Assert
-        saved.Should().BeTrue();
-        sut.Parsed.Servers.Should().ContainSingle().Which.Disabled.Should().BeTrue();
+        await Assert.That(saved).IsTrue();
+        var server = await Assert.That(sut.Parsed.Servers).HasSingleItem();
+        await Assert.That(server.Disabled).IsTrue();
     }
 
-    [Fact]
-    public async Task SetToolExcludedAsync_ConcurrentCalls_KeepEveryChange()
+    [Test]
+    public async Task SetToolExcludedAsync_ConcurrentCalls_KeepEveryChange(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
         var results = await Task.WhenAll(
-            Enumerable.Range(0, 8).Select(i => sut.SetToolExcludedAsync("files", $"tool-{i}", excluded: true, TestContext.Current.CancellationToken)));
+            Enumerable.Range(0, 8).Select(i => sut.SetToolExcludedAsync("files", $"tool-{i}", excluded: true, cancellationToken)));
 
         // Assert
-        results.Should().AllBeEquivalentTo(true);
+        await Assert.That(results).All(r => r);
         var server = sut.Servers.Single();
-        Enumerable.Range(0, 8).All(i => server.IsExcluded($"tool-{i}")).Should().BeTrue();
+        await Assert.That(Enumerable.Range(0, 8).All(i => server.IsExcluded($"tool-{i}"))).IsTrue();
     }
 
-    [Fact]
-    public async Task OnExternalChange_HandlerThrows_DoesNotPropagate()
+    [Test]
+    public async Task OnExternalChange_HandlerThrows_DoesNotPropagate(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
         sut.Changed += (_, _) => throw new InvalidOperationException("boom");
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
 
         // Act
         var act = sut.OnExternalChange;
 
         // Assert
-        act.Should().NotThrow();
+        await Assert.That(act).ThrowsNothing();
     }
 
-    [Fact]
-    public async Task SetDisabledAsync_UnknownServer_ReturnsFalse()
+    [Test]
+    public async Task SetDisabledAsync_UnknownServer_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        var saved = await sut.SetDisabledAsync("other", disabled: true, TestContext.Current.CancellationToken);
+        var saved = await sut.SetDisabledAsync("other", disabled: true, cancellationToken);
 
         // Assert
-        saved.Should().BeFalse();
-        sut.Text.Should().Be(OneServer);
+        await Assert.That(saved).IsFalse();
+        await Assert.That(sut.Text).IsEqualTo(OneServer);
     }
 
-    [Fact]
-    public async Task SetToolExcludedAsync_KnownServer_WritesTheListAndTheServerSeesIt()
+    [Test]
+    public async Task SetToolExcludedAsync_KnownServer_WritesTheListAndTheServerSeesIt(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        var excluded = await sut.SetToolExcludedAsync("files", "read", excluded: true, TestContext.Current.CancellationToken);
+        var excluded = await sut.SetToolExcludedAsync("files", "read", excluded: true, cancellationToken);
         var excludedNow = sut.Servers.Single().IsExcluded("read");
-        var offered = await sut.SetToolExcludedAsync("files", "read", excluded: false, TestContext.Current.CancellationToken);
+        var offered = await sut.SetToolExcludedAsync("files", "read", excluded: false, cancellationToken);
 
         // Assert
-        excluded.Should().BeTrue();
-        excludedNow.Should().BeTrue();
-        offered.Should().BeTrue();
-        sut.Servers.Single().IsExcluded("read").Should().BeFalse();
+        await Assert.That(excluded).IsTrue();
+        await Assert.That(excludedNow).IsTrue();
+        await Assert.That(offered).IsTrue();
+        await Assert.That(sut.Servers.Single().IsExcluded("read")).IsFalse();
     }
 
-    [Fact]
-    public async Task SetToolExcludedAsync_UnknownServer_ReturnsFalse()
+    [Test]
+    public async Task SetToolExcludedAsync_UnknownServer_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         using var sut = new McpConfigFile(_path, NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
 
         // Act
-        var saved = await sut.SetToolExcludedAsync("other", "read", excluded: true, TestContext.Current.CancellationToken);
+        var saved = await sut.SetToolExcludedAsync("other", "read", excluded: true, cancellationToken);
 
         // Assert
-        saved.Should().BeFalse();
-        sut.Text.Should().Be(OneServer);
+        await Assert.That(saved).IsFalse();
+        await Assert.That(sut.Text).IsEqualTo(OneServer);
     }
 
-    [Fact]
-    public async Task ExternalEdit_IsPickedUpAndRaisesChanged()
+    [Test]
+    public async Task ExternalEdit_IsPickedUpAndRaisesChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var time = new FakeTimeProvider();
@@ -268,15 +271,16 @@ public sealed class McpConfigFileTests : IDisposable
         sut.Changed += (_, _) => changed.TrySetResult();
 
         // Act
-        await File.WriteAllTextAsync(_path, OneServer, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
         await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250));
 
         // Assert
-        sut.Parsed.Servers.Should().ContainSingle().Which.Name.Should().Be("files");
+        var server = await Assert.That(sut.Parsed.Servers).HasSingleItem();
+        await Assert.That(server.Name).IsEqualTo("files");
     }
 
-    [Fact]
-    public async Task ExternalEdit_WithErrors_IsKeptSoTheUserSeesThem()
+    [Test]
+    public async Task ExternalEdit_WithErrors_IsKeptSoTheUserSeesThem(CancellationToken cancellationToken)
     {
         // Arrange
         var time = new FakeTimeProvider();
@@ -285,11 +289,11 @@ public sealed class McpConfigFileTests : IDisposable
         sut.Changed += (_, _) => changed.TrySetResult();
 
         // Act
-        await File.WriteAllTextAsync(_path, "{ nope", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_path, "{ nope", cancellationToken);
         await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250));
 
         // Assert
-        sut.Parsed.Errors.Should().NotBeEmpty();
-        sut.Text.Should().Be("{ nope");
+        await Assert.That(sut.Parsed.Errors).IsNotEmpty();
+        await Assert.That(sut.Text).IsEqualTo("{ nope");
     }
 }

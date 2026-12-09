@@ -1,3 +1,5 @@
+#pragma warning disable S1313 // The addresses and http URLs are sample inputs for URL formatting; nothing connects to them.
+#pragma warning disable S5332 // The addresses and http URLs are sample inputs for URL formatting; nothing connects to them.
 using BlazeHarness.Core.Logging;
 using BlazeHarness.Web.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -7,10 +9,10 @@ using System.Net;
 
 namespace BlazeHarness.Web.Tests.Unit.Hosting;
 
-public sealed class HostLauncherTests
+internal sealed class HostLauncherTests
 {
-    [Fact]
-    public void ConfigureLogging_DefaultProviders_LeavesOnlyTheRedactingProvider()
+    [Test]
+    public async Task ConfigureLogging_DefaultProviders_LeavesOnlyTheRedactingProvider()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -26,189 +28,193 @@ public sealed class HostLauncherTests
         var loggers = provider.GetServices<ILoggerProvider>();
 
         // Assert
-        loggers.Should().ContainSingle().Which.Should().BeOfType<FileLoggerProvider>();
+        var logger = await Assert.That(loggers).HasSingleItem();
+        await Assert.That(logger).IsTypeOf<FileLoggerProvider>();
     }
 
-    [Theory]
-    [InlineData("0.0.0.0", true)]
-    [InlineData(" 0.0.0.0 ", true)]
-    [InlineData("localhost", false)]
-    [InlineData("127.0.0.1", false)]
-    [InlineData("192.168.1.5", false)]
-    [InlineData("", false)]
-    public void ConfiguredHost_FromEnvironment_OnlyAllInterfacesOptsIn(string value, bool expectedAny)
+    [Test]
+    [Arguments("0.0.0.0", true)]
+    [Arguments(" 0.0.0.0 ", true)]
+    [Arguments("localhost", false)]
+    [Arguments("127.0.0.1", false)]
+    [Arguments("192.168.1.5", false)]
+    [Arguments("", false)]
+    public async Task ConfiguredHost_FromEnvironment_OnlyAllInterfacesOptsIn(string value, bool expectedAny)
     {
         // Act
         var address = HostLauncher.ConfiguredHost([], Setting(HostLauncher.HostSettingKey, value));
 
         // Assert
-        address.Should().Be(expectedAny ? IPAddress.Any : IPAddress.Loopback);
+        await Assert.That(address).IsEqualTo(expectedAny ? IPAddress.Any : IPAddress.Loopback);
     }
 
-    [Fact]
-    public void ReachableUrls_AddressesAndName_ListsEachWithThePort()
+    [Test]
+    public async Task ReachableUrls_AddressesAndName_ListsEachWithThePort()
     {
         // Act
         var urls = HostLauncher.ReachableUrls([IPAddress.Parse("192.168.1.38"), IPAddress.Parse("10.0.0.4")], "mypc", 5877);
 
         // Assert
-        urls.Should().Equal(
-            "http://192.168.1.38:5877",
-            "http://10.0.0.4:5877",
-            "http://mypc:5877 (only if your network resolves the name)");
+        await Assert.That(urls).IsEquivalentTo(
+            [
+                "http://192.168.1.38:5877",
+                "http://10.0.0.4:5877",
+                "http://mypc:5877 (only if your network resolves the name)",
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void ReachableUrls_NoName_ListsOnlyAddresses()
+    [Test]
+    public async Task ReachableUrls_NoName_ListsOnlyAddresses()
     {
         // Act
         var urls = HostLauncher.ReachableUrls([IPAddress.Parse("192.168.1.38")], string.Empty, 5877);
 
         // Assert
-        urls.Should().Equal("http://192.168.1.38:5877");
+        await Assert.That(urls).IsEquivalentTo(["http://192.168.1.38:5877"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void ConfiguredHost_NothingSet_IsLoopback()
+    [Test]
+    public async Task ConfiguredHost_NothingSet_IsLoopback()
     {
         // Act
         var address = HostLauncher.ConfiguredHost([], Setting("x", null));
 
         // Assert
-        address.Should().Be(IPAddress.Loopback);
+        await Assert.That(address).IsEqualTo(IPAddress.Loopback);
     }
 
-    [Fact]
-    public void ConfiguredHost_ArgAndEnvironment_ArgWins()
+    [Test]
+    public async Task ConfiguredHost_ArgAndEnvironment_ArgWins()
     {
         // Act
         var address = HostLauncher.ConfiguredHost(["--host", "0.0.0.0"], Setting(HostLauncher.HostSettingKey, "localhost"));
 
         // Assert
-        address.Should().Be(IPAddress.Any);
+        await Assert.That(address).IsEqualTo(IPAddress.Any);
     }
 
-    [Fact]
-    public void ConfiguredPort_NothingSet_UsesTheDefault()
+    [Test]
+    public async Task ConfiguredPort_NothingSet_UsesTheDefault()
     {
         // Act
         var port = HostLauncher.ConfiguredPort([], Setting("x", null));
 
         // Assert
-        port.Should().Be(HostLauncher.DefaultPort);
+        await Assert.That(port).IsEqualTo(HostLauncher.DefaultPort);
     }
 
-    [Theory]
-    [InlineData("8123", 8123)]
-    [InlineData("0", 0)]
-    public void ConfiguredPort_FromArgs_ParsesIt(string value, int expected)
+    [Test]
+    [Arguments("8123", 8123)]
+    [Arguments("0", 0)]
+    public async Task ConfiguredPort_FromArgs_ParsesIt(string value, int expected)
     {
         // Act
         var port = HostLauncher.ConfiguredPort(["--port", value], Setting("x", null));
 
         // Assert
-        port.Should().Be(expected);
+        await Assert.That(port).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("abc")]
-    [InlineData("70000")]
-    [InlineData("-1")]
-    public void ConfiguredPort_InvalidArg_Throws(string value)
+    [Test]
+    [Arguments("abc")]
+    [Arguments("70000")]
+    [Arguments("-1")]
+    public async Task ConfiguredPort_InvalidArg_Throws(string value)
     {
         // Act
         var act = () => HostLauncher.ConfiguredPort(["--port", value], Setting("x", null));
 
         // Assert
-        act.Should().Throw<InvalidOperationException>();
+        await Assert.That(act).Throws<InvalidOperationException>();
     }
 
-    [Fact]
-    public void ConfiguredPort_OnlyEnvironment_UsesIt()
+    [Test]
+    public async Task ConfiguredPort_OnlyEnvironment_UsesIt()
     {
         // Act
         var port = HostLauncher.ConfiguredPort([], Setting(HostLauncher.PortSettingKey, "9001"));
 
         // Assert
-        port.Should().Be(9001);
+        await Assert.That(port).IsEqualTo(9001);
     }
 
-    [Fact]
-    public void ConfiguredPort_ArgAndEnvironment_ArgWins()
+    [Test]
+    public async Task ConfiguredPort_ArgAndEnvironment_ArgWins()
     {
         // Act
         var port = HostLauncher.ConfiguredPort(["--port", "8123"], Setting(HostLauncher.PortSettingKey, "9001"));
 
         // Assert
-        port.Should().Be(8123);
+        await Assert.That(port).IsEqualTo(8123);
     }
 
-    [Theory]
-    [InlineData("not a number")]
-    [InlineData("99999")]
-    public void ConfiguredPort_InvalidEnvironment_Throws(string value)
+    [Test]
+    [Arguments("not a number")]
+    [Arguments("99999")]
+    public async Task ConfiguredPort_InvalidEnvironment_Throws(string value)
     {
         // Act
         var act = () => HostLauncher.ConfiguredPort([], Setting(HostLauncher.PortSettingKey, value));
 
         // Assert
-        act.Should().Throw<InvalidOperationException>();
+        await Assert.That(act).Throws<InvalidOperationException>();
     }
 
-    [Fact]
-    public void ConfiguredPort_PortFlagWithoutValue_FallsBackToTheEnvironment()
+    [Test]
+    public async Task ConfiguredPort_PortFlagWithoutValue_FallsBackToTheEnvironment()
     {
         // Act
         var port = HostLauncher.ConfiguredPort(["--port"], Setting(HostLauncher.PortSettingKey, "9001"));
 
         // Assert
-        port.Should().Be(9001);
+        await Assert.That(port).IsEqualTo(9001);
     }
 
-    [Fact]
-    public void ShouldOpenBrowser_Nothing_IsTrue()
+    [Test]
+    public async Task ShouldOpenBrowser_Nothing_IsTrue()
     {
         // Act
         var open = HostLauncher.ShouldOpenBrowser([], Setting("x", null));
 
         // Assert
-        open.Should().BeTrue();
+        await Assert.That(open).IsTrue();
     }
 
-    [Fact]
-    public void ShouldOpenBrowser_NoBrowserFlag_IsFalse()
+    [Test]
+    public async Task ShouldOpenBrowser_NoBrowserFlag_IsFalse()
     {
         // Act
         var open = HostLauncher.ShouldOpenBrowser(["--no-browser"], Setting("x", null));
 
         // Assert
-        open.Should().BeFalse();
+        await Assert.That(open).IsFalse();
     }
 
-    [Fact]
-    public void ShouldOpenBrowser_EnvironmentSet_IsFalse()
+    [Test]
+    public async Task ShouldOpenBrowser_EnvironmentSet_IsFalse()
     {
         // Act
         var open = HostLauncher.ShouldOpenBrowser([], Setting(HostLauncher.NoBrowserSettingKey, "1"));
 
         // Assert
-        open.Should().BeFalse();
+        await Assert.That(open).IsFalse();
     }
 
-    [Fact]
-    public void ShouldOpenBrowser_EnvironmentEmpty_IsTrue()
+    [Test]
+    public async Task ShouldOpenBrowser_EnvironmentEmpty_IsTrue()
     {
         // Act
         var open = HostLauncher.ShouldOpenBrowser([], Setting(HostLauncher.NoBrowserSettingKey, string.Empty));
 
         // Assert
-        open.Should().BeTrue();
+        await Assert.That(open).IsTrue();
     }
 
     private static IConfiguration Setting(string key, string? value)
     {
-        var configuration = Substitute.For<IConfiguration>();
-        configuration[key].Returns(value);
-        return configuration;
+        var configuration = IConfiguration.Mock();
+        configuration.Item(key).Returns(value);
+        return configuration.Object;
     }
 }

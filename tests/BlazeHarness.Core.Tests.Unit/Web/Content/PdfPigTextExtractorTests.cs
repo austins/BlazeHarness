@@ -6,78 +6,78 @@ using UglyToad.PdfPig.Writer;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content;
 
-public sealed class PdfPigTextExtractorTests
+internal sealed class PdfPigTextExtractorTests
 {
     private readonly PdfPigTextExtractor _sut = new();
 
-    [Fact]
-    public void Extract_Pdf_ReturnsPageText()
+    [Test]
+    public async Task Extract_Pdf_ReturnsPageText(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Pdf("Hello world"), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Pdf("Hello world"), cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("Hello world");
+        await Assert.That(result.Text).Contains("Hello world");
     }
 
-    [Theory]
-    [InlineData(new byte[] { 0 })]
-    [InlineData(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })]
-    [InlineData(new byte[] { (byte)'\r', (byte)'\n', (byte)' ', (byte)'\t' })]
-    public void Extract_PaddingAfterEndOfFileMarker_StillReadsTheText(byte[] padding)
+    [Test]
+    [Arguments(new byte[] { 0 })]
+    [Arguments(new byte[] { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 })]
+    [Arguments(new byte[] { (byte)'\r', (byte)'\n', (byte)' ', (byte)'\t' })]
+    public async Task Extract_PaddingAfterEndOfFileMarker_StillReadsTheText(byte[] padding, CancellationToken cancellationToken)
     {
         // Arrange
         var pdf = Pdf("Hello world").Concat(padding).ToArray();
 
         // Act
-        var result = _sut.Extract(pdf, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(pdf, cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("Hello world");
+        await Assert.That(result.Text).Contains("Hello world");
     }
 
-    [Theory]
-    [InlineData(512)]
-    [InlineData(4096)]
-    [InlineData(100_000)]
-    public void Extract_LongNulPaddingAfterEndOfFileMarker_StillReadsTheText(int length)
+    [Test]
+    [Arguments(512)]
+    [Arguments(4096)]
+    [Arguments(100_000)]
+    public async Task Extract_LongNulPaddingAfterEndOfFileMarker_StillReadsTheText(int length, CancellationToken cancellationToken)
     {
         // Arrange
         var pdf = Pdf("Hello world").Concat(new byte[length]).ToArray();
 
         // Act
-        var result = _sut.Extract(pdf, TestContext.Current.CancellationToken);
+        var result = _sut.Extract(pdf, cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("Hello world");
+        await Assert.That(result.Text).Contains("Hello world");
     }
 
-    [Fact]
-    public void Extract_PdfWithoutText_Throws()
+    [Test]
+    public async Task Extract_PdfWithoutText_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         using var builder = new PdfDocumentBuilder();
         builder.AddPage(595, 842);
 
         // Act
-        var act = () => _sut.Extract(builder.Build(), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(builder.Build(), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*no text*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageContaining("no text", StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Extract_NotAPdf_Throws()
+    [Test]
+    public async Task Extract_NotAPdf_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract([1, 2, 3, 4], TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract([1, 2, 3, 4], cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*could not be read*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageContaining("could not be read", StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Extract_MorePagesThanTheLimit_StopsWithANotice()
+    [Test]
+    public async Task Extract_MorePagesThanTheLimit_StopsWithANotice(CancellationToken cancellationToken)
     {
         // Arrange
         using var builder = new PdfDocumentBuilder();
@@ -88,10 +88,10 @@ public sealed class PdfPigTextExtractorTests
         }
 
         // Act
-        var result = _sut.Extract(builder.Build(), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(builder.Build(), cancellationToken);
 
         // Assert
-        result.Notice.Should().Contain($"first {PdfPigTextExtractor.MaxPages} of {PdfPigTextExtractor.MaxPages + 1}");
+        await Assert.That(result.Notice).Contains($"first {PdfPigTextExtractor.MaxPages} of {PdfPigTextExtractor.MaxPages + 1}");
     }
 
     private static byte[] Pdf(string text)

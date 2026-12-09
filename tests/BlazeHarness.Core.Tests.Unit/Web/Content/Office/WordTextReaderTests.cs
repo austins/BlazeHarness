@@ -7,10 +7,10 @@ using W = DocumentFormat.OpenXml.Wordprocessing;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content.Office;
 
-public sealed class WordTextReaderTests
+internal sealed class WordTextReaderTests
 {
-    [Fact]
-    public void Read_HeadingStyle_BecomesMarkdownHeading()
+    [Test]
+    public async Task Read_HeadingStyle_BecomesMarkdownHeading()
     {
         // Arrange
         var file = OfficeFiles.Word(
@@ -21,12 +21,12 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("# Intro\n\nBody text\n\n## Sub");
-        output.Headings.Should().Equal("# Intro", "## Sub");
+        await Assert.That(output.ToString()).IsEqualTo("# Intro\n\nBody text\n\n## Sub");
+        await Assert.That(output.Headings).IsEquivalentTo(["# Intro", "## Sub"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Read_LocalizedStyleWithOutlineLevel_UsesTheOutlineLevel()
+    [Test]
+    public async Task Read_LocalizedStyleWithOutlineLevel_UsesTheOutlineLevel()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("Kapitel", "Custom", outlineLevel: 1)]);
@@ -35,11 +35,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("## Kapitel");
+        await Assert.That(output.ToString()).IsEqualTo("## Kapitel");
     }
 
-    [Fact]
-    public void Read_ListItems_AreBulletsWithIndent()
+    [Test]
+    public async Task Read_ListItems_AreBulletsWithIndent()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("One", listLevel: 0), OfficeFiles.Paragraph("Nested", listLevel: 1), OfficeFiles.Paragraph("After")]);
@@ -48,11 +48,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("- One\n  - Nested\n\nAfter");
+        await Assert.That(output.ToString()).IsEqualTo("- One\n  - Nested\n\nAfter");
     }
 
-    [Fact]
-    public void Read_Table_BecomesMarkdownTable()
+    [Test]
+    public async Task Read_Table_BecomesMarkdownTable()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.WordTable(["Name", "Age"], ["Ann", "30"])]);
@@ -61,11 +61,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("| Name | Age |\n| --- | --- |\n| Ann | 30 |");
+        await Assert.That(output.ToString()).IsEqualTo("| Name | Age |\n| --- | --- |\n| Ann | 30 |");
     }
 
-    [Fact]
-    public void Read_EmptyParagraphs_AreSkipped()
+    [Test]
+    public async Task Read_EmptyParagraphs_AreSkipped()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("  "), OfficeFiles.Paragraph("Text")]);
@@ -74,11 +74,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("Text");
+        await Assert.That(output.ToString()).IsEqualTo("Text");
     }
 
-    [Fact]
-    public void Read_TitleStyle_IsAHeadingOne()
+    [Test]
+    public async Task Read_TitleStyle_IsAHeadingOne()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("My report", "Title")], new Dictionary<string, string> { ["Title"] = "Title" });
@@ -87,11 +87,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("# My report");
+        await Assert.That(output.ToString()).IsEqualTo("# My report");
     }
 
-    [Fact]
-    public void Read_ContentControl_IsReadThrough()
+    [Test]
+    public async Task Read_ContentControl_IsReadThrough()
     {
         // Arrange
         var file = OfficeFiles.Word([new W.SdtBlock(new W.SdtContentBlock(OfficeFiles.Paragraph("Inside a control")))]);
@@ -100,11 +100,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("Inside a control");
+        await Assert.That(output.ToString()).IsEqualTo("Inside a control");
     }
 
-    [Fact]
-    public void Read_TabAndBreak_BecomeTabAndSpace()
+    [Test]
+    public async Task Read_TabAndBreak_BecomeTabAndSpace()
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.RawParagraph(new W.Run(new W.Text("a"), new W.TabChar(), new W.Text("b"), new W.Break(), new W.Text("c")))]);
@@ -113,11 +113,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("a\tb c");
+        await Assert.That(output.ToString()).IsEqualTo("a\tb c");
     }
 
-    [Fact]
-    public void Read_AlternateContent_IsNotRepeatedFromItsFallback()
+    [Test]
+    public async Task Read_AlternateContent_IsNotRepeatedFromItsFallback()
     {
         // Arrange
         var content = new AlternateContent(
@@ -129,11 +129,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Be("choice");
+        await Assert.That(output.ToString()).IsEqualTo("choice");
     }
 
-    [Fact]
-    public void Read_TableCellWithSeveralParagraphs_JoinsThemWithASpace()
+    [Test]
+    public async Task Read_TableCellWithSeveralParagraphs_JoinsThemWithASpace()
     {
         // Arrange
         var cell = new W.TableCell(OfficeFiles.Paragraph("one"), OfficeFiles.Paragraph("two"));
@@ -143,11 +143,11 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().Contain("| one two | x |");
+        await Assert.That(output.ToString()).Contains("| one two | x |");
     }
 
-    [Fact]
-    public void Read_Document_WithoutABody_WritesNothing()
+    [Test]
+    public async Task Read_Document_WithoutABody_WritesNothing()
     {
         // Arrange
         var file = OfficeFiles.Word([]);
@@ -156,7 +156,7 @@ public sealed class WordTextReaderTests
         var output = Read(file);
 
         // Assert
-        output.ToString().Should().BeEmpty();
+        await Assert.That(output.ToString()).IsEmpty();
     }
 
     private static OfficeTextBuilder Read(byte[] file)
@@ -164,7 +164,7 @@ public sealed class WordTextReaderTests
         using var stream = new MemoryStream(file);
         using var document = WordprocessingDocument.Open(stream, false);
         var output = new OfficeTextBuilder();
-        WordTextReader.Read(document, output, TestContext.Current.CancellationToken);
+        WordTextReader.Read(document, output, TestContext.Current!.Execution.CancellationToken);
         return output;
     }
 }

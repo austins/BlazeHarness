@@ -10,11 +10,11 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatHostTests
+internal sealed class ChatHostTests
 {
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    [Fact]
+    [Test]
     public async Task SendAsync_CommandReachingAHost_WaitsForTheUserThenRuns()
     {
         // Arrange
@@ -24,24 +24,24 @@ public sealed class ChatHostTests
         using var sut = Create(client, command);
         var turn = sut.SendAsync("go", TestTargets.Create());
         await WaitForAsync(sut, () => sut.Entries.Any(e => e.ToolCalls.Any(c => c.Status == ToolCallStatus.AwaitingApproval)));
-        sut.Approve("c1", ApprovalChoice.AllowOnce).Should().BeTrue();
+        await Assert.That(sut.Approve("c1", ApprovalChoice.AllowOnce)).IsTrue();
         await WaitForAsync(sut, () => sut.Entries.Any(e => e.ToolCalls.Any(c => c.PendingHosts.Count > 0)));
-        sut.NeedsUser.Should().BeTrue();
+        await Assert.That(sut.NeedsUser).IsTrue();
         var call = sut.Entries.SelectMany(e => e.ToolCalls).Single();
-        call.PendingHosts.Should().Equal(new PendingHost("example.com", CanRemember: true));
+        await Assert.That(call.PendingHosts).IsEquivalentTo(new[] { new PendingHost("example.com", CanRemember: true) }, CollectionOrdering.Matching);
 
         // Act
         var taken = sut.ApproveHost("c1", "example.com", ApprovalChoice.AllowForChat);
         await turn.Bounded();
 
         // Assert
-        taken.Should().BeTrue();
-        call.PendingHosts.Should().BeEmpty();
-        call.Output.Should().Be("allowed");
-        sut.Permissions.EvaluateNetworkHost("example.com").Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(taken).IsTrue();
+        await Assert.That(call.PendingHosts).IsEmpty();
+        await Assert.That(call.Output).IsEqualTo("allowed");
+        await Assert.That(sut.Permissions.EvaluateNetworkHost("example.com").Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_CommandHostDenied_TheCommandSeesTheRefusal()
     {
         // Arrange
@@ -59,11 +59,11 @@ public sealed class ChatHostTests
         await turn.Bounded();
 
         // Assert
-        sut.Entries.SelectMany(e => e.ToolCalls).Single().Output.Should().Be("refused");
-        sut.Permissions.EvaluateNetworkHost("example.com").Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(sut.Entries.SelectMany(e => e.ToolCalls).Single().Output).IsEqualTo("refused");
+        await Assert.That(sut.Permissions.EvaluateNetworkHost("example.com").Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_FilterOff_GivesTheCommandNoGate()
     {
         // Arrange
@@ -80,11 +80,11 @@ public sealed class ChatHostTests
         await turn.Bounded();
 
         // Assert
-        sut.Entries.SelectMany(e => e.ToolCalls).Single().Output.Should().Be("no gate");
+        await Assert.That(sut.Entries.SelectMany(e => e.ToolCalls).Single().Output).IsEqualTo("no gate");
     }
 
-    [Fact]
-    public void ApproveHost_NothingWaiting_ReturnsFalse()
+    [Test]
+    public async Task ApproveHost_NothingWaiting_ReturnsFalse()
     {
         // Arrange
         using var client = new ScriptedChatClient([]);
@@ -94,7 +94,7 @@ public sealed class ChatHostTests
         var taken = sut.ApproveHost("c1", "example.com", ApprovalChoice.AllowOnce);
 
         // Assert
-        taken.Should().BeFalse();
+        await Assert.That(taken).IsFalse();
     }
 
     private static async Task WaitForAsync(Chat chat, Func<bool> condition)

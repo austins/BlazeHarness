@@ -4,7 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Web;
 
-public sealed class WebCacheTests
+internal sealed class WebCacheTests
 {
     private readonly FakeTimeProvider _time = new();
     private readonly WebCache _sut;
@@ -14,20 +14,20 @@ public sealed class WebCacheTests
         _sut = new WebCache(_time);
     }
 
-    [Fact]
-    public void Find_AfterAdd_ReturnsPageOnlyForSameChat()
+    [Test]
+    public async Task Find_AfterAdd_ReturnsPageOnlyForSameChat()
     {
         // Arrange
         var address = new Uri("https://example.com/a");
         _sut.Add("one", address, Page(address));
 
         // Act / Assert
-        _sut.Find("one", address).Should().NotBeNull();
-        _sut.Find("two", address).Should().BeNull();
+        await Assert.That(_sut.Find("one", address)).IsNotNull();
+        await Assert.That(_sut.Find("two", address)).IsNull();
     }
 
-    [Fact]
-    public void Find_AfterLifetime_ReturnsNull()
+    [Test]
+    public async Task Find_AfterLifetime_ReturnsNull()
     {
         // Arrange
         var address = new Uri("https://example.com/a");
@@ -37,11 +37,11 @@ public sealed class WebCacheTests
         _time.Advance(WebCache.Lifetime + TimeSpan.FromSeconds(1));
 
         // Assert
-        _sut.Find("one", address).Should().BeNull();
+        await Assert.That(_sut.Find("one", address)).IsNull();
     }
 
-    [Fact]
-    public void Add_PastPageLimit_DropsOldest()
+    [Test]
+    public async Task Add_PastPageLimit_DropsOldest()
     {
         // Arrange
         for (var i = 0; i <= WebCache.MaxPagesPerChat; i++)
@@ -51,12 +51,12 @@ public sealed class WebCacheTests
         }
 
         // Act / Assert
-        _sut.Find("one", new Uri("https://example.com/0")).Should().BeNull();
-        _sut.Find("one", new Uri($"https://example.com/{WebCache.MaxPagesPerChat}")).Should().NotBeNull();
+        await Assert.That(_sut.Find("one", new Uri("https://example.com/0"))).IsNull();
+        await Assert.That(_sut.Find("one", new Uri($"https://example.com/{WebCache.MaxPagesPerChat}"))).IsNotNull();
     }
 
-    [Fact]
-    public void Forget_RemovesChatPages()
+    [Test]
+    public async Task Forget_RemovesChatPages()
     {
         // Arrange
         var address = new Uri("https://example.com/a");
@@ -66,7 +66,7 @@ public sealed class WebCacheTests
         _sut.Forget("one");
 
         // Assert
-        _sut.Find("one", address).Should().BeNull();
+        await Assert.That(_sut.Find("one", address)).IsNull();
     }
 
     private static CachedPage Page(Uri address)

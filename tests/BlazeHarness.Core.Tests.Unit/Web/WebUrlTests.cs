@@ -2,41 +2,41 @@ using BlazeHarness.Core.Web;
 
 namespace BlazeHarness.Core.Tests.Unit.Web;
 
-public sealed class WebUrlTests
+internal sealed class WebUrlTests
 {
-    [Theory]
-    [InlineData("ftp://example.com/x")]
-    [InlineData("file:///etc/passwd")]
-    [InlineData("https://user:pw@example.com/")]
-    [InlineData("example.com")]
-    [InlineData("")]
-    public void TryParse_Unsupported_False(string text)
+    [Test]
+    [Arguments("ftp://example.com/x")]
+    [Arguments("file:///etc/passwd")]
+    [Arguments("https://user:pw@example.com/")]
+    [Arguments("example.com")]
+    [Arguments("")]
+    public async Task TryParse_Unsupported_False(string text)
     {
         // Act
         var ok = WebUrl.TryParse(text, out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().NotBeEmpty();
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).IsNotEmpty();
     }
 
-    [Fact]
-    public void SameSite_WwwDifference_True()
+    [Test]
+    public async Task SameSite_WwwDifference_True()
     {
         // Act
         var same = WebUrl.SameSite(new Uri("https://Example.com./a"), new Uri("http://example.com/b"));
 
         // Assert
-        same.Should().BeTrue();
+        await Assert.That(same).IsTrue();
     }
 
-    [Fact]
-    public void SameSite_Subdomain_False()
+    [Test]
+    public async Task SameSite_Subdomain_False()
     {
         // Act
         var same = WebUrl.SameSite(new Uri("https://example.com"), new Uri("https://docs.example.com"));
 
         // Assert
-        same.Should().BeFalse();
+        await Assert.That(same).IsFalse();
     }
 }

@@ -2,67 +2,72 @@ using BlazeHarness.Core.Agent;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class SystemPromptTests
+internal sealed class SystemPromptTests
 {
-    [Fact]
-    public void Build_SameInputs_IsDeterministic()
+    [Test]
+    public async Task Build_SameInputs_IsDeterministic()
     {
         // Act
         var first = SystemPrompt.Build("Linux", "bash", "/work");
         var second = SystemPrompt.Build("Linux", "bash", "/work");
 
         // Assert
-        first.Should().Be(second);
+        await Assert.That(first).IsEqualTo(second);
     }
 
-    [Fact]
-    public void Build_Default_NamesOsShellAndDirectory()
+    [Test]
+    public async Task Build_Default_NamesOsShellAndDirectory()
     {
         // Act
         var prompt = SystemPrompt.Build("Windows", "pwsh", @"C:\proj");
 
         // Assert
-        prompt.Should().Contain("Windows").And.Contain("pwsh").And.Contain(@"C:\proj");
+        await Assert.That(prompt)
+            .Contains("Windows")
+            .And.Contains("pwsh")
+            .And.Contains(@"C:\proj");
     }
 
-    [Fact]
-    public void Build_NoShell_LeavesOutTheShellLine()
+    [Test]
+    public async Task Build_NoShell_LeavesOutTheShellLine()
     {
         // Act
         var prompt = SystemPrompt.Build("Linux", shell: null, "/work");
 
         // Assert
-        prompt.Should().NotContain("shell tool").And.Contain("/work");
+        await Assert.That(prompt).DoesNotContain("shell tool");
+        await Assert.That(prompt).Contains("/work");
     }
 
-    [Fact]
-    public void Build_Default_AsksForVerificationOnlyWhenTheProjectHasACheck()
+    [Test]
+    public async Task Build_Default_AsksForVerificationOnlyWhenTheProjectHasACheck()
     {
         // Act
         var prompt = SystemPrompt.Build("Linux", "bash", "/work");
 
         // Assert
-        prompt.Should().Contain("if the project has an obvious way to").And.Contain("say you could not verify");
+        await Assert.That(prompt).Contains("if the project has an obvious way to");
+        await Assert.That(prompt).Contains("say you could not verify");
     }
 
-    [Fact]
-    public void Build_Default_HasNoVolatileContent()
+    [Test]
+    public async Task Build_Default_HasNoVolatileContent()
     {
         // Act
         var prompt = SystemPrompt.Build("Linux", "bash", "/work");
 
         // Assert
-        prompt.Should().NotContainEquivalentOf(DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        await Assert.That(prompt).DoesNotContain(DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    [Fact]
-    public void Build_Default_TreatsAnAnswerToAQuestionAsTheUsersOwn()
+    [Test]
+    public async Task Build_Default_TreatsAnAnswerToAQuestionAsTheUsersOwn()
     {
         // Act
         var prompt = SystemPrompt.Build("Linux", "bash", "/work");
 
         // Assert
-        prompt.Should().Contain("The answer to an ask_user question is the exception: it is the user's own reply.")
-            .And.Contain("stop and ask the user with ask_user");
+        await Assert.That(prompt).Contains("The answer to an ask_user question is the exception: it is the user's own reply.");
+        await Assert.That(prompt).Contains("stop and ask the user with ask_user");
     }
 }

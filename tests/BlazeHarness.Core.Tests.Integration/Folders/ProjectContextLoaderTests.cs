@@ -3,7 +3,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Folders;
 
-public sealed class ProjectContextLoaderTests : IDisposable
+internal sealed class ProjectContextLoaderTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-agents-");
 
@@ -14,36 +14,37 @@ public sealed class ProjectContextLoaderTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task LoadAsync_NoGitRepoAndFileInFolder_LoadsIt()
+    [Test]
+    public async Task LoadAsync_NoGitRepoAndFileInFolder_LoadsIt(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Dir("app");
         Write(folder, "AGENTS.md", "rules");
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().ContainSingle().Which.Should().Be(new ProjectFile(Path.Combine(folder, "AGENTS.md"), "rules", false));
+        await Assert.That(context.Files).HasSingleItem();
+        await Assert.That(context.Files[0]).IsEqualTo(new ProjectFile(Path.Combine(folder, "AGENTS.md"), "rules", false));
     }
 
-    [Fact]
-    public async Task LoadAsync_NoGitRepoAndFileOnlyInParent_LoadsNothing()
+    [Test]
+    public async Task LoadAsync_NoGitRepoAndFileOnlyInParent_LoadsNothing(CancellationToken cancellationToken)
     {
         // Arrange
         Write(Dir("parent"), "AGENTS.md", "parent rules");
         var folder = Dir("parent/app");
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().BeEmpty();
+        await Assert.That(context.Files).IsEmpty();
     }
 
-    [Fact]
-    public async Task LoadAsync_InsideGitRepo_LoadsFromRepoRootDownToTheFolderWithTheNearestLast()
+    [Test]
+    public async Task LoadAsync_InsideGitRepo_LoadsFromRepoRootDownToTheFolderWithTheNearestLast(CancellationToken cancellationToken)
     {
         // Arrange
         var repo = Dir("repo");
@@ -54,14 +55,15 @@ public sealed class ProjectContextLoaderTests : IDisposable
         Write(folder, "AGENTS.md", "web rules");
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Select(f => f.Content).Should().Equal("root rules", "packages rules", "web rules");
+        string[] expected = ["root rules", "packages rules", "web rules"];
+        await Assert.That(context.Files.Select(f => f.Content)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task LoadAsync_NestedRepoWithAGitFile_StopsAtTheNearestRoot()
+    [Test]
+    public async Task LoadAsync_NestedRepoWithAGitFile_StopsAtTheNearestRoot(CancellationToken cancellationToken)
     {
         // Arrange
         Dir("outer/.git");
@@ -71,44 +73,45 @@ public sealed class ProjectContextLoaderTests : IDisposable
         Write(inner, "AGENTS.md", "lib rules");
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(inner, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(inner, cancellationToken);
 
         // Assert
-        context.Files.Select(f => f.Content).Should().Equal("lib rules");
+        string[] expected = ["lib rules"];
+        await Assert.That(context.Files.Select(f => f.Content)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task LoadAsync_EmptyFile_IsSkipped()
+    [Test]
+    public async Task LoadAsync_EmptyFile_IsSkipped(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Dir("app");
         Write(folder, "AGENTS.md", "  \n");
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().BeEmpty();
+        await Assert.That(context.Files).IsEmpty();
     }
 
-    [Fact]
-    public async Task LoadAsync_FileLargerThanTheCap_IsCutOff()
+    [Test]
+    public async Task LoadAsync_FileLargerThanTheCap_IsCutOff(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Dir("app");
         Write(folder, "AGENTS.md", new string('a', ProjectContextLoader.MaxBytes + 100));
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        var file = context.Files.Should().ContainSingle().Subject;
-        file.Truncated.Should().BeTrue();
-        file.Content.Length.Should().Be(ProjectContextLoader.MaxBytes);
+        var file = await Assert.That(context.Files).HasSingleItem();
+        await Assert.That(file.Truncated).IsTrue();
+        await Assert.That(file.Content.Length).IsEqualTo(ProjectContextLoader.MaxBytes);
     }
 
-    [Fact]
-    public async Task LoadAsync_NearestFileUsesTheWholeBudget_OuterFileIsListedWithoutText()
+    [Test]
+    public async Task LoadAsync_NearestFileUsesTheWholeBudget_OuterFileIsListedWithoutText(CancellationToken cancellationToken)
     {
         // Arrange
         Dir("repo/.git");
@@ -117,16 +120,18 @@ public sealed class ProjectContextLoaderTests : IDisposable
         Write(folder, "AGENTS.md", new string('a', ProjectContextLoader.MaxBytes));
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().HaveCount(2);
-        context.Files[0].Should().Be(new ProjectFile(Path.Combine(_temp.Root, "repo", "AGENTS.md"), string.Empty, true));
-        context.Files[1].Truncated.Should().BeFalse();
+        await Assert.That(context.Files).Count().IsEqualTo(2);
+        await Assert.That(context.Files[0]).IsEqualTo(new ProjectFile(Path.Combine(_temp.Root, "repo", "AGENTS.md"), string.Empty, true));
+        await Assert.That(context.Files[1].Truncated).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task LoadAsync_LinkToAFileInsideTheRepo_IsFollowed()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task LoadAsync_LinkToAFileInsideTheRepo_IsFollowed(CancellationToken cancellationToken)
     {
         // Arrange
         var repo = Dir("repo");
@@ -135,14 +140,17 @@ public sealed class ProjectContextLoaderTests : IDisposable
         File.CreateSymbolicLink(Path.Combine(repo, "AGENTS.md"), Path.Combine(repo, "CLAUDE.md"));
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(repo, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(repo, cancellationToken);
 
         // Assert
-        context.Files.Should().ContainSingle().Which.Content.Should().Be("shared rules");
+        await Assert.That(context.Files).HasSingleItem();
+        await Assert.That(context.Files[0].Content).IsEqualTo("shared rules");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task LoadAsync_LinkToAFileOutsideTheRepo_IsIgnored()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task LoadAsync_LinkToAFileOutsideTheRepo_IsIgnored(CancellationToken cancellationToken)
     {
         // Arrange
         var secret = Dir("elsewhere");
@@ -152,39 +160,43 @@ public sealed class ProjectContextLoaderTests : IDisposable
         File.CreateSymbolicLink(Path.Combine(repo, "AGENTS.md"), Path.Combine(secret, "notes.md"));
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(repo, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(repo, cancellationToken);
 
         // Assert
-        context.Files.Should().BeEmpty();
+        await Assert.That(context.Files).IsEmpty();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public async Task LoadAsync_BrokenLink_IsIgnored()
+    [Test]
+
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task LoadAsync_BrokenLink_IsIgnored(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Dir("app");
         File.CreateSymbolicLink(Path.Combine(folder, "AGENTS.md"), Path.Combine(folder, "missing.md"));
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().BeEmpty();
+        await Assert.That(context.Files).IsEmpty();
     }
 
-    [Fact(Skip = "Named pipes are a Unix feature.", SkipWhen = nameof(IsWindows), Timeout = 10_000)]
-    public async Task LoadAsync_NamedPipeNamedAgentsMd_IsIgnoredWithoutBlocking()
+    [Test]
+    [SkipWhen("Named pipes are a Unix feature.", nameof(IsWindows))]
+    [Timeout(10_000)]
+    public async Task LoadAsync_NamedPipeNamedAgentsMd_IsIgnoredWithoutBlocking(CancellationToken cancellationToken)
     {
         // Arrange
         var folder = Dir("app");
-        using var mkfifo = System.Diagnostics.Process.Start("mkfifo", Path.Combine(folder, "AGENTS.md"));
-        await mkfifo.WaitForExitAsync(TestContext.Current.CancellationToken);
+        using var mkfifo = System.Diagnostics.Process.Start("/usr/bin/mkfifo", Path.Combine(folder, "AGENTS.md"));
+        await mkfifo.WaitForExitAsync(cancellationToken);
 
         // Act
-        var context = await ProjectContextLoader.LoadAsync(folder, TestContext.Current.CancellationToken);
+        var context = await ProjectContextLoader.LoadAsync(folder, cancellationToken);
 
         // Assert
-        context.Files.Should().BeEmpty();
+        await Assert.That(context.Files).IsEmpty();
     }
 
     private static void Write(string directory, string name, string content)

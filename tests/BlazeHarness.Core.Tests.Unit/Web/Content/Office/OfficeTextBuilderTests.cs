@@ -2,23 +2,23 @@ using BlazeHarness.Core.Web.Content.Office;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content.Office;
 
-public sealed class OfficeTextBuilderTests
+internal sealed class OfficeTextBuilderTests
 {
     private readonly OfficeTextBuilder _sut = new();
 
-    [Fact]
-    public void AddBlock_Blocks_AreSeparatedByABlankLine()
+    [Test]
+    public async Task AddBlock_Blocks_AreSeparatedByABlankLine()
     {
         // Act
         _sut.AddBlock("one");
         _sut.AddBlock("two");
 
         // Assert
-        _sut.ToString().Should().Be("one\n\ntwo");
+        await Assert.That(_sut.ToString()).IsEqualTo("one\n\ntwo");
     }
 
-    [Fact]
-    public void AddBlock_EmptyBlock_IsIgnored()
+    [Test]
+    public async Task AddBlock_EmptyBlock_IsIgnored()
     {
         // Act
         _sut.AddBlock("one");
@@ -26,11 +26,11 @@ public sealed class OfficeTextBuilderTests
         _sut.AddBlock("two");
 
         // Assert
-        _sut.ToString().Should().Be("one\n\ntwo");
+        await Assert.That(_sut.ToString()).IsEqualTo("one\n\ntwo");
     }
 
-    [Fact]
-    public void AddListItem_ConsecutiveItems_SitTogether()
+    [Test]
+    public async Task AddListItem_ConsecutiveItems_SitTogether()
     {
         // Act
         _sut.AddListItem("- a");
@@ -39,25 +39,25 @@ public sealed class OfficeTextBuilderTests
         _sut.AddListItem("- c");
 
         // Assert
-        _sut.ToString().Should().Be("- a\n- b\n\npara\n\n- c");
+        await Assert.That(_sut.ToString()).IsEqualTo("- a\n- b\n\npara\n\n- c");
     }
 
-    [Theory]
-    [InlineData(0, "# t")]
-    [InlineData(3, "### t")]
-    [InlineData(9, "###### t")]
-    public void AddHeading_Level_IsClamped(int level, string expected)
+    [Test]
+    [Arguments(0, "# t")]
+    [Arguments(3, "### t")]
+    [Arguments(9, "###### t")]
+    public async Task AddHeading_Level_IsClamped(int level, string expected)
     {
         // Act
         _sut.AddHeading(level, "t");
 
         // Assert
-        _sut.ToString().Should().Be(expected);
-        _sut.Headings.Should().Equal(expected);
+        await Assert.That(_sut.ToString()).IsEqualTo(expected);
+        await Assert.That(_sut.Headings).IsEquivalentTo(new[] { expected }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void AddHeading_MoreThanTheLimit_KeepsTheFirstOnesInTheOutline()
+    [Test]
+    public async Task AddHeading_MoreThanTheLimit_KeepsTheFirstOnesInTheOutline()
     {
         // Act
         for (var i = 0; i < 100; i++)
@@ -66,41 +66,41 @@ public sealed class OfficeTextBuilderTests
         }
 
         // Assert
-        _sut.Headings.Should().HaveCount(80);
-        _sut.Headings[0].Should().Be("## h0");
-        _sut.ToString().Should().Contain("## h99");
+        await Assert.That(_sut.Headings).Count().IsEqualTo(80);
+        await Assert.That(_sut.Headings[0]).IsEqualTo("## h0");
+        await Assert.That(_sut.ToString()).Contains("## h99");
     }
 
-    [Fact]
-    public void HasText_OnlyHeadingMarkersAndWhitespace_IsFalse()
+    [Test]
+    public async Task HasText_OnlyHeadingMarkersAndWhitespace_IsFalse()
     {
         // Act
         _sut.AddHeading(1, " ");
 
         // Assert
-        _sut.HasText.Should().BeFalse();
+        await Assert.That(_sut.HasText).IsFalse();
     }
 
-    [Fact]
-    public void HasText_Text_IsTrue()
+    [Test]
+    public async Task HasText_Text_IsTrue()
     {
         // Act
         _sut.AddBlock("hello");
 
         // Assert
-        _sut.HasText.Should().BeTrue();
+        await Assert.That(_sut.HasText).IsTrue();
     }
 
-    [Fact]
-    public void Full_ReachesTheLimit_IsTrue()
+    [Test]
+    public async Task Full_ReachesTheLimit_IsTrue()
     {
         // Arrange
-        _sut.Full.Should().BeFalse();
+        await Assert.That(_sut.Full).IsFalse();
 
         // Act
         _sut.AddBlock(new string('x', OfficeTextBuilder.MaxCharacters));
 
         // Assert
-        _sut.Full.Should().BeTrue();
+        await Assert.That(_sut.Full).IsTrue();
     }
 }

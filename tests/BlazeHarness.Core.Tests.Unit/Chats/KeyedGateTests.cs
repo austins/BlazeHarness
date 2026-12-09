@@ -3,47 +3,47 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Unit.Chats;
 
-public sealed class KeyedGateTests
+internal sealed class KeyedGateTests
 {
     private readonly KeyedGate _sut = new();
 
-    [Fact]
-    public async Task EnterAsync_DifferentKeys_DoNotWaitForEachOther()
+    [Test]
+    public async Task EnterAsync_DifferentKeys_DoNotWaitForEachOther(CancellationToken cancellationToken)
     {
         // Arrange
-        using (await _sut.EnterAsync("a", TestContext.Current.CancellationToken))
+        using (await _sut.EnterAsync("a", cancellationToken))
         {
             // Act
-            var other = _sut.EnterAsync("b", TestContext.Current.CancellationToken);
+            var other = _sut.EnterAsync("b", cancellationToken);
 
             // Assert
-            other.IsCompletedSuccessfully.Should().BeTrue();
+            await Assert.That(other.IsCompletedSuccessfully).IsTrue();
             using var lease = await other;
         }
     }
 
-    [Fact]
-    public async Task EnterAsync_SameKey_WaitsUntilTheLeaseIsDisposed()
+    [Test]
+    public async Task EnterAsync_SameKey_WaitsUntilTheLeaseIsDisposed(CancellationToken cancellationToken)
     {
         // Arrange
         Task<KeyedGate.Lease> waiting;
-        using (await _sut.EnterAsync("a", TestContext.Current.CancellationToken))
+        using (await _sut.EnterAsync("a", cancellationToken))
         {
             // Act
-            waiting = _sut.EnterAsync("a", TestContext.Current.CancellationToken);
+            waiting = _sut.EnterAsync("a", cancellationToken);
 
             // Assert
-            waiting.IsCompleted.Should().BeFalse();
+            await Assert.That(waiting.IsCompleted).IsFalse();
         }
 
-        using var lease = await waiting.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        using var lease = await waiting.WaitAsync(TestTimeouts.Default, cancellationToken);
     }
 
-    [Fact]
-    public async Task EnterAsync_CancelledWait_LeavesTheKeyUsable()
+    [Test]
+    public async Task EnterAsync_CancelledWait_LeavesTheKeyUsable(CancellationToken cancellationToken)
     {
         // Arrange
-        using (await _sut.EnterAsync("a", TestContext.Current.CancellationToken))
+        using (await _sut.EnterAsync("a", cancellationToken))
         {
             // Act
             var act = async () =>
@@ -52,11 +52,11 @@ public sealed class KeyedGateTests
             };
 
             // Assert
-            await act.Should().ThrowAsync<OperationCanceledException>();
+            await Assert.That(act).Throws<OperationCanceledException>();
         }
 
-        var again = _sut.EnterAsync("a", TestContext.Current.CancellationToken);
-        again.IsCompletedSuccessfully.Should().BeTrue();
+        var again = _sut.EnterAsync("a", cancellationToken);
+        await Assert.That(again.IsCompletedSuccessfully).IsTrue();
         using var lease = await again;
     }
 }

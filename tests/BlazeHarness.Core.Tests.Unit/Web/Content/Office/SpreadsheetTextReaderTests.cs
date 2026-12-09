@@ -6,10 +6,10 @@ using S = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content.Office;
 
-public sealed class SpreadsheetTextReaderTests
+internal sealed class SpreadsheetTextReaderTests
 {
-    [Fact]
-    public void Read_SharedAndInlineStrings_BecomeATable()
+    [Test]
+    public async Task Read_SharedAndInlineStrings_BecomeATable()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet(
@@ -20,11 +20,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Be("## Data\n\n| Name | Age |\n| --- | --- |\n| Ann | 30 |");
+        await Assert.That(text).IsEqualTo("## Data\n\n| Name | Age |\n| --- | --- |\n| Ann | 30 |");
     }
 
-    [Fact]
-    public void Read_SparseCells_KeepTheirColumns()
+    [Test]
+    public async Task Read_SparseCells_KeepTheirColumns()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet([("S", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "a"), OfficeFiles.InlineCell("C1", "c"))])]);
@@ -33,11 +33,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| a |  | c |");
+        await Assert.That(text).Contains("| a |  | c |");
     }
 
-    [Fact]
-    public void Read_HiddenSheet_IsSkipped()
+    [Test]
+    public async Task Read_HiddenSheet_IsSkipped()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet(
@@ -47,11 +47,14 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("visible").And.NotContain("hidden").And.NotContain("Secret");
+        await Assert.That(text)
+            .Contains("visible")
+            .And.DoesNotContain("hidden")
+            .And.DoesNotContain("Secret");
     }
 
-    [Fact]
-    public void Read_DateStyledNumber_IsShownAsDate()
+    [Test]
+    public async Task Read_DateStyledNumber_IsShownAsDate()
     {
         // Arrange
         var styles = new S.Stylesheet(new S.CellFormats(new S.CellFormat { NumberFormatId = 0 }, new S.CellFormat { NumberFormatId = 14 }));
@@ -63,11 +66,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| 2023-03-15 | 45000 |");
+        await Assert.That(text).Contains("| 2023-03-15 | 45000 |");
     }
 
-    [Fact]
-    public void Read_Date1904Workbook_UsesTheWorkbookEpoch()
+    [Test]
+    public async Task Read_Date1904Workbook_UsesTheWorkbookEpoch()
     {
         // Arrange
         var styles = new S.Stylesheet(new S.CellFormats(new S.CellFormat { NumberFormatId = 14 }));
@@ -80,11 +83,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("2023-03-15 12:00:00");
+        await Assert.That(text).Contains("2023-03-15 12:00:00");
     }
 
-    [Fact]
-    public void Read_CustomDateFormat_IsShownAsDate()
+    [Test]
+    public async Task Read_CustomDateFormat_IsShownAsDate()
     {
         // Arrange
         var styles = new S.Stylesheet(
@@ -98,11 +101,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| 2023-03-15 12:00:00 |");
+        await Assert.That(text).Contains("| 2023-03-15 12:00:00 |");
     }
 
-    [Fact]
-    public void Read_Boolean_IsUppercase()
+    [Test]
+    public async Task Read_Boolean_IsUppercase()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet([("S", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "Flag")), OfficeFiles.Row(OfficeFiles.BooleanCell("A2", true))])]);
@@ -111,11 +114,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| TRUE |");
+        await Assert.That(text).Contains("| TRUE |");
     }
 
-    [Fact]
-    public void Read_MoreRowsThanTheLimit_AddsANotice()
+    [Test]
+    public async Task Read_MoreRowsThanTheLimit_AddsANotice()
     {
         // Arrange
         var rows = Enumerable.Range(1, SpreadsheetTextReader.MaxRowsPerSheet + 5)
@@ -127,11 +130,11 @@ public sealed class SpreadsheetTextReaderTests
         var (_, notice) = Read(file);
 
         // Assert
-        notice.Should().Contain("rows");
+        await Assert.That(notice).Contains("rows");
     }
 
-    [Fact]
-    public void Read_MoreColumnsThanTheLimit_AddsANotice()
+    [Test]
+    public async Task Read_MoreColumnsThanTheLimit_AddsANotice()
     {
         // Arrange
         var cells = Enumerable.Range(1, SpreadsheetTextReader.MaxColumns + 5).Select(i => OfficeFiles.InlineCell($"{ColumnName(i)}1", $"c{i}")).ToArray();
@@ -141,12 +144,13 @@ public sealed class SpreadsheetTextReaderTests
         var (text, notice) = Read(file);
 
         // Assert
-        text.Should().Contain("c100").And.NotContain("c101");
-        notice.Should().Contain("columns");
+        await Assert.That(text).Contains("c100");
+        await Assert.That(text).DoesNotContain("c101");
+        await Assert.That(notice).Contains("columns");
     }
 
-    [Fact]
-    public void Read_Formula_ShowsTheCachedValue()
+    [Test]
+    public async Task Read_Formula_ShowsTheCachedValue()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet([("S", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "Sum")), OfficeFiles.Row(OfficeFiles.FormulaCell("A2", "1+41", "42"))])]);
@@ -155,11 +159,12 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| 42 |").And.NotContain("1+41");
+        await Assert.That(text).Contains("| 42 |");
+        await Assert.That(text).DoesNotContain("1+41");
     }
 
-    [Fact]
-    public void Read_CellsWithoutReferences_FollowEachOther()
+    [Test]
+    public async Task Read_CellsWithoutReferences_FollowEachOther()
     {
         // Arrange
         var first = new S.Cell { DataType = S.CellValues.InlineString, InlineString = new S.InlineString(new S.Text("a")) };
@@ -170,11 +175,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| a | b |");
+        await Assert.That(text).Contains("| a | b |");
     }
 
-    [Fact]
-    public void Read_ChartSheet_IsSkipped()
+    [Test]
+    public async Task Read_ChartSheet_IsSkipped()
     {
         // Arrange
         var file = OfficeFiles.Spreadsheet([("Data", false, [OfficeFiles.Row(OfficeFiles.InlineCell("A1", "x"))])], withChartSheet: true);
@@ -183,11 +188,12 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("## Data").And.NotContain("ChartOnly");
+        await Assert.That(text).Contains("## Data");
+        await Assert.That(text).DoesNotContain("ChartOnly");
     }
 
-    [Fact]
-    public void Read_SharedStringWithPhoneticRun_LeavesThePhoneticTextOut()
+    [Test]
+    public async Task Read_SharedStringWithPhoneticRun_LeavesThePhoneticTextOut()
     {
         // Arrange
         var item = new S.SharedStringItem(new S.Text("漢字"), new S.PhoneticRun(new S.Text("かんじ")) { BaseTextStartIndex = 0, EndingBaseIndex = 2 });
@@ -197,11 +203,12 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("漢字").And.NotContain("かんじ");
+        await Assert.That(text).Contains("漢字");
+        await Assert.That(text).DoesNotContain("かんじ");
     }
 
-    [Fact]
-    public void Read_DateStyledNumberOutsideTheDateRange_IsShownAsStored()
+    [Test]
+    public async Task Read_DateStyledNumberOutsideTheDateRange_IsShownAsStored()
     {
         // Arrange
         var styles = new S.Stylesheet(new S.CellFormats(new S.CellFormat { NumberFormatId = 14 }));
@@ -213,11 +220,11 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| 99999999999 |");
+        await Assert.That(text).Contains("| 99999999999 |");
     }
 
-    [Fact]
-    public void Read_CustomFormatWithOnlyQuotedLetters_IsNotADate()
+    [Test]
+    public async Task Read_CustomFormatWithOnlyQuotedLetters_IsNotADate()
     {
         // Arrange
         var styles = new S.Stylesheet(
@@ -231,20 +238,20 @@ public sealed class SpreadsheetTextReaderTests
         var (text, _) = Read(file);
 
         // Assert
-        text.Should().Contain("| 45000 |");
+        await Assert.That(text).Contains("| 45000 |");
     }
 
     private static string ColumnName(int number)
     {
-        var name = string.Empty;
+        var name = new System.Text.StringBuilder();
         while (number > 0)
         {
             var rest = (number - 1) % 26;
-            name = (char)('A' + rest) + name;
+            name.Insert(0, (char)('A' + rest));
             number = (number - 1) / 26;
         }
 
-        return name;
+        return name.ToString();
     }
 
     private static (string Text, string? Notice) Read(byte[] file)
@@ -252,7 +259,7 @@ public sealed class SpreadsheetTextReaderTests
         using var stream = new MemoryStream(file);
         using var document = SpreadsheetDocument.Open(stream, false);
         var output = new OfficeTextBuilder();
-        var notice = SpreadsheetTextReader.Read(document, output, TestContext.Current.CancellationToken);
+        var notice = SpreadsheetTextReader.Read(document, output, TestContext.Current!.Execution.CancellationToken);
         return (output.ToString(), notice);
     }
 }
