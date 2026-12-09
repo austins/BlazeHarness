@@ -2,12 +2,25 @@
 
 @if (Info.OutputTrimmed)
 {
-    <div class="compaction compaction-trim">@FormatMarker(nameof(WebStrings.CompactionMarkerTrimmed))</div>
+    <div class="compaction compaction-trim">
+        <div class="compaction-row">
+            <span class="compaction-pill">
+                <Icon Name="compress" />
+                <span class="compaction-text">@FormatMarker(nameof(WebStrings.CompactionMarkerTrimmed))</span>
+            </span>
+        </div>
+    </div>
 }
 else
 {
     <details class="compaction">
-        <summary>@FormatMarker(nameof(WebStrings.CompactionMarkerSummarized))</summary>
+        <summary class="compaction-row">
+            <span class="compaction-pill">
+                <Icon Name="compress" />
+                <span class="compaction-text">@FormatMarker(nameof(WebStrings.CompactionMarkerSummarized))</span>
+                <span class="compaction-chevron"><Icon Name="chevron-right" /></span>
+            </span>
+        </summary>
         <div class="compaction-body">@Info.Summary</div>
     </details>
 }
@@ -19,8 +32,9 @@ else
     [Parameter, EditorRequired]
     public CompactionInfo Info { get; set; } = null!;
 
-    private string FormatMarker(string key) =>
-        ResourceMessageFormatter.Web.Format(
+    private MarkupString FormatMarker(string key)
+    {
+        return ResourceMessageFormatter.Web.FormatMarkup(
             key,
             new Dictionary<string, object?>
             {
@@ -28,4 +42,5 @@ else
                 ["after"] = TokenFormat.Of(Info.TokensAfter),
                 ["count"] = Info.TokensAfter,
             });
+    }
 }

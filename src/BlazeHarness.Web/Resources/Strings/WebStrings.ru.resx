@@ -1721,10 +1721,10 @@
     <value>{count, plural, one {Сгенерирован {formattedCount} токен, из них {formattedReasoning} — размышление} few {Сгенерировано {formattedCount} токена, из них {formattedReasoning} — размышление} many {Сгенерировано {formattedCount} токенов, из них {formattedReasoning} — размышление} other {Сгенерировано {formattedCount} токена, из них {formattedReasoning} — размышление}}</value>
   </data>
   <data name="CompactionMarkerTrimmed" xml:space="preserve">
-    <value>Старый вывод инструментов сокращён для экономии контекста ({before} → {after} {count, plural, one {токен} few {токена} many {токенов} other {токена}})</value>
+    <value>Старый вывод инструментов сокращён для экономии контекста ([code]{before} → {after}[/code] {count, plural, one {токен} few {токена} many {токенов} other {токена}})</value>
   </data>
   <data name="CompactionMarkerSummarized" xml:space="preserve">
-    <value>Предыдущие сообщения суммированы для экономии места ({before} → {after} {count, plural, one {токен} few {токена} many {токенов} other {токена}})</value>
+    <value>Предыдущие сообщения суммированы для экономии места ([code]{before} → {after}[/code] {count, plural, one {токен} few {токена} many {токенов} other {токена}})</value>
   </data>
   <data name="MessageViewUsageLabel" xml:space="preserve">
     <value>Статистика сообщения</value>

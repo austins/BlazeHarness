@@ -783,10 +783,22 @@ html[data-chat-full-width] .chat { --chat-width: 100%; }
 .msg[data-status="streaming"] > .msg-content > .msg-body:last-of-type:not(.md)::after, .msg[data-status="streaming"] > .msg-content > .md:last-of-type > :last-child::after { content: "▍"; color: var(--fg-muted); }
 .msg-thinking { color: var(--fg-muted); font-size: var(--text-sm); border-inline-start: 2px solid var(--border); padding-inline-start: var(--space-3); }
 
-.compaction { align-self: stretch; border-block: 1px dashed var(--border-strong); padding-block: var(--space-2); font-size: var(--text-sm); color: var(--fg-muted); }
-.compaction > summary { cursor: pointer; text-align: center; }
-.compaction-trim { text-align: center; overflow-wrap: anywhere; }
-.compaction-body { margin-block-start: var(--space-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.compaction { align-self: stretch; margin-block: var(--space-2); font-size: var(--text-sm); color: var(--fg); }
+.compaction-row { display: flex; align-items: center; gap: var(--space-3); list-style: none; }
+.compaction-row::-webkit-details-marker { display: none; }
+.compaction-row::before, .compaction-row::after { content: ""; flex: 1 1 1.5rem; height: 1px; background: color-mix(in srgb, var(--accent) 35%, var(--border-strong)); }
+.compaction > summary.compaction-row { cursor: pointer; }
+.compaction-pill { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 100%; padding: var(--space-1) var(--space-3); border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border-strong)); border-radius: 1.25rem; background: color-mix(in srgb, var(--accent) 12%, var(--bg-subtle)); color: var(--fg); font-weight: 500; transition: background var(--duration) var(--ease), border-color var(--duration) var(--ease); }
+.compaction > summary:hover .compaction-pill { background: color-mix(in srgb, var(--accent) 18%, var(--bg-subtle)); border-color: color-mix(in srgb, var(--accent) 60%, var(--border-strong)); }
+.compaction > summary:focus-visible { outline: none; }
+.compaction > summary:focus-visible .compaction-pill { outline: 2px solid var(--focus); outline-offset: 2px; }
+.compaction-pill > .icon { flex: none; color: var(--accent); width: 0.95rem; height: 0.95rem; }
+.compaction-text { min-width: 0; overflow-wrap: anywhere; text-align: center; }
+.compaction-text code { font-family: var(--font-mono); font-size: 0.85em; padding: 0.05em 0.4em; border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bg) 70%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); font-weight: 600; }
+.compaction-chevron { flex: none; display: inline-flex; color: var(--fg-muted); transition: transform var(--duration) var(--ease); }
+.compaction-chevron > .icon { width: 0.85rem; height: 0.85rem; }
+.compaction[open] .compaction-chevron { transform: rotate(90deg); }
+.compaction-body { animation: fade var(--duration) var(--ease); margin-block-start: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); color: var(--fg-muted); max-height: 20rem; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .tool { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-subtle); font-size: var(--text-sm); min-width: 0; }
 .tool { transition: border-color var(--duration) var(--ease); }
