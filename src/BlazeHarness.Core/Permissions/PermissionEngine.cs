@@ -236,7 +236,7 @@ public sealed class PermissionEngine
             IWebTool web => EvaluateWeb(web, arguments, settings),
             ISendToChatTool send => EvaluateSendToChat(send, arguments, settings),
             { RunsCommands: true } => EvaluateCommand(arguments, settings),
-            _ => EvaluatePaths(tool, paths!, settings, context),
+            _ => EvaluatePaths(tool, arguments, paths!, settings, context),
         };
         decision = ApplyRules(tool, arguments, paths, context, decision);
         if (decision is { Verdict: PermissionVerdict.Ask, GrantKey: { } key } && _grants.ContainsKey(key))
@@ -284,6 +284,16 @@ public sealed class PermissionEngine
         }
 
         return decision is { Verdict: PermissionVerdict.Ask, Sticky: false } ? PermissionDecision.Allow with { AllowOutside = decision.AllowOutside, Shell = decision.Shell } : decision;
+    }
+
+    private static bool IsReadOnlyCall(ITool tool, JsonElement arguments)
+    {
+        return tool is ICallPermissions custom ? custom.IsReadOnlyCall(arguments) : tool.IsReadOnly;
+    }
+
+    private static IReadOnlyList<string> GetCallPathArguments(ITool tool, JsonElement arguments)
+    {
+        return tool is ICallPermissions custom ? custom.GetCallPathArguments(arguments) : tool.PathArguments;
     }
 
     private static JsonDocument Parse(string json)
@@ -352,7 +362,7 @@ public sealed class PermissionEngine
     private static List<string> ResolvePaths(ITool tool, JsonElement arguments, ToolContext context)
     {
         var paths = new List<string>();
-        foreach (var name in tool.PathArguments)
+        foreach (var name in GetCallPathArguments(tool, arguments))
         {
             if (RootedPath.TryLocate(context.Root, Text(arguments, name), out var full))
             {
@@ -485,7 +495,7 @@ public sealed class PermissionEngine
         return new PermissionDecision(PermissionVerdict.Ask, sandboxReason, key, Shell: mode);
     }
 
-    private PermissionDecision EvaluatePaths(ITool tool, List<string> paths, PermissionSettings settings, ToolContext context)
+    private PermissionDecision EvaluatePaths(ITool tool, JsonElement arguments, List<string> paths, PermissionSettings settings, ToolContext context)
     {
         if (paths.Find(Sensitive().IsProtected) is { } protectedPath)
         {
@@ -493,7 +503,7 @@ public sealed class PermissionEngine
         }
 
         var outside = paths.Find(p => !RootedPath.IsInside(context.Root, p));
-        return tool.IsReadOnly
+        return IsReadOnlyCall(tool, arguments)
             ? EvaluateRead(outside, settings)
             : EvaluateWrite(tool, outside, settings);
     }

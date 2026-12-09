@@ -171,7 +171,7 @@ internal static class ChatRunner
         {
             history.Add(new ChatMessage(ChatRole.Assistant, [.. openingCalls]));
             var opening = new RoundOutcome();
-            await foreach (var e in ExecuteCallsAsync([.. openingCalls], tools, approver, asker, images, questions, permissions, failures, history, opening, cancellationToken))
+            await foreach (var e in ExecuteCallsAsync([.. openingCalls], tools, approver, asker, images, inbox, questions, permissions, failures, history, opening, cancellationToken).WithCancellation(cancellationToken))
             {
                 yield return e;
             }
@@ -422,7 +422,7 @@ internal static class ChatRunner
             textCallRetries = 0;
 
             var outcome = new RoundOutcome();
-            await foreach (var e in ExecuteCallsAsync(calls, tools, approver, asker, images, questions, permissions, failures, history, outcome, cancellationToken))
+            await foreach (var e in ExecuteCallsAsync(calls, tools, approver, asker, images, inbox, questions, permissions, failures, history, outcome, cancellationToken))
             {
                 yield return e;
             }
@@ -517,7 +517,7 @@ internal static class ChatRunner
     /// <returns>The event that tells the consumer to add a chat entry for the message, or null when nothing waited.</returns>
     private static MessagesInjected? AddQueuedMessages(IRunInbox? inbox, IList<ChatMessage> history, bool replyEnded, bool afterEmptyReply)
     {
-        if (inbox?.TakeMessages(replyEnded) is not { Length: > 0 } text)
+        if (inbox?.TakeMessages(replyEnded) is not { } batch)
         {
             return null;
         }
@@ -527,8 +527,8 @@ internal static class ChatRunner
             history.Add(new ChatMessage(ChatRole.Assistant, Chat.EmptyReplyText));
         }
 
-        history.Add(new ChatMessage(ChatRole.User, text));
-        return new MessagesInjected(text);
+        history.Add(batch.HistoryMessage);
+        return new MessagesInjected(batch.Text, batch.Attachments.Count > 0 ? batch.Attachments : null);
     }
 
     private static async IAsyncEnumerable<AgentEvent> ExecuteCallsAsync(
@@ -537,6 +537,7 @@ internal static class ChatRunner
         IToolApprover? approver,
         IUserAsker? asker,
         IToolImageKeeper? images,
+        IRunInbox? inbox,
         QuestionBudget questions,
         PermissionEngine permissions,
         RepeatedFailures failures,
@@ -736,7 +737,7 @@ internal static class ChatRunner
                 yield return new ToolCallRunning(p.Call.CallId);
                 try
                 {
-                    var ran = await RunAsync(tools, p, ContextFor(tools, decision, permissions, paths, p.Tool.RunsCommands ? new CommandCall(approver as IHostApprover, approver as IToolProgress, p.Call.CallId) : null), cancellationToken);
+                    var ran = await RunSequentialCallAsync(tools, p, decision, permissions, paths, approver, inbox, cancellationToken);
                     results[index] = await KeepImagesAsync(images, p.Name, ran);
                     statuses[index] = results[index]!.IsError ? ToolCallStatus.Failed : ToolCallStatus.Succeeded;
                     failures.Record(p.Name, p.Json, results[index]!.IsError, p.Tool.IsReadOnly);
@@ -780,6 +781,26 @@ internal static class ChatRunner
 
             outcome.AllFailed = statuses.All(status => status == ToolCallStatus.Failed);
         }
+    }
+
+    private static async Task<ToolResult> RunSequentialCallAsync(
+        ToolSet tools,
+        PlannedCall planned,
+        PermissionDecision decision,
+        PermissionEngine permissions,
+        IReadOnlyList<string>? paths,
+        IToolApprover? approver,
+        IRunInbox? inbox,
+        CancellationToken cancellationToken)
+    {
+        if (planned.Tool is not { RunsCommands: true })
+        {
+            return await RunAsync(tools, planned, ContextFor(tools, decision, permissions, paths, command: null), cancellationToken);
+        }
+
+        using var steer = inbox is not null ? new SteerWatch(inbox) : null;
+        var command = new CommandCall(approver as IHostApprover, approver as IToolProgress, planned.Call.CallId, steer?.Token ?? CancellationToken.None);
+        return await RunAsync(tools, planned, ContextFor(tools, decision, permissions, paths, command), cancellationToken);
     }
 
     private static UserQuestion? ParseQuestion(PlannedCall call, QuestionBudget budget, IUserAsker? asker, ApprovalMode approvals, out string? problem)
@@ -884,8 +905,13 @@ internal static class ChatRunner
             ? context.WithNetwork(new NetworkHostGate(permissions, command.Hosts, command.CallId))
             : context;
         context = context.WithCheckedPaths(paths);
-        return command?.Progress is { } progress
-            ? context.WithOutputLine(line => progress.ReportLine(command.CallId, line))
+        if (command?.Progress is { } progress)
+        {
+            context = context.WithOutputLine(line => progress.ReportLine(command.CallId, line));
+        }
+
+        return command is { Steer.CanBeCanceled: true }
+            ? context.WithSteer(command.Steer)
             : context;
     }
 
@@ -947,7 +973,59 @@ internal static class ChatRunner
     /// <param name="Hosts">What asks the user about a host the command wants to reach, or null when nothing can.</param>
     /// <param name="Progress">What shows the lines the command prints, or null when nothing does.</param>
     /// <param name="CallId">The provider's identifier for the call.</param>
-    private sealed record CommandCall(IHostApprover? Hosts, IToolProgress? Progress, string CallId);
+    /// <param name="Steer">A token cancelled when a steer message arrives, so a foreground command can move to the background.</param>
+    private sealed record CommandCall(IHostApprover? Hosts, IToolProgress? Progress, string CallId, CancellationToken Steer);
+
+    /// <summary>
+    /// Translates an <see cref="IRunInbox"/> steer signal into a <see cref="CancellationToken"/> for a running command.
+    /// </summary>
+    private sealed class SteerWatch : IDisposable
+    {
+        private readonly Lock _gate = new();
+        private readonly IRunInbox _inbox;
+        private readonly CancellationTokenSource _cts = new();
+        private bool _disposed;
+
+        public SteerWatch(IRunInbox inbox)
+        {
+            _inbox = inbox;
+            _inbox.SteerQueued += Signal;
+            if (_inbox.HasPendingSteer)
+            {
+                Signal();
+            }
+        }
+
+        public CancellationToken Token => _cts.Token;
+
+        public void Dispose()
+        {
+            _inbox.SteerQueued -= Signal;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                _cts.Dispose();
+            }
+        }
+
+        private void Signal()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _cts.Cancel();
+            }
+        }
+    }
 
     private sealed class QuestionBudget
     {

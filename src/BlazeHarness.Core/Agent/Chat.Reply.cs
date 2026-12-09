@@ -329,7 +329,8 @@ public sealed partial class Chat
         }
 
         var origin = source is null ? UserMessageOrigin.Steer : UserMessageOrigin.FromChat;
-        var user = new ChatEntry(ChatRole.User, injected.Text) { Status = EntryStatus.Done, At = sentAt, Origin = origin, Source = source };
+        var attachments = injected.Attachments ?? [];
+        var user = new ChatEntry(ChatRole.User, injected.Text) { Status = EntryStatus.Done, At = sentAt, Attachments = attachments, Origin = origin, Source = source };
         lock (_gate)
         {
             user.HistoryIndex = _history.Count + reply.Working.Count - reply.Before - 1;
@@ -337,7 +338,7 @@ public sealed partial class Chat
             Publish();
         }
 
-        await SaveAsync([new UserMessageEvent(sentAt, user.Id, injected.Text, null, origin, source)]);
+        await SaveAsync([new UserMessageEvent(sentAt, user.Id, injected.Text, attachments.Count > 0 ? attachments : null, origin, source)]);
     }
 
     private Task CloseAsync(Reply reply)

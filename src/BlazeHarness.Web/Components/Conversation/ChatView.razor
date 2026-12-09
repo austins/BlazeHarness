@@ -150,7 +150,7 @@ else
             {
                 <TodoPanel @key="_openId" Todos="Config.Current.TodosEnabled ? _chat?.Todos : null" Running="_chat?.IsRunning ?? false" />
                 <BackgroundShellPanel @key="@($"jobs-{_openId}")" Shells="_chat?.BackgroundShells" />
-                <Composer @ref="_composer" ChatId="@ChatId" Entries="_entries" FolderPath="@ContextPath" Remembered="_info" Running="_chat?.IsRunning ?? false" CanQueue="_chat?.IsReplying ?? false" Asked="_chat?.IsWaitingForUser ?? false" Queued="_chat?.GetQueued() ?? []" OnQueue="Queue" OnRemoveQueued="RemoveQueued" CanRetry="_chat?.CanRetry ?? false" CanCompact="_chat?.CanCompact ?? false" ContextOf="_chat is null ? null : _chat.GetContextStatus" Editing="_editing" OnCancelEdit="CancelEdit" OnSend="SendAsync" OnRetry="RetryAsync" OnCompact="CompactAsync" OnStop="Stop">
+                <Composer @ref="_composer" ChatId="@ChatId" Entries="_entries" FolderPath="@ContextPath" Remembered="_info" Running="_chat?.IsRunning ?? false" CanQueue="_chat?.IsReplying ?? false" Asked="_chat?.IsWaitingForUser ?? false" Queued="_chat?.GetQueued() ?? []" OnQueue="QueueAsync" OnRemoveQueued="RemoveQueued" CanRetry="_chat?.CanRetry ?? false" CanCompact="_chat?.CanCompact ?? false" ContextOf="_chat is null ? null : _chat.GetContextStatus" Editing="_editing" OnCancelEdit="CancelEdit" OnSend="SendAsync" OnRetry="RetryAsync" OnCompact="CompactAsync" OnStop="Stop">
                     <PermissionPicker Settings="CurrentPermissions" HasFolder="ContextPath is not null" OnChange="ChangePermissionsAsync" />
                 </Composer>
             }
@@ -437,17 +437,107 @@ else
     /// <remarks>These messages were never added to the conversation.</remarks>
     private void ReturnQueued()
     {
-        if (_composer is not null && _chat is { IsRunning: false } chat && chat.GetQueued().Count > 0 && chat.TakeQueued() is { Count: > 0 } returned)
+        if (_composer is not null && _openId is { } id && _chat is { IsRunning: false } chat && chat.GetQueued().Count > 0 && chat.TakeQueued() is { Count: > 0 } returned)
         {
-            _composer.Restore(string.Join("\n\n", returned));
+            List<ComposerDraft> drafts = [];
+            foreach (var message in returned)
+            {
+                List<PendingFile> files = [];
+                foreach (var info in message.Attachments)
+                {
+                    if (ChatService.FindAttachment(id, info.Id) is { } saved)
+                    {
+                        try
+                        {
+                            files.Add(new PendingFile(Guid.NewGuid(), info.Name, info.MediaType, File.ReadAllBytes(saved.Path)));
+                        }
+                        catch (IOException)
+                        {
+                            // The saved file disappeared before restore; skip it rather than failing the UI refresh.
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(message.Text) || files.Count > 0)
+                {
+                    drafts.Add(new ComposerDraft(message.Text, files));
+                }
+            }
+
+            if (drafts.Count > 0)
+            {
+                _composer.RestoreQueued(drafts);
+            }
         }
     }
 
     private void InsertComment(string text) => _composer?.Append(text);
 
-    private bool Queue(string text, QueueMode mode) => _chat?.Queue(text, mode) ?? false;
+    private async Task<string?> QueueAsync(QueuedComposerMessage message)
+    {
+        if (_openId is not { } id || _chat is not { } chat)
+        {
+            return WebStrings.ComposerReplyEnded;
+        }
 
-    private void RemoveQueued((int Index, string Text) queued) => _chat?.RemoveQueued(queued.Index, queued.Text);
+        var runId = chat.ActiveRunId;
+        if (runId == 0)
+        {
+            return WebStrings.ComposerReplyEnded;
+        }
+
+        if (message.Files.Sum(file => (long)file.Content.Length) > ChatAttachments.MaxMessageBytes)
+        {
+            return ResourceMessageFormatter.Web.Format(
+                nameof(WebStrings.ChatViewAttachmentLimit),
+                new Dictionary<string, object?> { ["size"] = FileSize.Format(ChatAttachments.MaxMessageBytes) });
+        }
+
+        var asked = chat.IsWaitingForUser;
+        if (asked && message.Files.Count > 0)
+        {
+            return WebStrings.ComposerFilesNotInAnswer;
+        }
+
+        var (saved, failure) = await SavePendingFilesAsync(id, message.Files);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        if (chat.Queue(message.Text, saved, message.Mode, runId))
+        {
+            return null;
+        }
+
+        return asked ? WebStrings.ComposerQuestionAlreadyHandled : WebStrings.ComposerReplyEnded;
+    }
+
+    private void RemoveQueued(Guid id) => _chat?.RemoveQueued(id);
+
+    private async Task<(List<AttachmentInfo> Files, string? Failure)> SavePendingFilesAsync(string id, IReadOnlyList<PendingFile> pending)
+    {
+        List<AttachmentInfo> files = [];
+        try
+        {
+            foreach (var file in pending)
+            {
+                await using var content = file.OpenRead();
+                if (await ChatService.SaveAttachmentAsync(id, file.Name, content) is not { } saved)
+                {
+                    return (files, WebStrings.ChatViewNoLongerExists);
+                }
+
+                files.Add(saved);
+            }
+        }
+        catch (AttachmentException ex)
+        {
+            return (files, ex.LocalizedMessage);
+        }
+
+        return (files, null);
+    }
 
     private void Announce()
     {
@@ -513,26 +603,7 @@ else
             }
         }
 
-        List<AttachmentInfo> files = [];
-        string? failure = null;
-        try
-        {
-            foreach (var file in message.Files)
-            {
-                await using var content = file.OpenRead();
-                if (await ChatService.SaveAttachmentAsync(id, file.Name, content) is not { } saved)
-                {
-                    failure = WebStrings.ChatViewNoLongerExists;
-                    break;
-                }
-
-                files.Add(saved);
-            }
-        }
-        catch (AttachmentException ex)
-        {
-            failure = ex.LocalizedMessage;
-        }
+        var (files, failure) = await SavePendingFilesAsync(id, message.Files);
 
         if (failure is not null)
         {

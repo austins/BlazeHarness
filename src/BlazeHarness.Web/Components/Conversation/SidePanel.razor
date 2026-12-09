@@ -202,7 +202,7 @@
         GitStatus? status;
         try
         {
-            status = await Git.GetStatusAsync(folder, scope, _stop.Token);
+            status = await Git.GetStatusAsync(folder, scope, _memory.Review.GetTrackedPaths(), _stop.Token);
         }
         catch (OperationCanceledException)
         {
@@ -271,7 +271,7 @@
             _refreshing = true;
             try
             {
-                status = await Git.GetStatusAsync(folder, _scope, _stop.Token);
+                status = await Git.GetStatusAsync(folder, _scope, _memory.Review.GetTrackedPaths(), _stop.Token);
             }
             catch (OperationCanceledException)
             {

@@ -161,6 +161,21 @@ public sealed class ChangesReviewTests
         more.Should().BeFalse();
     }
 
+    [Fact]
+    public void GetTrackedPaths_IncludesSelectedViewedAndLookedPaths()
+    {
+        // Arrange
+        _sut.SelectedPath = "selected.cs";
+        _sut.SetViewed(File("viewed.cs", "1"), viewed: true);
+        _sut.Look(File("looked.cs", "2"));
+
+        // Act
+        var paths = _sut.GetTrackedPaths();
+
+        // Assert
+        paths.Should().BeEquivalentTo("selected.cs", "viewed.cs", "looked.cs");
+    }
+
     private static GitChangedFile File(string path, string stamp)
     {
         return new(path, GitChangeKind.Modified, false, true, 1, 1, false, stamp);

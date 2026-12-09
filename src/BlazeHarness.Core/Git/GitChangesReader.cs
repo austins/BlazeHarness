@@ -18,6 +18,17 @@ public sealed class GitChangesReader
     /// </summary>
     public const int WholeFileContext = 100000;
 
+    /// <summary>
+    /// The most changed files for which each file is stated on disk to detect in-place edits; past this, stamps use only git's output.
+    /// </summary>
+    internal const int StatLimit = 1000;
+
+    /// <summary>
+    /// The maximum bytes read from <c>git status</c> and <c>--numstat</c>, large enough for hundreds of thousands of paths while still bounding memory.
+    /// </summary>
+    internal const int StatusMaxOutputBytes = 64 * 1024 * 1024;
+
+    private const string GitStampPrefix = "git:";
     private const int MaxUntrackedBytes = 512 * 1024;
     private const int BinarySniffBytes = 8000;
     private const int MaxImageBytes = 1024 * 1024;
@@ -39,13 +50,48 @@ public sealed class GitChangesReader
     }
 
     /// <summary>
+    /// Ensure a changed file's stamp includes its current disk state when it was originally built without stating the file.
+    /// </summary>
+    /// <param name="root">The repository root, from <see cref="GitStatus.Root"/>.</param>
+    /// <param name="file">A file from <see cref="GitStatus.Files"/>.</param>
+    /// <returns><paramref name="file"/> with a disk-backed stamp, or unchanged when it already had one.</returns>
+    public static GitChangedFile EnsureDiskStamp(string root, GitChangedFile file)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(root);
+        ArgumentNullException.ThrowIfNull(file);
+
+        if (!file.Stamp.StartsWith(GitStampPrefix, StringComparison.Ordinal))
+        {
+            return file;
+        }
+
+        return file with
+        {
+            Stamp = $"{ReadDiskStamp(root, file.Path)}:{file.Kind}:{file.Staged}:{file.Unstaged}:{file.Added}:{file.Removed}",
+        };
+    }
+
+    /// <summary>
     /// Get the changed files of the repository that contains a folder.
     /// </summary>
     /// <param name="folder">The full path of a folder, at the top of the repository or anywhere below it.</param>
     /// <param name="scope">Which changes to list in <see cref="GitStatus.Files"/>.</param>
     /// <param name="cancellationToken">A token that stops the work.</param>
     /// <returns>The changes, or null when git is not installed or the folder is not inside a repository.</returns>
-    public async Task<GitStatus?> GetStatusAsync(string folder, GitChangeScope scope, CancellationToken cancellationToken = default)
+    public Task<GitStatus?> GetStatusAsync(string folder, GitChangeScope scope, CancellationToken cancellationToken = default)
+    {
+        return GetStatusAsync(folder, scope, alwaysStatPaths: null, cancellationToken);
+    }
+
+    /// <summary>
+    /// Get the changed files of the repository that contains a folder, always checking disk timestamps for specific paths even in very large change lists.
+    /// </summary>
+    /// <param name="folder">The full path of a folder, at the top of the repository or anywhere below it.</param>
+    /// <param name="scope">Which changes to list in <see cref="GitStatus.Files"/>.</param>
+    /// <param name="alwaysStatPaths">Repository-relative paths whose stamps should still include disk timestamps when the change list exceeds <see cref="StatLimit"/>.</param>
+    /// <param name="cancellationToken">A token that stops the work.</param>
+    /// <returns>The changes, or null when git is not installed or the folder is not inside a repository.</returns>
+    public async Task<GitStatus?> GetStatusAsync(string folder, GitChangeScope scope, IReadOnlySet<string>? alwaysStatPaths, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         if (!Directory.Exists(folder) || await FindRootAsync(folder, cancellationToken) is not { } root)
@@ -53,7 +99,7 @@ public sealed class GitChangesReader
             return null;
         }
 
-        var status = await _git.RunAsync(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], cancellationToken);
+        var status = await _git.RunAsync(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames"], cancellationToken, maxOutputBytes: StatusMaxOutputBytes);
         if (!status.Succeeded)
         {
             return null;
@@ -69,13 +115,15 @@ public sealed class GitChangesReader
 
         var counts = chosen.Count == 0
             ? []
-            : GitNumstatParser.Parse((await _git.RunAsync(root, [.. DiffBase(scope, await HasHeadAsync(root, cancellationToken)), "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"], cancellationToken)).Output);
+            : GitNumstatParser.Parse((await _git.RunAsync(root, [.. DiffBase(scope, await HasHeadAsync(root, cancellationToken)), "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv"], cancellationToken, maxOutputBytes: StatusMaxOutputBytes)).Output);
 
+        var statAll = chosen.Count <= StatLimit;
         var files = chosen
             .Select(entry =>
             {
                 counts.TryGetValue(entry.Path, out var count);
                 var kind = KindOf(entry, scope);
+                var statFile = statAll || alwaysStatPaths?.Contains(entry.Path) == true;
                 return new GitChangedFile(
                     entry.Path,
                     kind,
@@ -84,7 +132,7 @@ public sealed class GitChangesReader
                     count.Added,
                     count.Removed,
                     IsBinary: counts.ContainsKey(entry.Path) && count.Added is null,
-                    StampOf(root, entry, kind, count));
+                    StampOf(root, entry, kind, count, statFile));
             })
             .OrderBy(file => file.Path, StringComparer.Ordinal)
             .ToList();
@@ -94,7 +142,8 @@ public sealed class GitChangesReader
             files,
             entries.Count,
             entries.Count(entry => entry.IsStaged),
-            entries.Count(entry => entry.IsUnstaged));
+            entries.Count(entry => entry.IsUnstaged),
+            status.Truncated);
     }
 
     /// <summary>
@@ -166,6 +215,34 @@ public sealed class GitChangesReader
     }
 #pragma warning restore CA1822, S2325
 
+    /// <summary>
+    /// Build a change stamp from git output and, when <paramref name="statFile"/> is true, the file's size and modification time on disk.
+    /// </summary>
+    internal static string StampOf(string root, GitStatusEntry entry, GitChangeKind kind, (int? Added, int? Removed) count, bool statFile)
+    {
+        if (!statFile)
+        {
+            return $"{GitStampPrefix}{kind}:{entry.IsStaged}:{entry.IsUnstaged}:{count.Added}:{count.Removed}";
+        }
+
+        return $"{ReadDiskStamp(root, entry.Path)}:{kind}:{entry.IsStaged}:{entry.IsUnstaged}:{count.Added}:{count.Removed}";
+    }
+
+    private static string ReadDiskStamp(string root, string path)
+    {
+        try
+        {
+            var info = new FileInfo(Path.Combine(root, path));
+            return info.Exists || info.LinkTarget is not null
+                ? $"{info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)}:{info.Length.ToString(CultureInfo.InvariantCulture)}"
+                : "deleted";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return "unknown";
+        }
+    }
+
     private static string? MediaTypeOf(ReadOnlySpan<byte> bytes)
     {
         if (bytes.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
@@ -184,24 +261,6 @@ public sealed class GitChangesReader
         }
 
         return bytes.Length >= 12 && bytes[..4].SequenceEqual("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8) ? "image/webp" : null;
-    }
-
-    private static string StampOf(string root, GitStatusEntry entry, GitChangeKind kind, (int? Added, int? Removed) count)
-    {
-        string state;
-        try
-        {
-            var info = new FileInfo(Path.Combine(root, entry.Path));
-            state = info.Exists || info.LinkTarget is not null
-                ? $"{info.LastWriteTimeUtc.Ticks.ToString(CultureInfo.InvariantCulture)}:{info.Length.ToString(CultureInfo.InvariantCulture)}"
-                : "deleted";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            state = "unknown";
-        }
-
-        return $"{state}:{kind}:{entry.IsStaged}:{entry.IsUnstaged}:{count.Added}:{count.Removed}";
     }
 
     private static string[] DiffBase(GitChangeScope scope, bool hasHead)

@@ -179,6 +179,15 @@ public sealed class WebServices : IDisposable
     }
 
     /// <summary>
+    /// Close the browser page a chat has open, without dropping its fetched-page cache.
+    /// </summary>
+    /// <param name="chatId">The chat id.</param>
+    public void CloseBrowser(string chatId)
+    {
+        _browser.Forget(chatId);
+    }
+
+    /// <summary>
     /// Drop the pages a chat fetched.
     /// </summary>
     /// <param name="chatId">The chat id.</param>

@@ -251,8 +251,64 @@ document.addEventListener("keydown", (event) => {
     }
 });
 
+let focusSelectedFile = false;
+let pendingScrollObserver = null;
+
 window.bhChanges = {
     resetScroll: () => document.querySelector(".changes-diff")?.scrollTo(0, 0),
+    scrollToRow: (rowIndex, itemSize) => {
+        const list = document.querySelector(".side-panel .changes-files");
+        const shouldFocus = focusSelectedFile;
+        focusSelectedFile = false;
+        pendingScrollObserver?.disconnect();
+        pendingScrollObserver = null;
+        if (!list) {
+            return;
+        }
+
+        const current = list.querySelector(".changes-file[aria-current='true']");
+        if (current) {
+            current.scrollIntoView({ block: "nearest" });
+            if (shouldFocus) {
+                current.focus();
+            }
+
+            return;
+        }
+
+        const row = list.querySelector(".changes-row");
+        const height = row ? row.getBoundingClientRect().height || itemSize : itemSize;
+        const paddingTop = parseFloat(getComputedStyle(list).paddingTop) || 0;
+        const top = paddingTop + rowIndex * height;
+        if (top < list.scrollTop) {
+            list.scrollTop = Math.max(0, top - paddingTop);
+        } else if (top + height > list.scrollTop + list.clientHeight) {
+            list.scrollTop = top + height - list.clientHeight;
+        }
+
+        const observer = new MutationObserver(() => {
+            const rendered = list.querySelector(".changes-file[aria-current='true']");
+            if (rendered) {
+                observer.disconnect();
+                if (pendingScrollObserver === observer) {
+                    pendingScrollObserver = null;
+                }
+
+                rendered.scrollIntoView({ block: "nearest" });
+                if (shouldFocus) {
+                    rendered.focus();
+                }
+            }
+        });
+        pendingScrollObserver = observer;
+        observer.observe(list, { childList: true, subtree: true });
+        setTimeout(() => {
+            observer.disconnect();
+            if (pendingScrollObserver === observer) {
+                pendingScrollObserver = null;
+            }
+        }, 500);
+    },
 };
 
 // Dragging down the line numbers of a diff block picks the lines for one comment. The drag ends as two clicks the
@@ -389,7 +445,7 @@ window.bhChanges = {
     window.addEventListener("resize", place);
 })();
 
-// j and k move through the changed files of the open Changes panel, like the arrow keys of a list.
+// j and k move through the changed files of the open Changes panel via its Previous/Next controls so virtualized offscreen rows work too.
 document.addEventListener("keydown", (event) => {
     if ((event.key !== "j" && event.key !== "k") || event.ctrlKey || event.metaKey || event.altKey || !(event.target instanceof Element)) {
         return;
@@ -400,15 +456,11 @@ document.addEventListener("keydown", (event) => {
         return;
     }
 
-    const files = [...document.querySelectorAll(".side-panel .changes-file")];
-    const at = files.findIndex((file) => file.getAttribute("aria-current") === "true");
-    const next = files[at + (event.key === "j" ? 1 : -1)];
-    if (next) {
+    const action = event.key === "j" ? "next" : "prev";
+    const button = document.querySelector(`.side-panel [data-changes-nav="${action}"]`);
+    if (button && !button.disabled) {
         event.preventDefault();
-        next.click();
-        next.scrollIntoView({ block: "nearest" });
-        if (event.target.classList.contains("changes-file")) {
-            next.focus();
-        }
+        focusSelectedFile = event.target.classList.contains("changes-file");
+        button.click();
     }
 });

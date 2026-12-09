@@ -45,6 +45,8 @@
             }
         }
 
+        folders = SortFolders(folders, inFolder, _sort);
+
         var filtering = !string.IsNullOrWhiteSpace(Filter);
     }
 
@@ -56,7 +58,7 @@
                     <InputFile @ref="_importInput" OnChange="ImportAsync" accept=".json,application/json" class="visually-hidden" aria-label="@WebStrings.SidebarImportChatLabel" />
                     <Icon Name="import" />
                 </label>
-                @if (_searching || all.Count > 0)
+                @if (all.Count > 0 || folders.Count > 1)
                 {
                     <Menu Label="@WebStrings.SidebarSortLabel" Title="@WebStrings.SidebarSortTooltip" IconOnly="true">
                         <Trigger><Icon Name="sort" /></Trigger>
@@ -65,6 +67,9 @@
                             <MenuItem Label="@WebStrings.SidebarSortName" Checked="_sort == ChatSortOrder.Name" OnSelect="() => SetSortAsync(ChatSortOrder.Name)" />
                         </ChildContent>
                     </Menu>
+                }
+                @if (_searching || all.Count > 0)
+                {
                     <button type="button" class="btn btn-ghost btn-sm btn-icon sidebar-search-toggle" aria-expanded="@(_searching ? "true" : "false")"
                             aria-controls="sidebar-search" title="@WebStrings.SidebarSearchChatsTooltip" aria-label="@WebStrings.SidebarSearchChatsLabel"
                             data-shortcut="search" @onclick="ToggleSearch"><Icon Name="search" /></button>
@@ -330,6 +335,23 @@
             _focusSearch = false;
             await _searchInput.FocusAsync();
         }
+    }
+
+    /// <summary>
+    /// Order the sidebar's folder groups to match the chosen sort order.
+    /// </summary>
+    internal static IReadOnlyList<FolderInfo> SortFolders(IReadOnlyList<FolderInfo> folders, IReadOnlyDictionary<string, List<ChatInfo>> inFolder, ChatSortOrder sort)
+    {
+        return sort == ChatSortOrder.Name
+            ? [.. folders.OrderBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ThenByDescending(f => GetLastActivity(f, inFolder))]
+            : [.. folders.OrderByDescending(f => GetLastActivity(f, inFolder)).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    private static DateTimeOffset GetLastActivity(FolderInfo folder, IReadOnlyDictionary<string, List<ChatInfo>> inFolder)
+    {
+        return inFolder.TryGetValue(folder.Path, out var chats)
+            ? chats.Select(chat => chat.UpdatedAt).Append(folder.LastOpenedAt).Max()
+            : folder.LastOpenedAt;
     }
 
     private async Task SetSortAsync(ChatSortOrder order)

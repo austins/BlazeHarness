@@ -1,6 +1,7 @@
 using BlazeHarness.Core.Agent;
 using BlazeHarness.Core.Chats;
 using BlazeHarness.Core.Chats.Events;
+using BlazeHarness.Core.Permissions;
 using BlazeHarness.Core.Tools;
 using BlazeHarness.Tests.Shared;
 using BlazeHarness.Tests.Shared.Agent;
@@ -207,9 +208,9 @@ public sealed class ChatQueueTests
 
         // Assert
         client.Requests.Should().HaveCount(1);
-        sut.GetQueued().Should().Equal(new QueuedMessage("keep me", QueueMode.Steer));
+        sut.GetQueued().Select(m => (m.Text, m.Mode)).Should().Equal(("keep me", QueueMode.Steer));
         sut.Entries.Should().NotContain(e => e.Origin == UserMessageOrigin.Steer);
-        sut.TakeQueued().Should().Equal("keep me");
+        sut.TakeQueued().Select(m => m.Text).Should().Equal("keep me");
         sut.GetQueued().Should().BeEmpty();
     }
 
@@ -225,9 +226,10 @@ public sealed class ChatQueueTests
         await started.Task.Bounded();
         sut.Queue("one");
         sut.Queue("two");
+        var firstId = sut.GetQueued()[0].Id;
 
         // Act
-        var removed = sut.RemoveQueued(0, "one");
+        var removed = sut.RemoveQueued(firstId);
         release.SetResult();
         await turn.Bounded();
 
@@ -238,7 +240,7 @@ public sealed class ChatQueueTests
     }
 
     [Fact]
-    public async Task RemoveQueued_TextNotAtThatPosition_ReturnsFalseAndKeepsTheMessage()
+    public async Task RemoveQueued_UnknownId_ReturnsFalseAndKeepsTheMessage()
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "read")]).Enqueue([ScriptedChatClient.Text("fin")]);
@@ -250,16 +252,64 @@ public sealed class ChatQueueTests
         sut.Queue("one");
 
         // Act
-        var otherText = sut.RemoveQueued(0, "other");
-        var pastTheEnd = sut.RemoveQueued(1, "one");
+        var removed = sut.RemoveQueued(Guid.NewGuid());
         var queued = sut.GetQueued();
         release.SetResult();
         await turn.Bounded();
 
         // Assert
-        otherText.Should().BeFalse();
-        pastTheEnd.Should().BeFalse();
+        removed.Should().BeFalse();
         queued.Select(m => m.Text).Should().Equal("one");
+    }
+
+    [Fact]
+    public async Task Queue_WithStaleRunId_ReturnsFalseAndDoesNotQueueIntoNewReply()
+    {
+        // Arrange
+        using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "read")])
+            .Enqueue([ScriptedChatClient.Text("first done")])
+            .Enqueue([ScriptedChatClient.Call("c2", "read")])
+            .Enqueue([ScriptedChatClient.Text("second done")]);
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+        var tool = new FakeTool("read", isReadOnly: true, async (_, ct) =>
+        {
+            var n = Interlocked.Increment(ref callCount);
+            if (n == 1)
+            {
+                firstStarted.SetResult();
+                await firstRelease.Task.WaitAsync(TestTimeouts.Default, ct);
+            }
+            else
+            {
+                secondStarted.SetResult();
+                await secondRelease.Task.WaitAsync(TestTimeouts.Default, ct);
+            }
+
+            return ToolResult.Ok("ok");
+        });
+        using var sut = Create(client, new ToolSet([tool], new ToolContext(Path.GetTempPath()), _time));
+        var firstTurn = sut.SendAsync("first", TestTargets.Create());
+        await firstStarted.Task.Bounded();
+        var firstRunId = sut.ActiveRunId;
+        firstRelease.SetResult();
+        await firstTurn.Bounded();
+
+        var secondTurn = sut.SendAsync("second", TestTargets.Create());
+        await secondStarted.Task.Bounded();
+
+        // Act
+        var queued = sut.Queue("for first reply", [], QueueMode.Steer, firstRunId);
+        secondRelease.SetResult();
+        await secondTurn.Bounded();
+
+        // Assert
+        firstRunId.Should().BeGreaterThan(0);
+        queued.Should().BeFalse();
+        sut.Entries.Should().NotContain(e => e.Text == "for first reply");
     }
 
     [Fact]
@@ -383,6 +433,40 @@ public sealed class ChatQueueTests
         sut.Entries.Select(e => e.Text).Should().Equal("hi", "part", "more", "again");
     }
 
+    [Fact]
+    public async Task Queue_SteerWhileCommandRuns_SignalsCommandSteerTokenWhileAfterReplyDoesNot()
+    {
+        // Arrange
+        using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "cmd")])
+            .Enqueue([ScriptedChatClient.Text("steered")])
+            .Enqueue([ScriptedChatClient.Text("after")]);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var steerFired = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tool = new CommandFakeTool("cmd", async (ctx, ct) =>
+        {
+            started.TrySetResult();
+            using var _ = ctx.Steer.Register(() => steerFired.TrySetResult());
+            await steerFired.Task.WaitAsync(TestTimeouts.Default, ct);
+            return ToolResult.Ok("moved");
+        });
+        using var sut = Create(client, new ToolSet([tool], new ToolContext(Path.GetTempPath()), TimeProvider.System));
+        sut.Permissions.Settings = new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.AutoApprove);
+        var turn = sut.SendAsync("hi", TestTargets.Create());
+        await started.Task.Bounded();
+
+        // Act
+        sut.Queue("later", QueueMode.AfterReply).Should().BeTrue();
+        steerFired.Task.IsCompleted.Should().BeFalse();
+        sut.Queue("now", QueueMode.Steer).Should().BeTrue();
+        await steerFired.Task.Bounded();
+        await turn.Bounded();
+
+        // Assert
+        client.Requests.Should().HaveCount(3);
+        client.Requests[1][^1].Text.Should().Be("now");
+        client.Requests[2][^1].Text.Should().Be("later");
+    }
+
     private static ToolSet HoldingTools(TaskCompletionSource started, TaskCompletionSource release)
     {
         var read = new FakeTool("read", isReadOnly: true, async (_, ct) =>
@@ -397,5 +481,30 @@ public sealed class ChatQueueTests
     private Chat Create(ScriptedChatClient client, ToolSet? tools = null, IChatLog? log = null)
     {
         return new Chat((_, _) => Task.FromResult<IChatClient>(client), _time, log ?? _log) { Tools = tools };
+    }
+
+    private sealed class CommandFakeTool(string name, Func<ToolContext, CancellationToken, Task<ToolResult>> run) : ITool
+    {
+        public string Name => name;
+
+        public string Description => name;
+
+        public string InputSchema => "{}";
+
+        public bool IsReadOnly => false;
+
+        public bool RunsCommands => true;
+
+        public TimeSpan Timeout => TimeSpan.FromSeconds(10);
+
+        public string Summarize(System.Text.Json.JsonElement arguments)
+        {
+            return name;
+        }
+
+        public Task<ToolResult> ExecuteAsync(ToolArguments arguments, ToolContext context, CancellationToken cancellationToken)
+        {
+            return run(context, cancellationToken);
+        }
     }
 }

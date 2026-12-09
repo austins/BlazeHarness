@@ -1,4 +1,5 @@
 using BlazeHarness.Core.Agent;
+using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
@@ -12,15 +13,23 @@ internal sealed class FakeRunInbox : IRunInbox
         _answers = new Queue<string?>(answers);
     }
 
+    public event Action? SteerQueued
+    {
+        add => _ = value;
+        remove => _ = value;
+    }
+
     /// <summary>Gets how many times the runner asked for messages.</summary>
     public int Calls => Asked.Count;
 
     /// <summary>Gets, for each time the runner asked, whether the model had finished its reply.</summary>
     public List<bool> Asked { get; } = [];
 
-    public string? TakeMessages(bool replyEnded)
+    public InboxMessage? TakeMessages(bool replyEnded)
     {
         Asked.Add(replyEnded);
-        return _answers.TryDequeue(out var answer) ? answer : null;
+        return _answers.TryDequeue(out var answer) && !string.IsNullOrEmpty(answer)
+            ? new InboxMessage(answer, [], new ChatMessage(ChatRole.User, answer))
+            : null;
     }
 }

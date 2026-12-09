@@ -37,17 +37,38 @@ else
                 }
             </ul>
         }
-        @if (Queued.Count > 0)
+        @if (Queued.Count > 0 || _returned.Count > 0)
         {
             <ul class="composer-queued" aria-label="@WebStrings.ComposerQueuedMessagesLabel">
-                @for (var i = 0; i < Queued.Count; i++)
+                @foreach (var queued in Queued)
                 {
-                    var index = i;
-                    var queued = Queued[i];
-                    <li class="chip">
+                    <li @key="queued.Id" class="chip">
                         <span class="badge badge-accent">@(queued.Mode == QueueMode.Steer ? WebStrings.ComposerSteerBadge : WebStrings.ComposerQueuedBadge)</span>
-                        <span class="chip-name" title="@queued.Text">@queued.Text</span>
-                        <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="@WebStrings.ComposerRemoveQueued" @onclick="() => OnRemoveQueued.InvokeAsync((index, queued.Text))"><Icon Name="close" /></button>
+                        @if (!string.IsNullOrWhiteSpace(queued.Text))
+                        {
+                            <span class="chip-name" title="@queued.Text">@queued.Text</span>
+                        }
+                        @if (queued.Attachments.Count > 0)
+                        {
+                            <span class="chip-hint" title="@string.Join(", ", queued.Attachments.Select(f => f.Name))">@GetQueuedFilesLabel(queued.Attachments.Count)</span>
+                        }
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="@WebStrings.ComposerRemoveQueued" @onclick="() => OnRemoveQueued.InvokeAsync(queued.Id)"><Icon Name="close" /></button>
+                    </li>
+                }
+                @foreach (var draft in _returned)
+                {
+                    <li @key="draft.Id" class="chip">
+                        <span class="badge">@WebStrings.ComposerUnsentBadge</span>
+                        @if (!string.IsNullOrWhiteSpace(draft.Text))
+                        {
+                            <span class="chip-name" title="@draft.Text">@draft.Text</span>
+                        }
+                        @if (draft.Files.Length > 0)
+                        {
+                            <span class="chip-hint" title="@string.Join(", ", draft.Files.Select(f => f.Name))">@GetQueuedFilesLabel(draft.Files.Length)</span>
+                        }
+                        <button type="button" class="btn btn-ghost btn-sm" @onclick="() => RestoreReturned(draft)">@WebStrings.ComposerRestoreUnsent</button>
+                        <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="@WebStrings.ComposerRemoveUnsent" @onclick="() => _returned.Remove(draft)"><Icon Name="close" /></button>
                     </li>
                 }
             </ul>
@@ -139,7 +160,7 @@ else
             @if (Running)
             {
                 <span class="composer-send">
-                    @if (CanQueue && !string.IsNullOrWhiteSpace(_text))
+                    @if (CanQueue && (!string.IsNullOrWhiteSpace(_text) || (!Asked && _files.Count > 0)))
                     {
                         @if (Asked)
                         {
@@ -152,16 +173,13 @@ else
                                 <Menu Label="@WebStrings.ComposerQueueModeMenuLabel" Title="@WebStrings.ComposerQueueModeTooltip" IconOnly="true">
                                     <Trigger><Icon Name="chevron-up" /></Trigger>
                                     <ChildContent>
-                                        <MenuItem Label="@WebStrings.ComposerQueueModeAfterReply" Title="@WebStrings.ComposerQueueModeAfterReplyDescription" IsAction="true" OnSelect="() => Enqueue(QueueMode.AfterReply)" />
+                                        <MenuItem Label="@WebStrings.ComposerQueueModeAfterReply" Title="@WebStrings.ComposerQueueModeAfterReplyDescription" IsAction="true" OnSelect="() => EnqueueAsync(QueueMode.AfterReply)" />
                                     </ChildContent>
                                 </Menu>
                             </span>
                         }
                     }
-                    else
-                    {
-                        <button type="button" class="btn btn-send btn-stop" aria-label="@WebStrings.ComposerStopLabel" title="@WebStrings.ComposerStopTooltip" @onclick="OnStop"><Icon Name="stop" /></button>
-                    }
+                    <button type="button" class="btn btn-send btn-stop" aria-label="@WebStrings.ComposerStopLabel" title="@WebStrings.ComposerStopTooltip" @onclick="OnStop"><Icon Name="stop" /></button>
                 </span>
             }
             else
@@ -203,6 +221,9 @@ else
     private readonly List<PendingFile> _files = [];
     private Guid? _previewing;
     private ElementReference _form;
+    private sealed record ReturnedDraft(Guid Id, string Text, PendingFile[] Files);
+
+    private readonly List<ReturnedDraft> _returned = [];
     private InputFile? _picker;
     private string? _note;
     private ContextStatus? _context;
@@ -258,16 +279,16 @@ else
     public IReadOnlyList<QueuedMessage> Queued { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the function that queues a text for the running reply, given when it is added, and returns whether it was accepted.
+    /// Gets or sets the function that queues a message with its files for the running reply. It returns an error to show when the message was not queued, or null.
     /// </summary>
     [Parameter]
-    public Func<string, QueueMode, bool>? OnQueue { get; set; }
+    public Func<QueuedComposerMessage, Task<string?>>? OnQueue { get; set; }
 
     /// <summary>
-    /// Gets or sets the callback that removes a waiting message, given its position in <see cref="Queued"/> and its text.
+    /// Gets or sets the callback that removes a waiting message by its <see cref="QueuedMessage.Id"/>.
     /// </summary>
     [Parameter]
-    public EventCallback<(int Index, string Text)> OnRemoveQueued { get; set; }
+    public EventCallback<Guid> OnRemoveQueued { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the last reply can be retried.
@@ -341,12 +362,49 @@ else
     }
 
     /// <summary>
-    /// Put text back in front of what the user has typed, for messages that were queued and then not added because the reply stopped.
+    /// Put unsent queued messages back in front of what the user has typed, keeping any messages that do not fit in the current draft's attachment limits as recoverable unsent drafts.
     /// </summary>
-    /// <param name="text">The text to restore.</param>
-    public void Restore(string text)
+    /// <param name="drafts">The unsent messages to restore, oldest first.</param>
+    public void RestoreQueued(IReadOnlyList<ComposerDraft> drafts)
     {
-        _text = string.IsNullOrWhiteSpace(_text) ? text : $"{text}\n\n{_text}";
+        ArgumentNullException.ThrowIfNull(drafts);
+
+        List<ComposerDraft> fitting = [];
+        var overflow = _returned.Count > 0;
+        var count = _files.Count;
+        var bytes = _files.Sum(f => (long)f.Content.Length);
+        foreach (var draft in drafts)
+        {
+            if (string.IsNullOrWhiteSpace(draft.Text) && draft.Files.Count == 0)
+            {
+                continue;
+            }
+
+            var draftBytes = draft.Files.Sum(f => (long)f.Content.Length);
+            if (!overflow && count + draft.Files.Count <= ChatAttachments.MaxFilesPerMessage && bytes + draftBytes <= ChatAttachments.MaxMessageBytes)
+            {
+                fitting.Add(draft);
+                count += draft.Files.Count;
+                bytes += draftBytes;
+            }
+            else
+            {
+                overflow = true;
+                _returned.Add(new ReturnedDraft(Guid.NewGuid(), draft.Text, [.. draft.Files]));
+            }
+        }
+
+        if (fitting.Count > 0)
+        {
+            var text = string.Join("\n\n", fitting.Select(d => d.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                _text = string.IsNullOrWhiteSpace(_text) ? text : $"{text}\n\n{_text}";
+            }
+
+            _files.InsertRange(0, fitting.SelectMany(d => d.Files));
+        }
+
         _refocus = true;
         StateHasChanged();
     }
@@ -414,6 +472,7 @@ else
             _suggestedFor = null;
             if (!createdByThisComposer)
             {
+                _returned.Clear();
                 ApplyChoices();
             }
         }
@@ -613,6 +672,9 @@ else
         }
     }
 
+    private static string GetQueuedFilesLabel(int count) =>
+        ResourceMessageFormatter.Web.Format(nameof(WebStrings.ComposerQueuedFiles), new Dictionary<string, object?> { ["count"] = count });
+
     private static string FileRemoveLabel(string name) =>
         ResourceMessageFormatter.Web.Format(nameof(WebStrings.ComposerRemoveFile), new Dictionary<string, object?> { ["name"] = name });
 
@@ -623,7 +685,7 @@ else
     {
         if (Running)
         {
-            Enqueue(QueueMode.Steer);
+            await EnqueueAsync(QueueMode.Steer);
             return;
         }
 
@@ -644,37 +706,109 @@ else
         if (error is not null)
         {
             _creating = false;
-            _text = text;
-            _files.AddRange(files);
-            _note = error;
-            _refocus = true;
+            RestoreFailedSubmission(text, files, error);
+        }
+        else if (string.IsNullOrEmpty(_text) && _files.Count == 0 && _returned.Count > 0)
+        {
+            DrainReturned();
         }
     }
 
-    private void Enqueue(QueueMode mode)
+    private async Task EnqueueAsync(QueueMode mode)
     {
-        if (!CanQueue || OnQueue is null || string.IsNullOrWhiteSpace(_text))
+        if (!CanQueue || OnQueue is null || (string.IsNullOrWhiteSpace(_text) && _files.Count == 0))
         {
             return;
         }
 
-        if (_files.Count > 0)
+        if (Asked && _files.Count > 0)
         {
-            _note = WebStrings.ComposerFilesNotQueued;
+            _note = WebStrings.ComposerFilesNotInAnswer;
             return;
         }
 
-        if (OnQueue(_text, Asked ? QueueMode.Steer : mode))
+        var text = _text;
+        var files = _files.ToArray();
+        _text = string.Empty;
+        _files.Clear();
+        _note = null;
+        _refocus = true;
+        var error = await OnQueue(new QueuedComposerMessage(text, files, Asked ? QueueMode.Steer : mode));
+        if (error is not null)
         {
-            _text = string.Empty;
-            _note = null;
-            _refocus = true;
+            RestoreFailedSubmission(text, files, error);
+        }
+        else if (string.IsNullOrEmpty(_text) && _files.Count == 0 && _returned.Count > 0)
+        {
+            DrainReturned();
+        }
+    }
+
+    private void RestoreFailedSubmission(string text, PendingFile[] files, string error)
+    {
+        if (string.IsNullOrEmpty(_text) && _files.Count == 0 && CanFit(files))
+        {
+            _text = text;
+            _files.AddRange(files);
         }
         else
         {
-            _note = Asked ? WebStrings.ComposerQuestionAlreadyHandled : WebStrings.ComposerReplyEnded;
+            _returned.Insert(0, new ReturnedDraft(Guid.NewGuid(), text, files));
         }
+
+        _note = error;
+        _refocus = true;
     }
+
+    private void RestoreReturned(ReturnedDraft draft)
+    {
+        if (_files.Count + draft.Files.Length > ChatAttachments.MaxFilesPerMessage)
+        {
+            _note = ResourceMessageFormatter.Web.Format(
+                nameof(WebStrings.ComposerMaxFiles),
+                new Dictionary<string, object?> { ["count"] = ChatAttachments.MaxFilesPerMessage });
+            return;
+        }
+
+        if (_files.Sum(f => (long)f.Content.Length) + draft.Files.Sum(f => (long)f.Content.Length) > ChatAttachments.MaxMessageBytes)
+        {
+            _note = ResourceMessageFormatter.Web.Format(
+                nameof(WebStrings.ChatViewAttachmentLimit),
+                new Dictionary<string, object?> { ["size"] = FileSize.Format(ChatAttachments.MaxMessageBytes) });
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(draft.Text))
+        {
+            _text = string.IsNullOrWhiteSpace(_text) ? draft.Text : $"{draft.Text}\n\n{_text}";
+        }
+
+        _files.InsertRange(0, draft.Files);
+        _returned.Remove(draft);
+        _note = null;
+        _refocus = true;
+    }
+
+    private void DrainReturned()
+    {
+        while (_returned.Count > 0 && CanFit(_returned[0].Files))
+        {
+            var next = _returned[0];
+            _returned.RemoveAt(0);
+            if (!string.IsNullOrWhiteSpace(next.Text))
+            {
+                _text = string.IsNullOrWhiteSpace(_text) ? next.Text : $"{_text}\n\n{next.Text}";
+            }
+
+            _files.AddRange(next.Files);
+        }
+
+        _refocus = true;
+    }
+
+    private bool CanFit(IReadOnlyList<PendingFile> files) =>
+        _files.Count + files.Count <= ChatAttachments.MaxFilesPerMessage
+        && _files.Sum(f => (long)f.Content.Length) + files.Sum(f => (long)f.Content.Length) <= ChatAttachments.MaxMessageBytes;
 
     private async Task AddFilesAsync(InputFileChangeEventArgs e)
     {

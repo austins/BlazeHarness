@@ -58,6 +58,19 @@ public sealed class WebServicesTests : IDisposable
     }
 
     [Fact]
+    public void CloseBrowser_Chat_ClosesItsBrowserPage()
+    {
+        // Arrange
+        using var sut = Create();
+
+        // Act
+        sut.CloseBrowser("c1");
+
+        // Assert
+        _engine.Received(1).Forget("c1");
+    }
+
+    [Fact]
     public void Forget_Chat_ClosesItsBrowserPage()
     {
         // Arrange

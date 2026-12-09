@@ -151,6 +151,23 @@ public sealed class ChangesReview
     }
 
     /// <summary>
+    /// Get the repository-relative paths whose stamps should always reflect disk state, even when the change list is too large to stat every file.
+    /// </summary>
+    /// <returns>The selected path and any paths that were opened or marked as viewed.</returns>
+    public HashSet<string> GetTrackedPaths()
+    {
+        HashSet<string> paths = new(StringComparer.Ordinal);
+        if (SelectedPath is not null)
+        {
+            paths.Add(SelectedPath);
+        }
+
+        paths.UnionWith(_viewed.Keys);
+        paths.UnionWith(_looked.Keys);
+        return paths;
+    }
+
+    /// <summary>
     /// Show the diff with its usual amount of context again.
     /// </summary>
     public void ResetContext()

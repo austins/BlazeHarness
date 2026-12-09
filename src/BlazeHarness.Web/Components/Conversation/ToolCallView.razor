@@ -102,9 +102,14 @@
         </div>
     }
 
-    @if (_imageAddress is { } address)
+    @if (_images.Count > 0)
     {
-        <a class="tool-image" href="@address" target="_blank" rel="noopener"><img class="msg-image" src="@address" alt="@Call.Summary" loading="lazy" /></a>
+        <div class="tool-images">
+            @foreach (var image in _images)
+            {
+                <a class="tool-image" href="@image.Address" target="_blank" rel="noopener"><img class="msg-image" src="@image.Address" alt="@image.Alt" loading="lazy" /></a>
+            }
+        </div>
     }
 
     @if (Open)
@@ -218,8 +223,8 @@
     private (string Output, bool ShowAll)? _formattedFor;
     private FormattedOutput? _formatted;
     private ToolCallEntry? _parsedFor;
-    private (string? ChatId, ToolCallStatus Status)? _imageFor;
-    private string? _imageAddress;
+    private (string? ChatId, ToolCallStatus Status, int ImageCount)? _imageFor;
+    private IReadOnlyList<(string Address, string Alt)> _images = [];
     private bool _detailsReady;
     private bool _previewShown;
     private IReadOnlyList<DiffLine>? _diff;
@@ -274,10 +279,10 @@
             _imageFor = null;
         }
 
-        if (_imageFor != (ChatId, Call.Status))
+        if (_imageFor != (ChatId, Call.Status, Call.Images.Count))
         {
-            _imageFor = (ChatId, Call.Status);
-            _imageAddress = FindImageAddress();
+            _imageFor = (ChatId, Call.Status, Call.Images.Count);
+            _images = FindImages(ChatId, Call);
         }
 
         var ticking = Call.Status == ToolCallStatus.Running && Call.StartedAt is not null;
@@ -372,14 +377,22 @@
         }
     }
 
-    private string? FindImageAddress()
+    /// <summary>
+    /// Collect the image preview addresses and alt texts to show for a finished tool call.
+    /// </summary>
+    internal static IReadOnlyList<(string Address, string Alt)> FindImages(string? chatId, ToolCallEntry call)
     {
-        if (ChatId is null || Call.Status != ToolCallStatus.Succeeded)
+        if (chatId is null || call.Status != ToolCallStatus.Succeeded)
         {
-            return null;
+            return [];
         }
 
-        var pathArgument = Call.Name switch
+        if (call.Images.Count > 0)
+        {
+            return [.. call.Images.Select(img => (AttachmentEndpoints.AddressOf(chatId, img.Id), call.Summary.Length > 0 ? call.Summary : img.Name))];
+        }
+
+        var pathArgument = call.Name switch
         {
             ShowImageTool.ToolName => ShowImageTool.PathArgument,
             BrowserScreenshotTool.ToolName => BrowserScreenshotTool.PathArgument,
@@ -387,19 +400,21 @@
         };
         if (pathArgument is null)
         {
-            return null;
+            return [];
         }
 
         try
         {
-            using var document = JsonDocument.Parse(Call.ArgumentsJson);
-            return document.RootElement.TryGetProperty(pathArgument, out var path) && path.ValueKind == JsonValueKind.String
-                ? AttachmentEndpoints.FileAddressOf(ChatId, path.GetString()!)
-                : null;
+            using var document = JsonDocument.Parse(call.ArgumentsJson);
+            return document.RootElement.TryGetProperty(pathArgument, out var path)
+                && path.ValueKind == JsonValueKind.String
+                && !string.IsNullOrWhiteSpace(path.GetString())
+                    ? [(AttachmentEndpoints.FileAddressOf(chatId, path.GetString()!), call.Summary)]
+                    : [];
         }
         catch (JsonException)
         {
-            return null;
+            return [];
         }
     }
 

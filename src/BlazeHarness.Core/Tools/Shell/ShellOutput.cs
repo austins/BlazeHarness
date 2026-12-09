@@ -17,7 +17,6 @@ internal sealed class ShellOutput
     internal const int MaxLineCharacters = TailLimit;
 
     private readonly Lock _gate = new();
-    private readonly Action<string>? _onLine;
     private readonly StringBuilder _head = new();
 
     /// <summary>
@@ -25,6 +24,7 @@ internal sealed class ShellOutput
     /// </summary>
     /// <remarks>Dropping the oldest text never copies the rest; only the first line can be partly dropped.</remarks>
     private readonly Queue<string> _tail = new();
+    private Action<string>? _onLine;
     private int _tailLength;
     private int _firstLineOffset;
     private long _omitted;
@@ -40,7 +40,7 @@ internal sealed class ShellOutput
 
     public void AppendLine(string line)
     {
-        _onLine?.Invoke(line);
+        Volatile.Read(ref _onLine)?.Invoke(line);
         lock (_gate)
         {
             var room = HeadLimit - _head.Length;
@@ -61,6 +61,14 @@ internal sealed class ShellOutput
             _tailLength += rest.Length;
             DropOldest();
         }
+    }
+
+    /// <summary>
+    /// Stop forwarding future lines to the live-output callback, for example when a command moves to the background.
+    /// </summary>
+    public void DetachProgress()
+    {
+        Volatile.Write(ref _onLine, null);
     }
 
     public override string ToString()

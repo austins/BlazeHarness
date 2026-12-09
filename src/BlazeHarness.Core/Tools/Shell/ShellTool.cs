@@ -167,35 +167,97 @@ internal sealed class ShellTool : ITool
             return await RunInBackgroundAsync(process, command, TimeSpan.FromSeconds(seconds), context.Shell != ShellMode.Unconfined, ports, cancellationToken);
         }
 
-        using (ports)
-        using (process)
+        var started = _time.GetTimestamp();
+        var handedOff = false;
+        try
         {
             var output = new ShellOutput(context.OutputLine);
             var readers = Task.WhenAll(PumpAsync(process.Output, output), PumpAsync(process.Error, output));
             using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(seconds), _time);
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+            var watchSteer = context.Steer.CanBeCanceled;
             int exitCode;
-            try
+            while (true)
             {
-                exitCode = await process.WaitAsync(linked.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                process.Kill();
-                await FinishReadingAsync(readers, _time);
-                if (cancellationToken.IsCancellationRequested)
+                using var linked = watchSteer
+                    ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token, context.Steer)
+                    : CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+                try
                 {
-                    throw;
+                    exitCode = await process.WaitAsync(linked.Token);
+                    break;
                 }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && !limit.Token.IsCancellationRequested && watchSteer && context.Steer.IsCancellationRequested)
+                {
+                    var remaining = GetRemainingTime(seconds, _time.GetElapsedTime(started));
+                    using var abort = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, limit.Token);
+                    var job = _background.Start(process, command, remaining, output, readers, ports, enforceLimit: true, abort.Token);
+                    if (abort.IsCancellationRequested)
+                    {
+                        if (job is not null)
+                        {
+                            handedOff = true;
+                            job.Stop();
+                            await job.Exit;
+                        }
+                        else
+                        {
+                            process.Kill();
+                            await FinishReadingAsync(readers, _time);
+                        }
 
-                return ToolResult.Error(string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"{output}\n[The command ran longer than {seconds} seconds and was stopped. If it is meant to keep running, such as a server, run it again with background=true.]"));
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+
+                        return ToolResult.Error(string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"{output}\n[The command ran longer than {seconds} seconds and was stopped. If it is meant to keep running, such as a server, run it again with background=true.]"));
+                    }
+
+                    if (job is null)
+                    {
+                        watchSteer = false;
+                        continue;
+                    }
+
+                    handedOff = true;
+                    output.DetachProgress();
+                    var portNote = ports is { Publishes: false }
+                        ? " Because it started in the foreground, its ports are not forwarded to this computer."
+                        : string.Empty;
+                    return ToolResult.Ok(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{output}{RefusalNote(launch.Network)}[Moved to the background as {job.Id} because the user sent a message; it is stopped after {remaining.TotalSeconds:0} seconds, or when the chat is closed. Read its output, wait for it or stop it with the shell_jobs tool.{portNote}]"));
+                }
+                catch (OperationCanceledException)
+                {
+                    process.Kill();
+                    await FinishReadingAsync(readers, _time);
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+
+                    return ToolResult.Error(string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"{output}\n[The command ran longer than {seconds} seconds and was stopped. If it is meant to keep running, such as a server, run it again with background=true.]"));
+                }
             }
 
             await FinishReadingAsync(readers, _time);
             var text = string.Create(CultureInfo.InvariantCulture, $"{output}{RefusalNote(launch.Network)}[exit code {exitCode}]");
             return exitCode == 0 ? ToolResult.Ok(text) : ToolResult.Error(text);
+        }
+        finally
+        {
+            if (!handedOff)
+            {
+#pragma warning disable IDISP007 // The command stayed in the foreground and was not handed to BackgroundShells.
+                process.Dispose();
+                ports?.Dispose();
+#pragma warning restore IDISP007
+            }
         }
     }
 
@@ -221,6 +283,12 @@ internal sealed class ShellTool : ITool
         return string.Join(", ", ports.Select(port => port.OnHost
             ? port.Port.ToString(CultureInfo.InvariantCulture)
             : string.Create(CultureInfo.InvariantCulture, $"{port.Port} (only for other commands: another program uses it on this computer)")));
+    }
+
+    private static TimeSpan GetRemainingTime(int totalSeconds, TimeSpan elapsed)
+    {
+        var remaining = Math.Ceiling(totalSeconds - elapsed.TotalSeconds);
+        return TimeSpan.FromSeconds(Math.Max(1, remaining));
     }
 
     private static string RefusalNote(INetworkGate? gate)
@@ -269,7 +337,7 @@ internal sealed class ShellTool : ITool
     {
         var output = new ShellOutput();
         var readers = Task.WhenAll(PumpAsync(process.Output, output), PumpAsync(process.Error, output));
-        var job = _background.Start(process, command, limit, output, readers, ports);
+        var job = _background.Start(process, command, limit, output, readers, ports, cancellationToken: cancellationToken);
         if (job is null)
         {
             process.Kill();
@@ -277,6 +345,7 @@ internal sealed class ShellTool : ITool
             process.Dispose();
             ports?.Dispose();
 #pragma warning restore IDISP007
+            cancellationToken.ThrowIfCancellationRequested();
             return ToolResult.Error("This command was not run: the chat is closing.");
         }
 

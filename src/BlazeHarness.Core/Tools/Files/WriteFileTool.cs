@@ -47,6 +47,7 @@ public sealed class WriteFileTool : ITool, IPreviewsChange
     public string Description =>
         "Create a file inside the working folder, or replace an existing file completely. Missing folders are created. " +
         "To change part of an existing file, use edit_file instead. " +
+        "For very large files, write an initial version or structure first and expand it with edit_file rather than sending one huge call. " +
         "A file that uses CRLF line endings keeps them when the new content uses plain line feeds.";
 
     /// <inheritdoc />

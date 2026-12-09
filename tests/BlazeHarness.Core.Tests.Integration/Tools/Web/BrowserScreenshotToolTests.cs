@@ -1,4 +1,5 @@
 using BlazeHarness.Core.Attachments;
+using BlazeHarness.Core.Permissions;
 using BlazeHarness.Core.Tools;
 using BlazeHarness.Core.Tools.Web;
 using BlazeHarness.Core.Web.Browser;
@@ -92,6 +93,54 @@ public sealed class BrowserScreenshotToolTests : IDisposable
 
         // Assert
         result.Should().Be(ToolResult.Error("No page is open."));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NoPath_ReturnsImageWithoutWritingFile()
+    {
+        // Arrange
+        _engine.ScreenshotAsync(Chat, false, Arg.Any<CancellationToken>()).Returns([4, 5, 6]);
+
+        // Act
+        var result = await Run(new { });
+
+        // Assert
+        result.IsError.Should().BeFalse();
+        Directory.GetFiles(_root.Root).Should().BeEmpty();
+        var image = result.Images.Should().ContainSingle().Subject.Content;
+        image.MediaType.Should().Be("image/png");
+        image.Data.ToArray().Should().Equal(4, 5, 6);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NoPathAndTooLarge_ReturnsTextWithoutImage()
+    {
+        // Arrange
+        _engine.ScreenshotAsync(Chat, true, Arg.Any<CancellationToken>()).Returns(new byte[ImageFiles.MaxViewableBytes + 1]);
+
+        // Act
+        var result = await Run(new { full_page = true });
+
+        // Assert
+        result.IsError.Should().BeFalse();
+        result.Images.Should().BeEmpty();
+        result.Output.Should().Contain("too large");
+        Directory.GetFiles(_root.Root).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Evaluate_NoPathInReadOnlyChat_IsAllowedWhilePathIsDenied()
+    {
+        // Arrange
+        var permissions = new PermissionEngine { Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst) };
+
+        // Act
+        var withoutPath = permissions.Evaluate(_sut, "{}", _root.Context);
+        var withPath = permissions.Evaluate(_sut, """{"path":"shot.png"}""", _root.Context);
+
+        // Assert
+        withoutPath.Verdict.Should().Be(PermissionVerdict.Allow);
+        withPath.Verdict.Should().Be(PermissionVerdict.Deny);
     }
 
     private Task<ToolResult> Run(object args)

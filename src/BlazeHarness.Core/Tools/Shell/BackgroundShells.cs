@@ -123,13 +123,15 @@ public sealed class BackgroundShells : IDisposable
     /// <param name="output">Collects what it prints.</param>
     /// <param name="readers">The task that fills <paramref name="output"/>.</param>
     /// <param name="ports">The command's part in port forwarding, which the command disposes when it ends, or null.</param>
-    /// <returns>The tracked command, or null when the registry was disposed, in which case the process and <paramref name="ports"/> are left to the caller.</returns>
-    internal BackgroundShell? Start(IShellProcess process, string command, TimeSpan timeLimit, ShellOutput output, Task readers, SandboxMember? ports = null)
+    /// <param name="enforceLimit">True to refuse taking over when <see cref="MaxRunning"/> commands are already running.</param>
+    /// <param name="cancellationToken">A token that refuses taking over when already canceled.</param>
+    /// <returns>The tracked command, or null when the registry was disposed, full, or canceled, in which case the process and <paramref name="ports"/> are left to the caller.</returns>
+    internal BackgroundShell? Start(IShellProcess process, string command, TimeSpan timeLimit, ShellOutput output, Task readers, SandboxMember? ports = null, bool enforceLimit = false, CancellationToken cancellationToken = default)
     {
         BackgroundShell job;
         lock (_gate)
         {
-            if (_disposed)
+            if (_disposed || cancellationToken.IsCancellationRequested || (enforceLimit && _jobs.Count(existing => existing.IsRunning) >= MaxRunning))
             {
                 return null;
             }

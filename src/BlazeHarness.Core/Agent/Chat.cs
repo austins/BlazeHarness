@@ -5,6 +5,7 @@ using BlazeHarness.Core.Chats.Events;
 using BlazeHarness.Core.Compaction;
 using BlazeHarness.Core.Folders;
 using BlazeHarness.Core.Permissions;
+using BlazeHarness.Core.Providers;
 using BlazeHarness.Core.Skills;
 using BlazeHarness.Core.Tools;
 using BlazeHarness.Core.Tools.Shell;
@@ -68,6 +69,9 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     private Func<CancellationToken, Task<IReadOnlyList<ITool>>>? _extraTools;
     private ChatAttachments? _attachments;
     private Action? _stop;
+    private Action? _steerQueued;
+    private ModelConfig? _replyModel;
+    private long _runId;
     private bool _replying;
     private bool _closed;
     private bool _held;
@@ -99,6 +103,26 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Raised whenever an entry or the running state changes, on the thread that made the change.
     /// </summary>
     public event EventHandler? Changed;
+
+    /// <inheritdoc />
+    event Action? IRunInbox.SteerQueued
+    {
+        add
+        {
+            lock (_gate)
+            {
+                _steerQueued += value;
+            }
+        }
+
+        remove
+        {
+            lock (_gate)
+            {
+                _steerQueued -= value;
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the commands the agent started in the background, which end when the chat is disposed.
@@ -234,7 +258,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     public bool IsRunning => Volatile.Read(ref _stop) is not null;
 
     /// <summary>
-    /// Gets a value indicating whether a reply is being produced, which is when <see cref="Queue"/> accepts a message.
+    /// Gets a value indicating whether a reply is being produced, which is when <see cref="Queue(string, QueueMode)"/> accepts a message.
     /// </summary>
     /// <remarks>
     /// Unlike <see cref="IsRunning"/>, it is false while the chat is only being compacted.
@@ -251,10 +275,36 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     }
 
     /// <summary>
+    /// Gets the identifier of the reply currently being produced, or 0 when no reply is running.
+    /// </summary>
+    public long ActiveRunId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _replying ? _runId : 0;
+            }
+        }
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the last reply failed, was stopped or was interrupted, or ended right after a message that was added to it, so it can be retried.
     /// </summary>
     public bool CanRetry => !IsRunning && Entries is [.., { Role: var role, Status: var status, Origin: var origin }]
         && (role == ChatRole.Assistant ? status is EntryStatus.Failed or EntryStatus.Cancelled or EntryStatus.Interrupted : role == ChatRole.User && origin is not null);
+
+    /// <inheritdoc />
+    bool IRunInbox.HasPendingSteer
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return !IsWaitingForUser && _queued.Exists(m => m.Mode == QueueMode.Steer);
+            }
+        }
+    }
 
     /// <summary>
     /// Gets the number of subscribers currently attached to <see cref="Changed"/>.
@@ -385,20 +435,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(target);
-        if (files.Count > ChatAttachments.MaxFilesPerMessage)
-        {
-            throw new ArgumentException($"A message can have at most {ChatAttachments.MaxFilesPerMessage} files.", nameof(files));
-        }
-
-        if (files.Sum(f => f.Size) > ChatAttachments.MaxMessageBytes)
-        {
-            throw new ArgumentException($"A message can have at most {ChatAttachments.MaxMessageBytes / (1024 * 1024)} MB of files.", nameof(files));
-        }
-
-        if (files.Any(f => Attachments?.Find(f.Id) is null))
-        {
-            throw new ArgumentException("A file was not saved with this chat.", nameof(files));
-        }
+        ValidateAttachments(files);
 
         if ((string.IsNullOrWhiteSpace(text) && files.Count == 0) || IsRunning)
         {
@@ -432,32 +469,69 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Messages that are added together are merged into one. A message still waiting when the reply is stopped or fails is kept in <see cref="GetQueued"/>.
     /// While an <c>ask_user</c> question waits, the message is its free-text answer instead and nothing is queued.
     /// </remarks>
-    /// <param name="text">The message text. Attachments are not supported.</param>
+    /// <param name="text">The message text.</param>
     /// <param name="mode">When the message is added.</param>
     /// <returns>True when the message was queued or answered a question; false when no reply is running, the chat is closed, or the text is blank.</returns>
     public bool Queue(string text, QueueMode mode = QueueMode.Steer)
     {
+        return Queue(text, [], mode);
+    }
+
+    /// <summary>
+    /// Queue a message with attached files for the reply that is running.
+    /// </summary>
+    /// <remarks>
+    /// A <see cref="QueueMode.Steer"/> message is added to the conversation after the tool results of the current round, or when the model would otherwise finish;
+    /// a <see cref="QueueMode.AfterReply"/> message only when the model would otherwise finish. Either way the reply goes on.
+    /// Messages that are added together are merged into one, carrying every file attached to them.
+    /// A message still waiting when the reply is stopped or fails is kept in <see cref="GetQueued"/>.
+    /// While an <c>ask_user</c> question waits, a text-only message answers it instead; a message with files is refused.
+    /// </remarks>
+    /// <param name="text">The message text, which may be empty when files are attached.</param>
+    /// <param name="files">The files, already saved with <see cref="Attachments"/>.</param>
+    /// <param name="mode">When the message is added.</param>
+    /// <param name="expectedRunId">When supplied, only queues if <see cref="ActiveRunId"/> still matches this run.</param>
+    /// <returns>True when the message was queued or answered a question; false when no reply is running, the run changed, the chat is closed, there is neither text nor a file, or files were sent to answer a question.</returns>
+    /// <exception cref="ArgumentException">
+    /// There are more than <see cref="ChatAttachments.MaxFilesPerMessage"/> files, they add up to more than <see cref="ChatAttachments.MaxMessageBytes"/>,
+    /// or a file was not saved with this chat.
+    /// </exception>
+    public bool Queue(string text, IReadOnlyList<AttachmentInfo> files, QueueMode mode = QueueMode.Steer, long? expectedRunId = null)
+    {
         ArgumentNullException.ThrowIfNull(text);
-        if (string.IsNullOrWhiteSpace(text))
+        ArgumentNullException.ThrowIfNull(files);
+        ValidateAttachments(files);
+        if (string.IsNullOrWhiteSpace(text) && files.Count == 0)
         {
             return false;
         }
 
-        if (TryAnswerWithText(text))
-        {
-            return true;
-        }
-
+        Action? onSteer = null;
         lock (_gate)
         {
-            if (!_replying || _closed)
+            if (!_replying || _closed || (expectedRunId is { } expected && _runId != expected))
             {
                 return false;
             }
 
-            _queued.Add(new QueuedMessage(text, mode));
+            if (files.Count == 0 && TryAnswerWithText(text))
+            {
+                return true;
+            }
+
+            if (files.Count > 0 && IsWaitingForUser)
+            {
+                return false;
+            }
+
+            _queued.Add(new QueuedMessage(text, mode) { Attachments = files.Count > 0 ? [.. files] : [] });
+            if (mode == QueueMode.Steer)
+            {
+                onSteer = _steerQueued;
+            }
         }
 
+        onSteer?.Invoke();
         RaiseChanged();
         return true;
     }
@@ -466,12 +540,12 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Take the messages that wait, for example to give them back to the user after a stop.
     /// </summary>
     /// <returns>The messages, oldest first; empty when none waited.</returns>
-    public IReadOnlyList<string> TakeQueued()
+    public IReadOnlyList<QueuedMessage> TakeQueued()
     {
-        string[] taken;
+        QueuedMessage[] taken;
         lock (_gate)
         {
-            taken = [.. _queued.Select(m => m.Text)];
+            taken = [.. _queued];
             _queued.Clear();
         }
 
@@ -486,18 +560,14 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// <summary>
     /// Remove one message that waits, so it is never added to the reply.
     /// </summary>
-    /// <remarks>
-    /// The text is checked as well as the position, because the reply may have taken the waiting messages since the caller read <see cref="GetQueued"/>.
-    /// </remarks>
-    /// <param name="index">The message's position in <see cref="GetQueued"/>.</param>
-    /// <param name="text">The message's text, as read from <see cref="GetQueued"/>.</param>
-    /// <returns>True when the message was removed; false when it no longer waits there.</returns>
-    public bool RemoveQueued(int index, string text)
+    /// <param name="id">The message's <see cref="QueuedMessage.Id"/>.</param>
+    /// <returns>True when the message was removed; false when it no longer waits.</returns>
+    public bool RemoveQueued(Guid id)
     {
-        ArgumentNullException.ThrowIfNull(text);
         lock (_gate)
         {
-            if (index < 0 || index >= _queued.Count || !string.Equals(_queued[index].Text, text, StringComparison.Ordinal))
+            var index = _queued.FindIndex(m => m.Id == id);
+            if (index < 0)
             {
                 return false;
             }
@@ -657,8 +727,10 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     }
 
     /// <inheritdoc />
-    string? IRunInbox.TakeMessages(bool replyEnded)
+    InboxMessage? IRunInbox.TakeMessages(bool replyEnded)
     {
+        List<QueuedMessage>? taken = null;
+        ModelConfig? model = null;
         lock (_gate)
         {
             // A waiting question is answered by the user's next message; a steer message must not jump the queue.
@@ -667,25 +739,29 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
                 return null;
             }
 
-            var taken = _queued.FindAll(m => replyEnded || m.Mode == QueueMode.Steer);
-            if (taken.Count > 0)
+            var matching = _queued.FindAll(m => replyEnded || m.Mode == QueueMode.Steer);
+            if (matching.Count > 0)
             {
-                _queued.RemoveAll(taken.Contains);
+                _queued.RemoveAll(matching.Contains);
                 _takenSource = null;
-                return string.Join("\n\n", taken.Select(m => m.Text));
+                taken = matching;
+                model = _replyModel;
             }
-
-            // A message from another chat is never merged with the user's, and each one is its own entry.
-            if (replyEnded && _incoming.Count > 0)
+            else if (replyEnded && _incoming.Count > 0)
             {
+                // A message from another chat is never merged with the user's, and each one is its own entry.
                 var (text, source) = _incoming[0];
                 _incoming.RemoveAt(0);
                 _takenSource = source;
-                return text;
+                return new InboxMessage(text, [], new ChatMessage(ChatRole.User, text));
             }
-
-            return null;
+            else
+            {
+                return null;
+            }
         }
+
+        return BuildInboxMessage(taken, model);
     }
 
     /// <inheritdoc />
@@ -779,7 +855,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Queue a message an agent in another chat sent for the reply that is running.
     /// </summary>
     /// <remarks>
-    /// Unlike <see cref="Queue"/>, it never answers a question the chat is waiting on, so an agent can't answer for the user.
+    /// Unlike <see cref="Queue(string, QueueMode)"/>, it never answers a question the chat is waiting on, so an agent can't answer for the user.
     /// It is added after the reply, like <see cref="QueueMode.AfterReply"/>, as its own message and never merged with the user's.
     /// When the reply is stopped or fails instead, it is added to the chat without a reply, so the user can retry; it is never handed back as the user's text.
     /// </remarks>
@@ -919,8 +995,10 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
             }
 
             // What an earlier reply left queued was shown to the user to take back; it must not leak into this one.
+            _runId++;
             _queued.Clear();
             _takenSource = null;
+            _replyModel = target.Model;
             _stop = run.Cancel;
             _replying = true;
             Publish();
@@ -930,7 +1008,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         try
         {
             var completed = await Task.Run(() => ReplyAsync(target, leading(), run.Token), CancellationToken.None);
-            while (TakeFollowUp(completed && !run.IsCancellationRequested) is var (events, reply))
+            while (TakeFollowUp(completed && !run.IsCancellationRequested, target.Model) is var (events, reply))
             {
                 RaiseChanged();
                 if (reply)
@@ -951,6 +1029,43 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         }
     }
 
+    private void ValidateAttachments(IReadOnlyList<AttachmentInfo> files)
+    {
+        if (files.Count > ChatAttachments.MaxFilesPerMessage)
+        {
+            throw new ArgumentException($"A message can have at most {ChatAttachments.MaxFilesPerMessage} files.", nameof(files));
+        }
+
+        if (files.Sum(f => f.Size) > ChatAttachments.MaxMessageBytes)
+        {
+            throw new ArgumentException($"A message can have at most {ChatAttachments.MaxMessageBytes / (1024 * 1024)} MB of files.", nameof(files));
+        }
+
+        if (files.Any(f => Attachments?.Find(f.Id) is null))
+        {
+            throw new ArgumentException("A file was not saved with this chat.", nameof(files));
+        }
+    }
+
+    /// <summary>
+    /// Merge taken queued messages into one inbox payload, reading attached files outside the chat lock.
+    /// </summary>
+    private InboxMessage BuildInboxMessage(List<QueuedMessage> taken, ModelConfig? model)
+    {
+        var text = string.Join("\n\n", taken.Select(m => m.Text).Where(t => !string.IsNullOrWhiteSpace(t)));
+        var files = taken.SelectMany(m => m.Attachments).ToList();
+        if (files.Count == 0)
+        {
+            return new InboxMessage(text, [], new ChatMessage(ChatRole.User, text));
+        }
+
+        var planned = model is not null
+            ? AttachmentPolicy.Plan(files, model)
+            : [.. files.Select(f => new SentAttachment(f, AttachmentDelivery.OnDemand))];
+        var historyMessage = AttachmentMessage.Build(text, planned, Attachments);
+        return new InboxMessage(text, planned, historyMessage);
+    }
+
     /// <summary>
     /// Take a message queued too late for the running reply and decide whether to start another reply.
     /// </summary>
@@ -960,8 +1075,10 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
     /// Taking the message and ending the turn share one lock, so Queue and QueueFromChat either hand it here or refuse it.
     /// </remarks>
     /// <param name="finishedNormally">Whether the running reply finished without a stop or failure.</param>
-    private (IReadOnlyList<ChatEvent> Events, bool Reply)? TakeFollowUp(bool finishedNormally)
+    /// <param name="model">The model running this turn, which decides how attached files are delivered.</param>
+    private (IReadOnlyList<ChatEvent> Events, bool Reply)? TakeFollowUp(bool finishedNormally, ModelConfig model)
     {
+        List<QueuedMessage>? queued = null;
         lock (_gate)
         {
             if (_closed)
@@ -972,32 +1089,44 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
 
             if (finishedNormally && _queued.Count > 0)
             {
-                var text = string.Join("\n\n", _queued.Select(m => m.Text));
+                queued = [.. _queued];
                 _queued.Clear();
-                return ([AddFollowUp(text, null)], true);
             }
+            else if (_incoming.Count == 0)
+            {
+                EndTurn();
+                return null;
+            }
+            else
+            {
+                var taken = finishedNormally ? _incoming.Take(1).ToList() : [.. _incoming];
+                _incoming.RemoveRange(0, taken.Count);
+                return ([.. taken.Select(m => AddFollowUp(m.Text, [], new ChatMessage(ChatRole.User, m.Text), m.Source))], finishedNormally);
+            }
+        }
 
-            if (_incoming.Count == 0)
+        var batch = BuildInboxMessage(queued, model);
+        lock (_gate)
+        {
+            if (_closed)
             {
                 EndTurn();
                 return null;
             }
 
-            var taken = finishedNormally ? _incoming.Take(1).ToList() : [.. _incoming];
-            _incoming.RemoveRange(0, taken.Count);
-            return ([.. taken.Select(m => AddFollowUp(m.Text, m.Source))], finishedNormally);
+            return ([AddFollowUp(batch.Text, batch.Attachments, batch.HistoryMessage, null)], true);
         }
     }
 
-    private UserMessageEvent AddFollowUp(string text, ChatSource? source)
+    private UserMessageEvent AddFollowUp(string text, IReadOnlyList<SentAttachment> attachments, ChatMessage historyMessage, ChatSource? source)
     {
         var origin = source is null ? UserMessageOrigin.Steer : UserMessageOrigin.FromChat;
         var sentAt = _time.GetUtcNow();
-        var user = new ChatEntry(ChatRole.User, text) { Status = EntryStatus.Done, At = sentAt, Origin = origin, Source = source, HistoryIndex = _history.Count };
+        var user = new ChatEntry(ChatRole.User, text) { Status = EntryStatus.Done, At = sentAt, Attachments = attachments, Origin = origin, Source = source, HistoryIndex = _history.Count };
         _entries.Add(user);
-        _history.Add(new ChatMessage(ChatRole.User, text));
+        _history.Add(historyMessage);
         Publish();
-        return new UserMessageEvent(sentAt, user.Id, text, null, origin, source);
+        return new UserMessageEvent(sentAt, user.Id, text, attachments.Count > 0 ? attachments : null, origin, source);
     }
 
     private void EndTurn()
@@ -1005,6 +1134,7 @@ public sealed partial class Chat : IDisposable, IToolApprover, IRunInbox, IUserA
         lock (_gate)
         {
             _replying = false;
+            _replyModel = null;
             Volatile.Write(ref _stop, null);
         }
     }

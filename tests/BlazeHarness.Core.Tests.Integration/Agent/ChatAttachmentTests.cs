@@ -275,6 +275,146 @@ public sealed class ChatAttachmentTests : IDisposable
         sut.Entries.Should().HaveCount(2);
     }
 
+    [Fact]
+    public async Task Queue_SteerWithAttachment_InjectsFileIntoModelRequestEntryAndLog()
+    {
+        // Arrange
+        using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "hold")])
+            .Enqueue([ScriptedChatClient.Text("saw file")]);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = HoldTool(started, release);
+        using var sut = Create(client, hold);
+        var textFile = await _attachments.SaveAsync("note.txt", "steer content");
+        var imageFile = await _attachments.SaveAsync("shot.png", PngBytes);
+        var turn = sut.SendAsync("start", TestTargets.Create(input: InputTypes.Text | InputTypes.Image));
+        await started.Task.Bounded();
+
+        // Act
+        var queuedText = sut.Queue("check this", [textFile]);
+        var queuedImageOnly = sut.Queue(string.Empty, [imageFile]);
+        release.SetResult();
+        await turn.Bounded();
+
+        // Assert
+        queuedText.Should().BeTrue();
+        queuedImageOnly.Should().BeTrue();
+        var injectedEntry = sut.Entries.Single(e => e.Origin == UserMessageOrigin.Steer);
+        injectedEntry.Text.Should().Be("check this");
+        injectedEntry.Attachments.Should().Equal(
+            new SentAttachment(textFile, AttachmentDelivery.Inline),
+            new SentAttachment(imageFile, AttachmentDelivery.Image));
+        var injectedRequest = client.Requests[1][^1];
+        injectedRequest.Text.Should().Contain("check this").And.Contain("steer content");
+        injectedRequest.Contents.OfType<DataContent>().Should().ContainSingle();
+        _log.Events.OfType<UserMessageEvent>().Single(e => e.Origin == UserMessageOrigin.Steer).Attachments.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task TakeQueued_AfterStopWithQueuedAttachment_ReturnsAttachmentInfo()
+    {
+        // Arrange
+        using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "hold")]);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var hold = HoldTool(started, release);
+        using var sut = Create(client, hold);
+        var file = await _attachments.SaveAsync("a.txt", "keep");
+        var turn = sut.SendAsync("start", TestTargets.Create());
+        await started.Task.Bounded();
+        sut.Queue("waiting", [file]).Should().BeTrue();
+
+        // Act
+        sut.Stop();
+        await turn.Bounded();
+        var returned = sut.TakeQueued();
+
+        // Assert
+        returned.Should().ContainSingle();
+        returned[0].Text.Should().Be("waiting");
+        returned[0].Attachments.Should().Equal(file);
+    }
+
+    [Fact]
+    public async Task RemoveQueued_StaleIdOfConsumedAttachmentOnlyMessage_KeepsRemainingAttachmentOnlyMessage()
+    {
+        // Arrange
+        using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "hold")])
+            .Enqueue([ScriptedChatClient.Call("c2", "hold")])
+            .Enqueue([ScriptedChatClient.Text("done")])
+            .Enqueue([ScriptedChatClient.Text("after")]);
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        var hold = Substitute.For<ITool>();
+        hold.Name.Returns("hold");
+        hold.Description.Returns("hold");
+        hold.InputSchema.Returns("""{"type":"object","properties":{}}""");
+        hold.IsReadOnly.Returns(true);
+        hold.PathArguments.Returns([]);
+        hold.Timeout.Returns(TimeSpan.FromSeconds(10));
+        hold.Summarize(Arg.Any<System.Text.Json.JsonElement>()).Returns("hold");
+        hold.ExecuteAsync(Arg.Any<ToolArguments>(), Arg.Any<ToolContext>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                if (Interlocked.Increment(ref calls) == 1)
+                {
+                    firstStarted.SetResult();
+                    await firstRelease.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                }
+                else
+                {
+                    secondStarted.SetResult();
+                    await secondRelease.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                }
+
+                return ToolResult.Ok("ok");
+            });
+        using var sut = Create(client, hold);
+        var firstFile = await _attachments.SaveAsync("a.txt", "first");
+        var secondFile = await _attachments.SaveAsync("b.txt", "second");
+        var turn = sut.SendAsync("start", TestTargets.Create());
+        await firstStarted.Task.Bounded();
+        sut.Queue(string.Empty, [firstFile], QueueMode.Steer).Should().BeTrue();
+        sut.Queue(string.Empty, [secondFile], QueueMode.AfterReply).Should().BeTrue();
+        var staleId = sut.GetQueued()[0].Id;
+
+        // Act
+        firstRelease.SetResult();
+        await secondStarted.Task.Bounded();
+        var removed = sut.RemoveQueued(staleId);
+        var remaining = sut.GetQueued();
+        secondRelease.SetResult();
+        await turn.Bounded();
+
+        // Assert
+        removed.Should().BeFalse();
+        remaining.Should().ContainSingle();
+        remaining[0].Attachments.Should().Equal(secondFile);
+    }
+
+    private static ITool HoldTool(TaskCompletionSource started, TaskCompletionSource release)
+    {
+        var tool = Substitute.For<ITool>();
+        tool.Name.Returns("hold");
+        tool.Description.Returns("Holds.");
+        tool.InputSchema.Returns("""{"type":"object","properties":{}}""");
+        tool.IsReadOnly.Returns(true);
+        tool.PathArguments.Returns([]);
+        tool.Timeout.Returns(TimeSpan.FromSeconds(10));
+        tool.Summarize(Arg.Any<System.Text.Json.JsonElement>()).Returns("hold");
+        tool.ExecuteAsync(Arg.Any<ToolArguments>(), Arg.Any<ToolContext>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                started.TrySetResult();
+                await release.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                return ToolResult.Ok("done");
+            });
+        return tool;
+    }
+
     private static ITool ImageTool()
     {
         var tool = Substitute.For<ITool>();

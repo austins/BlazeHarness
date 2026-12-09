@@ -11,17 +11,17 @@ namespace BlazeHarness.Core.Git;
 /// <param name="time">The clock that times the run out.</param>
 internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
 {
-    private const int MaxOutputBytes = 4 * 1024 * 1024;
+    private const int DefaultMaxOutputBytes = 4 * 1024 * 1024;
 
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(20);
 
     /// <inheritdoc />
-    public async Task<GitResult> RunAsync(string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, TimeSpan? timeout = null)
+    public async Task<GitResult> RunAsync(string workingDirectory, IReadOnlyList<string> arguments, CancellationToken cancellationToken, TimeSpan? timeout = null, int? maxOutputBytes = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(workingDirectory);
         ArgumentNullException.ThrowIfNull(arguments);
 
-        var filters = await RunCoreAsync(workingDirectory, ["config", "--null", "--name-only", "--get-regexp", @"^filter\..*\.(clean|smudge|process|required)$"], DefaultTimeout, cancellationToken);
+        var filters = await RunCoreAsync(workingDirectory, ["config", "--null", "--name-only", "--get-regexp", @"^filter\..*\.(clean|smudge|process|required)$"], DefaultTimeout, DefaultMaxOutputBytes, cancellationToken);
         if (filters.Truncated || (filters.ExitCode != 0 && filters.ExitCode != 1))
         {
             return GitResult.Unavailable;
@@ -38,10 +38,10 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
             }
         }
 
-        return await RunCoreAsync(workingDirectory, [.. safeArguments, .. arguments], timeout ?? DefaultTimeout, cancellationToken);
+        return await RunCoreAsync(workingDirectory, [.. safeArguments, .. arguments], timeout ?? DefaultTimeout, maxOutputBytes ?? DefaultMaxOutputBytes, cancellationToken);
     }
 
-    private static async Task<(string Text, bool Truncated)> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    private static async Task<(string Text, bool Truncated)> ReadAsync(Stream stream, int maxOutputBytes, CancellationToken cancellationToken)
     {
         using var kept = new MemoryStream();
         var buffer = new byte[16 * 1024];
@@ -49,7 +49,7 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
         int read;
         while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
         {
-            var room = MaxOutputBytes - (int)kept.Length;
+            var room = maxOutputBytes - (int)kept.Length;
             if (room > 0)
             {
                 await kept.WriteAsync(buffer.AsMemory(0, Math.Min(read, room)), cancellationToken);
@@ -61,7 +61,7 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
         return (Encoding.UTF8.GetString(kept.GetBuffer(), 0, (int)kept.Length), truncated);
     }
 
-    private async Task<GitResult> RunCoreAsync(string workingDirectory, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken cancellationToken)
+    private async Task<GitResult> RunCoreAsync(string workingDirectory, IReadOnlyList<string> arguments, TimeSpan limit, int maxOutputBytes, CancellationToken cancellationToken)
     {
         // Only a fully qualified entry of the path counts, so a program in the repository can't pose as git.
         if (ShellInfo.FindOnPath(OperatingSystem.IsWindows() ? "git.exe" : "git", Environment.GetEnvironmentVariable("PATH")) is not { } git)
@@ -116,7 +116,7 @@ internal sealed class GitProcessRunner(TimeProvider time) : IGitRunner
         {
             try
             {
-                var (output, truncated) = await ReadAsync(process.StandardOutput.BaseStream, linked.Token);
+                var (output, truncated) = await ReadAsync(process.StandardOutput.BaseStream, maxOutputBytes, linked.Token);
                 await process.WaitForExitAsync(linked.Token);
                 return new GitResult(process.ExitCode, output, truncated);
             }

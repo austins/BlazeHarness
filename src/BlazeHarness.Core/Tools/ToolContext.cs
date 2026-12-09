@@ -76,6 +76,11 @@ public sealed class ToolContext
     /// </summary>
     internal Action<string>? OutputLine { get; private init; }
 
+    /// <summary>
+    /// Gets a token cancelled when the user queues a steer message, so a foreground command can move to the background.
+    /// </summary>
+    internal CancellationToken Steer { get; private init; }
+
     private IReadOnlyList<string>? CheckedPaths { get; init; }
 
     /// <summary>
@@ -185,7 +190,7 @@ public sealed class ToolContext
 
     internal ToolContext WithCheckedPaths(IReadOnlyList<string>? paths)
     {
-        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = paths, OutputLine = OutputLine };
+        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = paths, OutputLine = OutputLine, Steer = Steer };
     }
 
     /// <summary>
@@ -195,6 +200,16 @@ public sealed class ToolContext
     /// <returns>A context with the same root, path rules and checked paths.</returns>
     internal ToolContext WithOutputLine(Action<string> outputLine)
     {
-        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = CheckedPaths, OutputLine = outputLine };
+        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = CheckedPaths, OutputLine = outputLine, Steer = Steer };
+    }
+
+    /// <summary>
+    /// Get a copy of this context carrying a token that signals when a steer message arrives.
+    /// </summary>
+    /// <param name="steer">The token cancelled when a steer message is queued.</param>
+    /// <returns>A context with the same root, path rules, checked paths and output handler.</returns>
+    internal ToolContext WithSteer(CancellationToken steer)
+    {
+        return new(Root, AllowsOutside, Shell, ShellReadFolders, Sensitive, Refused, Network) { CheckedPaths = CheckedPaths, OutputLine = OutputLine, Steer = steer };
     }
 }

@@ -9,6 +9,7 @@
     <Icon Name="globe" />
     <span class="browser-url" title="@Frame.Url">@Frame.Url</span>
     <a class="btn btn-icon" href="@BrowserEndpoints.ScreenshotAddressOf(ChatId)" download="@BrowserEndpoints.ScreenshotFileName" aria-label="@WebStrings.BrowserPanelSaveScreenshot" title="@WebStrings.BrowserPanelSaveScreenshot"><Icon Name="image" /></a>
+    <button type="button" class="btn btn-icon" @onclick="Close" aria-label="@WebStrings.BrowserPanelClose" title="@WebStrings.BrowserPanelClose"><Icon Name="close" /></button>
 </div>
 <div class="browser-view" role="region" aria-label="@(Frame.Title.Length > 0 ? Frame.Title : WebStrings.BrowserPanelImageAlt)" tabindex="0" title="@WebStrings.BrowserPanelHint" @ref="_view">
     <canvas role="img" aria-label="@(Frame.Title.Length > 0 ? Frame.Title : WebStrings.BrowserPanelImageAlt)" @ref="_image"></canvas>
@@ -101,6 +102,8 @@
         _self ??= DotNetObjectReference.Create(this);
         await BrowserScripts.BindAsync(_view, _image, _self, BrowserEndpoints.StreamAddressOf(ChatId));
     }
+
+    private void Close() => Web.CloseBrowser(ChatId);
 
     private async Task Forward(Func<string, Task> send)
     {

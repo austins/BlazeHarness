@@ -635,10 +635,10 @@
     <value>Импортировать чат из файла JSON</value>
   </data>
   <data name="SidebarSortLabel" xml:space="preserve">
-    <value>Сортировать чаты</value>
+    <value>Сортировать чаты и папки</value>
   </data>
   <data name="SidebarSortTooltip" xml:space="preserve">
-    <value>Сортировать чаты</value>
+    <value>Сортировать чаты и папки</value>
   </data>
   <data name="SidebarSortUpdated" xml:space="preserve">
     <value>Последнее обновление</value>
@@ -1642,11 +1642,23 @@
   <data name="ComposerRemoveQueued" xml:space="preserve">
     <value>Убрать сообщение из очереди</value>
   </data>
+  <data name="ComposerUnsentBadge" xml:space="preserve">
+    <value>Не отправлено</value>
+  </data>
+  <data name="ComposerRestoreUnsent" xml:space="preserve">
+    <value>Вернуть</value>
+  </data>
+  <data name="ComposerRemoveUnsent" xml:space="preserve">
+    <value>Удалить неотправленное сообщение</value>
+  </data>
+  <data name="ComposerQueuedFiles" xml:space="preserve">
+    <value>{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}</value>
+  </data>
   <data name="ComposerPreviewStart" xml:space="preserve">
     <value>Начало файла {name}</value>
   </data>
-  <data name="ComposerFilesNotQueued" xml:space="preserve">
-    <value>Нельзя добавлять файлы, пока идёт ответ. Уберите их, чтобы поставить сообщение в очередь, или отправьте его после окончания ответа.</value>
+  <data name="ComposerFilesNotInAnswer" xml:space="preserve">
+    <value>К ответу на вопрос нельзя прикрепить файлы. Уберите их, чтобы отправить ответ.</value>
   </data>
   <data name="ComposerQuestionAlreadyHandled" xml:space="preserve">
     <value>На вопрос уже ответили или ответ был остановлен до получения сообщения. Отправьте его снова.</value>
@@ -2428,6 +2440,9 @@
   <data name="ChangesTruncated" xml:space="preserve">
     <value>Показана только первая часть этого файла.</value>
   </data>
+  <data name="ChangesListTruncated" xml:space="preserve">
+    <value>Показана только первая часть списка изменённых файлов.</value>
+  </data>
   <data name="ChangesKindAdded" xml:space="preserve">
     <value>Добавлен</value>
   </data>
@@ -2451,6 +2466,9 @@
   </data>
   <data name="BrowserPanelSaveScreenshot" xml:space="preserve">
     <value>Сохранить снимок всей страницы</value>
+  </data>
+  <data name="BrowserPanelClose" xml:space="preserve">
+    <value>Закрыть браузер</value>
   </data>
   <data name="BrowserPanelImageAlt" xml:space="preserve">
     <value>Страница, показанная в браузере ассистента</value>
