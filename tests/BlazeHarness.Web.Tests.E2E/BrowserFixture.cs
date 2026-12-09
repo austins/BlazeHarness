@@ -1,16 +1,17 @@
 using BlazeHarness.Tests.Shared;
+using TUnit.Core.Interfaces;
 
 namespace BlazeHarness.Web.Tests.E2E;
 
 /// <summary>
 /// Installs the Playwright browser and starts it once for the whole test session.
 /// </summary>
-internal static class BrowserFixture
+internal sealed class BrowserFixture : IAsyncInitializer, IAsyncDisposable
 {
     private const string BrowserName = BrowserType.Chromium;
-    private static IPlaywright? _playwright;
+    private IPlaywright? _playwright;
 
-    public static IBrowser? Browser { get; private set; }
+    public IBrowser Browser { get; private set; } = null!;
 
     /// <summary>
     /// Gets the extra Chrome arguments for Windows.
@@ -30,8 +31,8 @@ internal static class BrowserFixture
           ]
         : [];
 
-    [Before(TestSession)]
-    public static async Task StartAsync()
+    /// <inheritdoc />
+    public async Task InitializeAsync()
     {
         Assertions.SetDefaultExpectTimeout((float)TestTimeouts.Default.TotalMilliseconds);
 
@@ -48,14 +49,19 @@ internal static class BrowserFixture
         Browser = await _playwright[BrowserName].LaunchAsync(new() { Args = WindowsArgs });
     }
 
-    [After(TestSession)]
-    public static async Task StopAsync()
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
     {
-        if (Browser is not null)
+        try
         {
-            await Browser.DisposeAsync();
+            if (Browser is not null)
+            {
+                await Browser.DisposeAsync();
+            }
         }
-
-        _playwright?.Dispose();
+        finally
+        {
+            _playwright?.Dispose();
+        }
     }
 }

@@ -30,6 +30,9 @@ internal abstract class TestBase : IAsyncDisposable
         _provider = new FakeOpenAiServer(ChunksFor);
     }
 
+    [ClassDataSource<BrowserFixture>(Shared = SharedType.PerTestSession)]
+    public BrowserFixture BrowserFixture { get; init; } = null!;
+
     protected TempFolder ProjectFolder { get; } = new("bh-e2e-folder-");
 
     protected IPage Page { get; private set; } = null!;
@@ -62,7 +65,7 @@ internal abstract class TestBase : IAsyncDisposable
 
 #pragma warning disable IDISP003 // Set once per test.
         _factory = new AppFactory(_home.Root);
-        _context = await BrowserFixture.Browser!.NewContextAsync(new BrowserNewContextOptions { BaseURL = _factory.ClientOptions.BaseAddress.AbsoluteUri });
+        _context = await BrowserFixture.Browser.NewContextAsync(new BrowserNewContextOptions { BaseURL = _factory.ClientOptions.BaseAddress.AbsoluteUri });
         _context.SetDefaultTimeout((float)TestTimeouts.Default.TotalMilliseconds);
         Page = await _context.NewPageAsync();
 #pragma warning restore IDISP003
