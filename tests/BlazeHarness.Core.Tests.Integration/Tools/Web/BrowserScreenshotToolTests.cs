@@ -32,7 +32,7 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
         _engine.ScreenshotAsync(Chat, true, Any<CancellationToken>()).Returns(new byte[] { 1, 2, 3 });
 
         // Act
-        var result = await Run(new { path = "shots/home.png", full_page = true });
+        var result = await Run(new { path = "shots/home.png", full_page = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -45,13 +45,13 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_PictureTooLargeForTheModel_SavesItWithoutAnImage()
+    public async Task ExecuteAsync_PictureTooLargeForTheModel_SavesItWithoutAnImage(CancellationToken cancellationToken)
     {
         // Arrange
         _engine.ScreenshotAsync(Chat, true, Any<CancellationToken>()).Returns(new byte[ImageFiles.MaxViewableBytes + 1]);
 
         // Act
-        var result = await Run(new { path = "big.png", full_page = true });
+        var result = await Run(new { path = "big.png", full_page = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -61,10 +61,10 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NotPng_ReturnsError()
+    public async Task ExecuteAsync_NotPng_ReturnsError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await Run(new { path = "home.jpg" });
+        var result = await Run(new { path = "home.jpg" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -73,10 +73,10 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_PathOutsideFolder_ReturnsError()
+    public async Task ExecuteAsync_PathOutsideFolder_ReturnsError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await Run(new { path = "../home.png" });
+        var result = await Run(new { path = "../home.png" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -84,26 +84,26 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NoPage_ReturnsEngineMessage()
+    public async Task ExecuteAsync_NoPage_ReturnsEngineMessage(CancellationToken cancellationToken)
     {
         // Arrange
         _engine.ScreenshotAsync(Chat, false, Any<CancellationToken>()).Throws(new BrowserException("No page is open."));
 
         // Act
-        var result = await Run(new { path = "home.png" });
+        var result = await Run(new { path = "home.png" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Error("No page is open."));
     }
 
     [Test]
-    public async Task ExecuteAsync_NoPath_ReturnsImageWithoutWritingFile()
+    public async Task ExecuteAsync_NoPath_ReturnsImageWithoutWritingFile(CancellationToken cancellationToken)
     {
         // Arrange
         _engine.ScreenshotAsync(Chat, false, Any<CancellationToken>()).Returns(new byte[] { 4, 5, 6 });
 
         // Act
-        var result = await Run(new { });
+        var result = await Run(new { }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -115,13 +115,13 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NoPathAndTooLarge_ReturnsTextWithoutImage()
+    public async Task ExecuteAsync_NoPathAndTooLarge_ReturnsTextWithoutImage(CancellationToken cancellationToken)
     {
         // Arrange
         _engine.ScreenshotAsync(Chat, true, Any<CancellationToken>()).Returns(new byte[ImageFiles.MaxViewableBytes + 1]);
 
         // Act
-        var result = await Run(new { full_page = true });
+        var result = await Run(new { full_page = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -145,8 +145,8 @@ internal sealed class BrowserScreenshotToolTests : IDisposable
         await Assert.That(withPath.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    private Task<ToolResult> Run(object args)
+    private Task<ToolResult> Run(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }

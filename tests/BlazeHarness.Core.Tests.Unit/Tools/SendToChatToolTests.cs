@@ -25,10 +25,10 @@ internal sealed class SendToChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_ValidArguments_ResolvesAndDelivers()
+    public async Task ExecuteAsync_ValidArguments_ResolvesAndDelivers(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync("""{"chat":"Story 2","message":"go","folder":"none"}""");
+        var result = await RunAsync("""{"chat":"Story 2","message":"go","folder":"none"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -42,10 +42,10 @@ internal sealed class SendToChatToolTests
     [Arguments("""{"chat":"","message":"go"}""")]
     [Arguments("""{"chat":"abc","message":"  "}""")]
     [Arguments("""{"message":"go"}""")]
-    public async Task ExecuteAsync_MissingArguments_ReturnsAnErrorAndDeliversNothing(string json)
+    public async Task ExecuteAsync_MissingArguments_ReturnsAnErrorAndDeliversNothing(string json, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(json);
+        var result = await RunAsync(json, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -53,13 +53,13 @@ internal sealed class SendToChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_MessageOverTheLimit_ReturnsAnError()
+    public async Task ExecuteAsync_MessageOverTheLimit_ReturnsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         var message = new string('x', SendToChatPlan.MaxMessageLength + 1);
 
         // Act
-        var result = await RunAsync($$"""{"chat":"abc","message":"{{message}}"}""");
+        var result = await RunAsync($$"""{"chat":"abc","message":"{{message}}"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -98,8 +98,8 @@ internal sealed class SendToChatToolTests
             .And.DoesNotContain("line one");
     }
 
-    private Task<ToolResult> RunAsync(string json)
+    private Task<ToolResult> RunAsync(string json, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, cancellationToken);
     }
 }

@@ -780,7 +780,7 @@ internal sealed class ChatServiceTests : IDisposable
     {
         // Arrange
         using var client = new ScriptedChatClient([]);
-        var defaults = await NewDefaultsAsync(new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove), allowBypass: true);
+        var defaults = await NewDefaultsAsync(new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AutoApprove), allowBypass: true, cancellationToken);
         var sut = Create(client, defaults: defaults);
 
         // Act
@@ -797,7 +797,7 @@ internal sealed class ChatServiceTests : IDisposable
     {
         // Arrange
         using var client = new ScriptedChatClient([]);
-        var defaults = await NewDefaultsAsync(PermissionSettings.Default, allowBypass: true);
+        var defaults = await NewDefaultsAsync(PermissionSettings.Default, allowBypass: true, cancellationToken);
         var sut = Create(client, defaults: defaults);
         var info = await sut.CreateAsync(_temp.Root, cancellationToken);
         await sut.SetPermissionsAsync(info.Id, new PermissionSettings(AccessLevel.Unrestricted, ApprovalMode.NeverAsk), cancellationToken: cancellationToken);
@@ -941,12 +941,12 @@ internal sealed class ChatServiceTests : IDisposable
         pinned.Changed -= pinnedHandler;
     }
 
-    private async Task<PermissionDefaults> NewDefaultsAsync(PermissionSettings settings, bool allowBypass)
+    private async Task<PermissionDefaults> NewDefaultsAsync(PermissionSettings settings, bool allowBypass, CancellationToken cancellationToken)
     {
         var config = new JsonFileStore<AppConfig>(Path.Combine(_temp.Root, "config.json"), NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
         _disposables.Add(config);
         var defaults = new PermissionDefaults(config, _paths);
-        await defaults.SaveAsync(settings, allowBypass, TestContext.Current!.Execution.CancellationToken);
+        await defaults.SaveAsync(settings, allowBypass, cancellationToken);
         return defaults;
     }
 

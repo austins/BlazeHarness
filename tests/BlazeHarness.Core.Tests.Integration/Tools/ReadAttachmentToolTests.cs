@@ -23,40 +23,40 @@ internal sealed class ReadAttachmentToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_ById_ReadsTheFile()
+    public async Task ExecuteAsync_ById_ReadsTheFile(CancellationToken cancellationToken)
     {
         // Arrange
         var info = await _attachments.SaveAsync("a.txt", "one\ntwo\nthree");
 
         // Act
-        var result = await RunAsync(new { id = info.Id });
+        var result = await RunAsync(new { id = info.Id }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("one\ntwo\nthree"));
     }
 
     [Test]
-    public async Task ExecuteAsync_WithOffsetAndLimit_ReadsAPiece()
+    public async Task ExecuteAsync_WithOffsetAndLimit_ReadsAPiece(CancellationToken cancellationToken)
     {
         // Arrange
         var info = await _attachments.SaveAsync("a.txt", string.Join('\n', Enumerable.Range(1, 10).Select(i => "line" + i)));
 
         // Act
-        var result = await RunAsync(new { id = info.Id, offset = 3, limit = 2 });
+        var result = await RunAsync(new { id = info.Id, offset = 3, limit = 2 }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("line3\nline4").And.Contains("[Showing lines 3-4. Call again with offset=5 to continue.]");
     }
 
     [Test]
-    public async Task ExecuteAsync_Image_ReturnsThePictureWithItsAttachment()
+    public async Task ExecuteAsync_Image_ReturnsThePictureWithItsAttachment(CancellationToken cancellationToken)
     {
         // Arrange
         byte[] png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
         var info = await _attachments.SaveAsync("pic.png", png);
 
         // Act
-        var result = await RunAsync(new { id = info.Id });
+        var result = await RunAsync(new { id = info.Id }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -70,10 +70,10 @@ internal sealed class ReadAttachmentToolTests : IDisposable
     [Test]
     [Arguments("0123abcd")]
     [Arguments("../../etc/passwd")]
-    public async Task ExecuteAsync_UnknownOrMalformedId_IsAnError(string id)
+    public async Task ExecuteAsync_UnknownOrMalformedId_IsAnError(string id, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { id });
+        var result = await RunAsync(new { id }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -102,8 +102,8 @@ internal sealed class ReadAttachmentToolTests : IDisposable
         await Assert.That(_sut.Name).IsEqualTo("read_attachment");
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }

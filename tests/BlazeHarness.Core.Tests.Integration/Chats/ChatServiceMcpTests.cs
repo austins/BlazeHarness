@@ -30,9 +30,9 @@ internal sealed class ChatServiceMcpTests : IAsyncDisposable
     private ChatService Sut => _rig.Service;
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        await _file.SaveAsync("""{"mcpServers": {"files": {"command": "f", "alwaysLoad": true}, "off": {"command": "o", "disabled": true, "alwaysLoad": true}, "lazy": {"command": "l"}}}""", TestContext.Current!.Execution.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"files": {"command": "f", "alwaysLoad": true}, "off": {"command": "o", "disabled": true, "alwaysLoad": true}, "lazy": {"command": "l"}}}""", cancellationToken);
         var connection = IMcpConnection.Mock();
         connection.Closed.Returns(new TaskCompletionSource().Task);
         connection.ListToolsAsync(Any<CancellationToken>()).Returns([new McpToolInfo("read", "Reads.", """{"type":"object","properties":{}}""")]);

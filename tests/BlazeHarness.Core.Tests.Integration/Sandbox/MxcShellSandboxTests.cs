@@ -54,10 +54,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_Writable_CanChangeTheWorkingFolder()
+    public async Task Run_Writable_CanChangeTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync("echo made > made.txt; cat made.txt", ShellMode.Writable);
+        var result = await RunAsync("echo made > made.txt; cat made.txt", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("made\n[exit code 0]"));
@@ -88,13 +88,13 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_ReadOnly_CanReadButNotChangeTheWorkingFolder()
+    public async Task Run_ReadOnly_CanReadButNotChangeTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("keep.txt", "original");
 
         // Act
-        var result = await RunAsync("cat keep.txt; echo changed > keep.txt; echo new > new.txt", ShellMode.ReadOnly);
+        var result = await RunAsync("cat keep.txt; echo changed > keep.txt; echo new > new.txt", ShellMode.ReadOnly, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("original");
@@ -105,10 +105,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_Writable_CannotReadAFolderOutsideTheAllowList()
+    public async Task Run_Writable_CannotReadAFolderOutsideTheAllowList(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Writable);
+        var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -123,10 +123,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var file = Path.Combine(RootedPath.CanonicalRoot(_outsideFolder.Root), "secret.txt");
 
         // Act
-        var result = await RunAsync(
-            $"cat '{file}'; echo changed > '{file}'",
-            ShellMode.Writable,
-            readFolders: [_outsideFolder.Root]);
+        var result = await RunAsync($"cat '{file}'; echo changed > '{file}'", ShellMode.Writable, cancellationToken, readFolders: [_outsideFolder.Root]);
 
         // Assert
         await Assert.That(result.Output).Contains("top-secret");
@@ -136,13 +133,13 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_ParentPathEscape_CannotReachFilesOutside()
+    public async Task Run_ParentPathEscape_CannotReachFilesOutside(CancellationToken cancellationToken)
     {
         // Arrange
         var relative = Path.GetRelativePath(_root.Root, Path.Combine(_outsideFolder.Root, "secret.txt"));
 
         // Act
-        var result = await RunAsync($"cat '{relative}'", ShellMode.Writable);
+        var result = await RunAsync($"cat '{relative}'", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -158,7 +155,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         File.CreateSymbolicLink(Path.Combine(_root.Root, "link.txt"), target);
 
         // Act
-        var result = await RunAsync("cat link.txt; echo overwritten > link.txt", ShellMode.Writable);
+        var result = await RunAsync("cat link.txt; echo overwritten > link.txt", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -168,14 +165,14 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_ProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
+    public async Task Run_ProtectedFolderInsideTheWorkingFolder_IsOutOfReach(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".keys/token.txt", "key-material");
         var sensitive = new SensitivePaths([Path.Combine(_root.Root, ".keys")]);
 
         // Act
-        var result = await RunAsync("cat .keys/token.txt; echo x > .keys/other.txt", ShellMode.Writable, SandboxSupport.Shared.With(() => sensitive));
+        var result = await RunAsync("cat .keys/token.txt; echo x > .keys/other.txt", ShellMode.Writable, cancellationToken, SandboxSupport.Shared.With(() => sensitive));
 
         // Assert
         await Assert.That(result.Output).DoesNotContain("key-material");
@@ -185,7 +182,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_RefusedFiles_AreOutOfReach()
+    public async Task Run_RefusedFiles_AreOutOfReach(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".env", "api-password");
@@ -194,7 +191,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var refused = new RefusedPaths([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "**/.env")], _root.Root);
 
         // Act
-        var result = await RunAsync("cat .env api/.env readme.txt; echo changed > .env; echo changed > api/.env", ShellMode.Writable, refused: refused);
+        var result = await RunAsync("cat .env api/.env readme.txt; echo changed > .env; echo changed > api/.env", ShellMode.Writable, cancellationToken, refused: refused);
 
         // Assert
         await Assert.That(result.Output).Contains("hello").And.DoesNotContain("password");
@@ -204,14 +201,14 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_RefusedFilesAndNoRefusingRule_LeavesTheFileReadable()
+    public async Task Run_RefusedFilesAndNoRefusingRule_LeavesTheFileReadable(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".env", "api-password");
         var onlyAsks = new RefusedPaths([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Ask, "**/.env")], _root.Root);
 
         // Act
-        var result = await RunAsync("cat .env", ShellMode.Writable, refused: onlyAsks);
+        var result = await RunAsync("cat .env", ShellMode.Writable, cancellationToken, refused: onlyAsks);
 
         // Assert
         await Assert.That(result.Output).Contains("api-password");
@@ -219,7 +216,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_Writable_DoesNotPassSecretEnvironmentVariables()
+    public async Task Run_Writable_DoesNotPassSecretEnvironmentVariables(CancellationToken cancellationToken)
     {
         // Arrange
         var host = new Dictionary<string, string>
@@ -230,7 +227,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var sandbox = SandboxSupport.Shared.With(hostEnvironment: () => host);
 
         // Act
-        var result = await RunAsync("echo \"[$BH_TEST_TOKEN]\"", ShellMode.Writable, sandbox);
+        var result = await RunAsync("echo \"[$BH_TEST_TOKEN]\"", ShellMode.Writable, cancellationToken, sandbox);
 
         // Assert
         await Assert.That(result.Output).IsEqualTo("[]\n[exit code 0]");
@@ -238,10 +235,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_Writable_UsesTheScratchFolderAsHome()
+    public async Task Run_Writable_UsesTheScratchFolderAsHome(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync("echo $HOME; echo data > $HOME/file.txt", ShellMode.Writable);
+        var result = await RunAsync("echo $HOME; echo data > $HOME/file.txt", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith(Path.Combine(RootedPath.CanonicalRoot(_scratchFolder.Root), "home"));
@@ -250,10 +247,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_CommandWithQuotesAndNewlines_RunsAsWritten()
+    public async Task Run_CommandWithQuotesAndNewlines_RunsAsWritten(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync("echo \"it's \\\"quoted\\\"\"\necho 'second line'", ShellMode.Writable);
+        var result = await RunAsync("echo \"it's \\\"quoted\\\"\"\necho 'second line'", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("it's \"quoted\"\nsecond line\n[exit code 0]"));
@@ -261,10 +258,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_Unconfined_CanReachFilesOutsideTheWorkingFolder()
+    public async Task Run_Unconfined_CanReachFilesOutsideTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined);
+        var result = await RunAsync($"cat '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("top-secret\n[exit code 0]"));
@@ -272,15 +269,15 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_CommandThatOutlivesTheTimeout_IsStopped()
+    public async Task Run_CommandThatOutlivesTheTimeout_IsStopped(CancellationToken cancellationToken)
     {
         // Arrange
         var ready = Path.Combine(_root.Root, "ready.txt");
 
         // Act
-        var run = RunAsync($"echo ready > '{ready}'; sleep 30", ShellMode.Writable, timeoutSeconds: 1);
+        var run = RunAsync($"echo ready > '{ready}'; sleep 30", ShellMode.Writable, cancellationToken, timeoutSeconds: 1);
         await WaitForFileAsync(ready);
-        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
+        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1), cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -293,7 +290,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
     /// <returns>A task that completes when the test has run.</returns>
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsWritable_ReachesOnlyTheWorkingFolderAndHome()
+    public async Task Run_WindowsWritable_ReachesOnlyTheWorkingFolderAndHome(CancellationToken cancellationToken)
     {
         // Arrange
         var host = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -312,11 +309,9 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
         // Act
         // The home folder prints first, for the StartWith check; the last statement succeeds, so the exit code is 0.
-        var result = await RunAsync(
-            $"$env:USERPROFILE; Get-Content '{secret}'; Get-Content '{escape}'; \"env=[$env:BH_TEST_TOKEN]\"; " +
-            $"Set-Content \"$env:USERPROFILE\\file.txt\" data; Set-Content '{made}' made; Get-Content '{made}'",
-            ShellMode.Writable,
-            SandboxSupport.Shared.With(hostEnvironment: () => host));
+        var command = $"$env:USERPROFILE; Get-Content '{secret}'; Get-Content '{escape}'; \"env=[$env:BH_TEST_TOKEN]\"; " +
+            $"Set-Content \"$env:USERPROFILE\\file.txt\" data; Set-Content '{made}' made; Get-Content '{made}'";
+        var result = await RunAsync(command, ShellMode.Writable, cancellationToken, SandboxSupport.Shared.With(hostEnvironment: () => host));
 
         // Assert
         using (Assert.Multiple())
@@ -365,12 +360,13 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsOutputAndErrors_KeepTheOrderTheyWereWritten()
+    public async Task Run_WindowsOutputAndErrors_KeepTheOrderTheyWereWritten(CancellationToken cancellationToken)
     {
         // Act
         var result = await RunAsync(
             "[Console]::Out.WriteLine('one'); [Console]::Error.WriteLine('two'); [Console]::Out.WriteLine('three'); [Console]::Error.WriteLine('four')",
-            ShellMode.Writable);
+            ShellMode.Writable,
+            cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("one\ntwo\nthree\nfour\n");
@@ -378,7 +374,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsReadOnly_CanReadButNotChangeTheWorkingFolder()
+    public async Task Run_WindowsReadOnly_CanReadButNotChangeTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("keep.txt", "original");
@@ -386,7 +382,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var added = Path.Combine(_root.Root, "new.txt");
 
         // Act
-        var result = await RunAsync($"Get-Content '{keep}'; Set-Content '{keep}' changed; Set-Content '{added}' new", ShellMode.ReadOnly);
+        var result = await RunAsync($"Get-Content '{keep}'; Set-Content '{keep}' changed; Set-Content '{added}' new", ShellMode.ReadOnly, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("original");
@@ -402,10 +398,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var file = Path.Combine(RootedPath.CanonicalRoot(_outsideFolder.Root), "secret.txt");
 
         // Act
-        var result = await RunAsync(
-            $"Get-Content '{file}'; Set-Content '{file}' changed",
-            ShellMode.Writable,
-            readFolders: [_outsideFolder.Root]);
+        var result = await RunAsync($"Get-Content '{file}'; Set-Content '{file}' changed", ShellMode.Writable, cancellationToken, readFolders: [_outsideFolder.Root]);
 
         // Assert
         await Assert.That(result.Output).Contains("top-secret");
@@ -423,7 +416,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var control = Path.Combine(_root.Root, "control.txt");
 
         // Act
-        var result = await RunAsync($"Get-Content '{link}'; Set-Content '{link}' overwritten; Set-Content '{control}' ran", ShellMode.Writable);
+        var result = await RunAsync($"Get-Content '{link}'; Set-Content '{link}' overwritten; Set-Content '{control}' ran", ShellMode.Writable, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).DoesNotContain("top-secret");
@@ -433,7 +426,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
+    public async Task Run_WindowsProtectedFolderInsideTheWorkingFolder_IsOutOfReach(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".keys/token.txt", "key-material");
@@ -443,10 +436,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         var token = Path.Combine(_root.Root, ".keys", "token.txt");
         var other = Path.Combine(_root.Root, ".keys", "other.txt");
         var control = Path.Combine(_root.Root, "control.txt");
-        var result = await RunAsync(
-            $"Get-Content '{token}'; Set-Content '{other}' x; Set-Content '{control}' ran",
-            ShellMode.Writable,
-            SandboxSupport.Shared.With(() => sensitive));
+        var result = await RunAsync($"Get-Content '{token}'; Set-Content '{other}' x; Set-Content '{control}' ran", ShellMode.Writable, cancellationToken, SandboxSupport.Shared.With(() => sensitive));
 
         // Assert
         // The Windows process container can't deny a folder inside a granted one, so the sandbox refuses the command; a backend that can runs it.
@@ -465,7 +455,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsRefusedFile_IsOutOfReach()
+    public async Task Run_WindowsRefusedFile_IsOutOfReach(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".env", "api-password");
@@ -474,7 +464,7 @@ internal sealed class MxcShellSandboxTests : IDisposable
         // Act
         var env = Path.Combine(_root.Root, ".env");
         var control = Path.Combine(_root.Root, "control.txt");
-        var result = await RunAsync($"Get-Content '{env}'; Set-Content '{env}' changed; Set-Content '{control}' ran", ShellMode.Writable, refused: refused);
+        var result = await RunAsync($"Get-Content '{env}'; Set-Content '{env}' changed; Set-Content '{control}' ran", ShellMode.Writable, cancellationToken, refused: refused);
 
         // Assert
         // As with folders, the sandbox refuses the command where the backend can't deny the file.
@@ -492,10 +482,10 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsUnconfined_CanReachFilesOutsideTheWorkingFolder()
+    public async Task Run_WindowsUnconfined_CanReachFilesOutsideTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync($"Get-Content '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined);
+        var result = await RunAsync($"Get-Content '{Path.Combine(_outsideFolder.Root, "secret.txt")}'", ShellMode.Unconfined, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -504,15 +494,15 @@ internal sealed class MxcShellSandboxTests : IDisposable
 
     [Test]
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
-    public async Task Run_WindowsCommandThatOutlivesTheTimeout_IsStopped()
+    public async Task Run_WindowsCommandThatOutlivesTheTimeout_IsStopped(CancellationToken cancellationToken)
     {
         // Arrange
         var ready = Path.Combine(_root.Root, "ready.txt");
 
         // Act
-        var run = RunAsync($"Set-Content '{ready}' ready; Start-Sleep -Seconds 30", ShellMode.Writable, timeoutSeconds: 1);
+        var run = RunAsync($"Set-Content '{ready}' ready; Start-Sleep -Seconds 30", ShellMode.Writable, cancellationToken, timeoutSeconds: 1);
         await WaitForFileAsync(ready);
-        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
+        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1), cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -529,23 +519,22 @@ internal sealed class MxcShellSandboxTests : IDisposable
         }
     }
 
-    private async Task<ToolResult> RunAsync(string command, ShellMode mode, IShellSandbox? sandbox = null, int timeoutSeconds = 30, IReadOnlyList<string>? readFolders = null, RefusedPaths? refused = null)
+    private async Task<ToolResult> RunAsync(string command, ShellMode mode, CancellationToken cancellationToken, IShellSandbox? sandbox = null, int timeoutSeconds = 30, IReadOnlyList<string>? readFolders = null, RefusedPaths? refused = null)
     {
         var shell = ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false);
         using var background = new BackgroundShells(_time);
         var tool = new ShellTool(shell, sandbox ?? SandboxSupport.Shared, _scratchFolder.Root, background, _time);
-        var ct = TestContext.Current!.Execution.CancellationToken;
         var context = _root.Context.WithShell(mode).WithShellReadFolders(readFolders ?? []).WithRefused(refused ?? RefusedPaths.None);
         var args = TempRoot.Args(new { command, timeout_seconds = timeoutSeconds });
         if (!OperatingSystem.IsWindows())
         {
-            return await tool.ExecuteAsync(args, context, ct);
+            return await tool.ExecuteAsync(args, context, cancellationToken);
         }
 
-        await WindowsContainers.WaitAsync(ct);
+        await WindowsContainers.WaitAsync(cancellationToken);
         try
         {
-            return await tool.ExecuteAsync(args, context, ct);
+            return await tool.ExecuteAsync(args, context, cancellationToken);
         }
         finally
         {

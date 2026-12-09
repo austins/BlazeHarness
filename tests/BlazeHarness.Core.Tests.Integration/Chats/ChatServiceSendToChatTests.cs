@@ -40,7 +40,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     }
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await _providers.SaveAsync(
             new ProviderConfig
@@ -51,7 +51,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
                 Models = [new ModelConfig { Id = "m", ContextWindow = 8000, MaxOutputTokens = 1000 }],
             },
             null,
-            TestContext.Current!.Execution.CancellationToken);
+            cancellationToken);
     }
 
     public ValueTask DisposeAsync()
@@ -72,10 +72,10 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     }
 
     [Test]
-    public async Task ResolveSendToChat_ReferenceOrExactTitle_FindsTheChat()
+    public async Task ResolveSendToChat_ReferenceOrExactTitle_FindsTheChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
 
         // Act
         var byReference = _sut.ResolveSendToChat(source.Id, ChatReferenceOf(destination.Id), null, "go");
@@ -90,7 +90,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task ResolveSendToChat_SameTitleTwice_ListsTheCandidates(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, _) = await TwoChatsAsync();
+        var (source, _) = await TwoChatsAsync(cancellationToken);
         var twin = await _sut.CreateAsync(cancellationToken: cancellationToken);
         await _store.RenameAsync(twin.Id, "Story 2", cancellationToken);
 
@@ -104,10 +104,10 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     }
 
     [Test]
-    public async Task ResolveSendToChat_OwnChatOrUnknownChat_IsRefused()
+    public async Task ResolveSendToChat_OwnChatOrUnknownChat_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, _) = await TwoChatsAsync();
+        var (source, _) = await TwoChatsAsync(cancellationToken);
 
         // Act
         var self = _sut.ResolveSendToChat(source.Id, ChatReferenceOf(source.Id), null, "go");
@@ -162,7 +162,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task SendToChatAsync_IdleChat_StartsATurnWithTheAttributedMessage(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
         var plan = Plan(destination.Id);
 
         // Act
@@ -243,7 +243,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task SendToChatAsync_MessageThatAlreadyPassedThroughThreeChats_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
         var chat = (await _sut.OpenAsync(source.Id, cancellationToken))!;
         await _sut.SendToChatAsync(source.Id, chat, Plan(destination.Id) with { Message = "one" }, cancellationToken);
         var destinationChat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
@@ -272,7 +272,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task SendToChatAsync_ReplayedLog_KeepsTheSource(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
         await _sut.SendToChatAsync(source.Id, (await _sut.OpenAsync(source.Id, cancellationToken))!, Plan(destination.Id), cancellationToken);
         var chat = (await _sut.OpenAsync(destination.Id, cancellationToken))!;
         await WaitForAsync(() => !chat.IsReplying && chat.Entries.Any(e => e.Role == ChatRole.Assistant));
@@ -305,7 +305,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task SendToChatAsync_SenderWithANegativeHopCountInItsLog_CountsFromZero(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
         var crafted = new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "do it", null, UserMessageOrigin.FromChat, new ChatSource("other", "Boss", -1000));
         await _store.GetLog(source.Id).AppendAsync([crafted], cancellationToken);
 #pragma warning disable IDISP001 // The fixture disposes every service it creates.
@@ -327,7 +327,7 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     public async Task SendToChatAsync_SenderWithoutATitle_IsNamedByItsReference(CancellationToken cancellationToken)
     {
         // Arrange
-        var (source, destination) = await TwoChatsAsync();
+        var (source, destination) = await TwoChatsAsync(cancellationToken);
         await _store.RenameAsync(source.Id, "  ", cancellationToken);
 
         // Act
@@ -470,13 +470,12 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
         return service;
     }
 
-    private async Task<(ChatInfo Source, ChatInfo Destination)> TwoChatsAsync()
+    private async Task<(ChatInfo Source, ChatInfo Destination)> TwoChatsAsync(CancellationToken cancellationToken)
     {
-        var ct = TestContext.Current!.Execution.CancellationToken;
-        var source = await _sut.CreateAsync(cancellationToken: ct);
-        await _store.RenameAsync(source.Id, "Story 1", ct);
-        var destination = await _sut.CreateAsync(cancellationToken: ct);
-        await _store.RenameAsync(destination.Id, "Story 2", ct);
+        var source = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _store.RenameAsync(source.Id, "Story 1", cancellationToken);
+        var destination = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _store.RenameAsync(destination.Id, "Story 2", cancellationToken);
         return (_store.Find(source.Id)!, _store.Find(destination.Id)!);
     }
 }

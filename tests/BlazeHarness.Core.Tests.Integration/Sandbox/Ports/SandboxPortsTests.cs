@@ -45,7 +45,7 @@ internal sealed class SandboxPortsTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(CanForward))]
-    public async Task ExecuteAsync_ServerInABackgroundCommand_IsReachedFromThisComputerAndFromLaterCommands()
+    public async Task ExecuteAsync_ServerInABackgroundCommand_IsReachedFromThisComputerAndFromLaterCommands(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("hello.txt", "from the sandbox");
@@ -53,9 +53,9 @@ internal sealed class SandboxPortsTests : IDisposable
         var url = string.Create(CultureInfo.InvariantCulture, $"http://127.0.0.1:{port}/hello.txt");
 
         // Act
-        var started = await RunAsync(string.Create(CultureInfo.InvariantCulture, $"python3 -m http.server {port} --bind 127.0.0.1"), background: true);
-        var fromHost = await GetAsync(url);
-        var fromSandbox = await RunAsync($"curl -sS --max-time 5 {url}", background: false);
+        var started = await RunAsync(string.Create(CultureInfo.InvariantCulture, $"python3 -m http.server {port} --bind 127.0.0.1"), background: true, cancellationToken);
+        var fromHost = await GetAsync(url, cancellationToken);
+        var fromSandbox = await RunAsync($"curl -sS --max-time 5 {url}", background: false, cancellationToken);
 
         // Assert
         await Assert.That(started.IsError).IsFalse().Because(started.Output);
@@ -71,10 +71,10 @@ internal sealed class SandboxPortsTests : IDisposable
         return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
-    private static async Task<string> GetAsync(string url)
+    private static async Task<string> GetAsync(string url, CancellationToken cancellationToken)
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         giveUp.CancelAfter(TestTimeouts.Default);
         while (true)
         {
@@ -91,11 +91,11 @@ internal sealed class SandboxPortsTests : IDisposable
         }
     }
 
-    private async Task<ToolResult> RunAsync(string command, bool background)
+    private async Task<ToolResult> RunAsync(string command, bool background, CancellationToken cancellationToken)
     {
         return await _shell.ExecuteAsync(
             TempRoot.Args(new { command, background, timeout_seconds = 60 }),
             _root.Context.WithShell(ShellMode.Writable),
-            TestContext.Current!.Execution.CancellationToken);
+            cancellationToken);
     }
 }

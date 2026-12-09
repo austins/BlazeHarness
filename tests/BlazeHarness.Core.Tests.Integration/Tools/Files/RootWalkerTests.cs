@@ -13,7 +13,7 @@ internal sealed class RootWalkerTests : IDisposable
     }
 
     [Test]
-    public async Task Walk_Recursive_ListsFoldersBeforeTheirContentsSortedByName()
+    public async Task Walk_Recursive_ListsFoldersBeforeTheirContentsSortedByName(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("b/z.txt", "x");
@@ -21,28 +21,28 @@ internal sealed class RootWalkerTests : IDisposable
         _root.Write("a.txt", "x");
 
         // Act
-        var result = Walk(_root.Root, recursive: true, respectIgnore: true);
+        var result = Walk(_root.Root, recursive: true, respectIgnore: true, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEquivalentTo(["a.txt", "b", "b/a.txt", "b/z.txt"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task Walk_NotRecursive_ListsOnlyTheStartFolder()
+    public async Task Walk_NotRecursive_ListsOnlyTheStartFolder(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("b/a.txt", "x");
         _root.Write("a.txt", "x");
 
         // Act
-        var result = Walk(_root.Root, recursive: false, respectIgnore: true);
+        var result = Walk(_root.Root, recursive: false, respectIgnore: true, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEquivalentTo(["a.txt", "b"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task Walk_StartBelowTheRoot_AppliesTheIgnoreFilesAboveIt()
+    public async Task Walk_StartBelowTheRoot_AppliesTheIgnoreFilesAboveIt(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".gitignore", "*.log\n");
@@ -50,14 +50,14 @@ internal sealed class RootWalkerTests : IDisposable
         _root.Write("src/app.cs", "x");
 
         // Act
-        var result = Walk(Path.Combine(_root.Root, "src"), recursive: true, respectIgnore: true);
+        var result = Walk(Path.Combine(_root.Root, "src"), recursive: true, respectIgnore: true, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEquivalentTo(["src/app.cs"]);
     }
 
     [Test]
-    public async Task Walk_IgnoreFilesNotRespected_ListsIgnoredEntriesButNotGit()
+    public async Task Walk_IgnoreFilesNotRespected_ListsIgnoredEntriesButNotGit(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".gitignore", "*.log\n");
@@ -65,14 +65,14 @@ internal sealed class RootWalkerTests : IDisposable
         _root.Write("app.log", "x");
 
         // Act
-        var result = Walk(_root.Root, recursive: true, respectIgnore: false);
+        var result = Walk(_root.Root, recursive: true, respectIgnore: false, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEquivalentTo([".gitignore", "app.log"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task Walk_NestedIgnoreFile_AppliesOnlyInsideItsFolder()
+    public async Task Walk_NestedIgnoreFile_AppliesOnlyInsideItsFolder(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a/.gitignore", "gen.cs\n");
@@ -80,7 +80,7 @@ internal sealed class RootWalkerTests : IDisposable
         _root.Write("b/gen.cs", "x");
 
         // Act
-        var result = Walk(_root.Root, recursive: true, respectIgnore: true);
+        var result = Walk(_root.Root, recursive: true, respectIgnore: true, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEquivalentTo(["a", "a/.gitignore", "b", "b/gen.cs"], CollectionOrdering.Matching);
@@ -102,8 +102,8 @@ internal sealed class RootWalkerTests : IDisposable
         await Assert.That(entries[0].IsLink).IsTrue();
     }
 
-    private List<string> Walk(string start, bool recursive, bool respectIgnore)
+    private List<string> Walk(string start, bool recursive, bool respectIgnore, CancellationToken cancellationToken)
     {
-        return [.. RootWalker.Walk(_root.Context, start, recursive, respectIgnore, TestContext.Current!.Execution.CancellationToken).Select(e => e.RelativePath)];
+        return [.. RootWalker.Walk(_root.Context, start, recursive, respectIgnore, cancellationToken).Select(e => e.RelativePath)];
     }
 }

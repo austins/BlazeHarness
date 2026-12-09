@@ -32,9 +32,9 @@ internal sealed class McpManagerOfferTests : IAsyncDisposable
     }
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        await _file.SaveAsync(Config, TestContext.Current!.Execution.CancellationToken);
+        await _file.SaveAsync(Config, cancellationToken);
         Serve("s", Tool("only"));
         Serve("b", Tool("ping"), Tool("secret"), Tool("create_report", "Builds a quarterly report."));
         Serve("l", Tool("send_email", "Sends an email message."), Tool("list_inbox", "Lists the inbox."));

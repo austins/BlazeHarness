@@ -13,15 +13,16 @@ namespace BlazeHarness.Web.Tests.E2E;
 /// The launch token works once, so a shared app could not serve parallel tests. The browser is shared and each test
 /// gets its own context, so cookies never leak between tests.
 /// </remarks>
-#pragma warning disable CA1001, IDISP006, TUnit0023 // The fields are disposed by DisposeAsyncCore, which the [After(Test)] DisposeAsync calls; the analyzers do not follow that virtual call.
-internal abstract class TestBase
+internal abstract class TestBase : IAsyncDisposable
 {
     protected const string ProviderName = "Fake Provider";
     private const string ModelId = "fake-model";
 
     private readonly TempFolder _home = new("bh-e2e-");
+#pragma warning disable TUnit0023 // Disposed in DisposeAsyncCore, which the analyzer does not follow from DisposeAsync.
     private readonly FakeOpenAiServer _provider;
     private AppFactory? _factory;
+#pragma warning restore TUnit0023
     private IBrowserContext? _context;
 
     protected TestBase()
@@ -36,7 +37,7 @@ internal abstract class TestBase
     protected AppFactory Factory => _factory!;
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         var providers = new ProvidersDocument
         {
@@ -56,8 +57,8 @@ internal abstract class TestBase
             DefaultProviderId = "fake",
             DefaultModelId = ModelId,
         };
-        await File.WriteAllTextAsync(_home.Combine("providers.json"), JsonSerializer.Serialize(providers, JsonDefaults.Options), TestContext.Current!.Execution.CancellationToken);
-        await File.WriteAllTextAsync(_home.Combine("config.json"), JsonSerializer.Serialize(config, JsonDefaults.Options), TestContext.Current.Execution.CancellationToken);
+        await File.WriteAllTextAsync(_home.Combine("providers.json"), JsonSerializer.Serialize(providers, JsonDefaults.Options), cancellationToken);
+        await File.WriteAllTextAsync(_home.Combine("config.json"), JsonSerializer.Serialize(config, JsonDefaults.Options), cancellationToken);
 
 #pragma warning disable IDISP003 // Set once per test.
         _factory = new AppFactory(_home.Root);
@@ -67,10 +68,11 @@ internal abstract class TestBase
 #pragma warning restore IDISP003
     }
 
-    [After(Test)]
-    public async Task DisposeAsync()
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
     {
         await DisposeAsyncCore();
+        GC.SuppressFinalize(this);
     }
 
     protected static ILocatorAssertions Expect(ILocator locator)
@@ -84,23 +86,33 @@ internal abstract class TestBase
         return $$"""{"id":"1","object":"chat.completion.chunk","model":"fake-model","choices":[{"index":0,"delta":{{delta}},"finish_reason":{{finish}}}]}""";
     }
 
+    /// <summary>Close the page context and release the app, provider and folders.</summary>
+    /// <returns>A task that completes when everything is released.</returns>
     protected virtual async ValueTask DisposeAsyncCore()
     {
-        await Page.CloseAsync();
-
-        if (_context is not null)
+        try
         {
-            await _context.CloseAsync();
+            if (_context is not null)
+            {
+                await _context.CloseAsync();
+            }
         }
-
-        if (_factory is not null)
+        finally
         {
-            await _factory.DisposeAsync();
+            try
+            {
+                if (_factory is not null)
+                {
+                    await _factory.DisposeAsync();
+                }
+            }
+            finally
+            {
+                _provider.Dispose();
+                ProjectFolder.Dispose();
+                _home.Dispose();
+            }
         }
-
-        _provider.Dispose();
-        ProjectFolder.Dispose();
-        _home.Dispose();
     }
 
     /// <summary>Open the app and wait for the Blazor circuit.</summary>

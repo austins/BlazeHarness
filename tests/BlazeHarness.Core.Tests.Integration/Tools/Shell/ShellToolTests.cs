@@ -35,10 +35,10 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_SuccessfulCommand_ReturnsOutputAndExitCode()
+    public async Task ExecuteAsync_SuccessfulCommand_ReturnsOutputAndExitCode(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { command = "echo hello" });
+        var result = await RunAsync(new { command = "echo hello" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("hello\n[exit code 0]"));
@@ -46,10 +46,10 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_FailingCommand_ReturnsAnErrorWithTheExitCode()
+    public async Task ExecuteAsync_FailingCommand_ReturnsAnErrorWithTheExitCode(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { command = "echo oops >&2; exit 3" });
+        var result = await RunAsync(new { command = "echo oops >&2; exit 3" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Error("oops\n[exit code 3]"));
@@ -57,13 +57,13 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_Command_RunsInTheWorkingFolder()
+    public async Task ExecuteAsync_Command_RunsInTheWorkingFolder(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("marker.txt", "x");
 
         // Act
-        var result = await RunAsync(new { command = "pwd; ls" });
+        var result = await RunAsync(new { command = "pwd; ls" }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains(_root.Root).And.Contains("marker.txt");
@@ -71,10 +71,10 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_CommandThatReadsInput_SeesEndOfInputInsteadOfWaiting()
+    public async Task ExecuteAsync_CommandThatReadsInput_SeesEndOfInputInsteadOfWaiting(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { command = "cat; echo done" });
+        var result = await RunAsync(new { command = "cat; echo done" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("done\n[exit code 0]"));
@@ -82,15 +82,15 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_LongRunningCommand_StopsAtTheTimeoutAndKeepsOutputSoFar()
+    public async Task ExecuteAsync_LongRunningCommand_StopsAtTheTimeoutAndKeepsOutputSoFar(CancellationToken cancellationToken)
     {
         // Arrange
         var ready = Path.Combine(_root.Root, "ready.txt");
 
         // Act
-        var run = RunAsync(new { command = $"echo started; echo ready > '{ready}'; sleep 30", timeout_seconds = 1 });
+        var run = RunAsync(new { command = $"echo started; echo ready > '{ready}'; sleep 30", timeout_seconds = 1 }, cancellationToken);
         await WaitForFileAsync(ready);
-        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
+        var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1), cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -99,7 +99,7 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_Cancelled_KillsTheWholeProcessTree()
+    public async Task ExecuteAsync_Cancelled_KillsTheWholeProcessTree(CancellationToken cancellationToken)
     {
         // Arrange
         var ready = Path.Combine(_root.Root, "ready.txt");
@@ -107,7 +107,7 @@ internal sealed class ShellToolTests : IDisposable
 
         // Act
         // The clock never advances, so the grace period for output can't end: the call only returns when the child that holds the output pipe is gone.
-        var act = async () => { await RunUntilCancelledAsync(command, ready); };
+        var act = async () => { await RunUntilCancelledAsync(command, ready, cancellationToken); };
 
         // Assert
         await Assert.That(act).Throws<OperationCanceledException>();
@@ -115,10 +115,10 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_HugeOutput_KeepsTheStartAndTheEnd()
+    public async Task ExecuteAsync_HugeOutput_KeepsTheStartAndTheEnd(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { command = "seq 1 100000" });
+        var result = await RunAsync(new { command = "seq 1 100000" }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Length).IsLessThan(ToolSet.MaxOutputCharacters);
@@ -127,10 +127,10 @@ internal sealed class ShellToolTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_TimeoutOutOfRange_Throws()
+    public async Task ExecuteAsync_TimeoutOutOfRange_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = async () => { await RunAsync(new { command = "true", timeout_seconds = 100000 }); };
+        var act = async () => { await RunAsync(new { command = "true", timeout_seconds = 100000 }, cancellationToken); };
 
         // Assert
         await Assert.That(act).Throws<ToolArgumentException>();
@@ -200,17 +200,17 @@ internal sealed class ShellToolTests : IDisposable
         }
     }
 
-    private async Task<ToolResult> RunUntilCancelledAsync(string command, string readyFile)
+    private async Task<ToolResult> RunUntilCancelledAsync(string command, string readyFile, CancellationToken cancellationToken)
     {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var run = _sut.ExecuteAsync(TempRoot.Args(new { command }), Context, cts.Token);
         await WaitForFileAsync(readyFile);
         await cts.CancelAsync();
         return await run.Bounded();
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), Context, cancellationToken);
     }
 }

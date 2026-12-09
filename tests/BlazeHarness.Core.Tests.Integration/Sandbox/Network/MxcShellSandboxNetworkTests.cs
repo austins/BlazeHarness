@@ -30,13 +30,13 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_WithGate_AsksTheGateForTheHostAndExplainsTheRefusal()
+    public async Task Run_WithGate_AsksTheGateForTheHostAndExplainsTheRefusal(CancellationToken cancellationToken)
     {
         // Arrange
         var gate = new RefusingGate();
 
         // Act
-        var result = await RunAsync("curl -s -m 20 http://example.com/ ; echo rc=$?", gate);
+        var result = await RunAsync("curl -s -m 20 http://example.com/ ; echo rc=$?", gate, cancellationToken);
 
         // Assert
         await Assert.That(gate.GetHosts()).Contains("example.com");
@@ -45,13 +45,13 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_WithGate_RefusesAConnectionThatSkipsTheProxy()
+    public async Task Run_WithGate_RefusesAConnectionThatSkipsTheProxy(CancellationToken cancellationToken)
     {
         // Arrange
         var gate = new RefusingGate();
 
         // Act
-        var result = await RunAsync("curl -s --noproxy '*' -m 5 http://1.1.1.1/ ; echo rc=$?", gate);
+        var result = await RunAsync("curl -s --noproxy '*' -m 5 http://1.1.1.1/ ; echo rc=$?", gate, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Matches("rc=(28|7)");
@@ -60,7 +60,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
 
     [Test]
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
-    public async Task Run_WithGate_RefusesADirectConnectionToHostLoopback()
+    public async Task Run_WithGate_RefusesADirectConnectionToHostLoopback(CancellationToken cancellationToken)
     {
         // Arrange
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -69,7 +69,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
         var gate = new RefusingGate();
 
         // Act
-        var result = await RunAsync(string.Create(CultureInfo.InvariantCulture, $"curl -s --noproxy '*' -m 2 http://127.0.0.1:{port}/ ; echo rc=$?"), gate);
+        var result = await RunAsync(string.Create(CultureInfo.InvariantCulture, $"curl -s --noproxy '*' -m 2 http://127.0.0.1:{port}/ ; echo rc=$?"), gate, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Matches("rc=(28|7)");
@@ -79,7 +79,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
 
     [Test]
     [SkipUnless("Needs Linux with the sandbox's private network namespace.", nameof(IsAvailableOnLinux))]
-    public async Task Run_WithGate_StillReachesAServerOnItsOwnLoopback()
+    public async Task Run_WithGate_StillReachesAServerOnItsOwnLoopback(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("index.html", "hi");
@@ -110,7 +110,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
             """;
 
         // Act
-        var result = await RunAsync(Command, gate);
+        var result = await RunAsync(Command, gate, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse().Because(result.Output);
@@ -118,7 +118,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
         await Assert.That(gate.GetHosts()).IsEmpty();
     }
 
-    private async Task<BlazeHarness.Core.Tools.ToolResult> RunAsync(string command, INetworkGate gate)
+    private async Task<BlazeHarness.Core.Tools.ToolResult> RunAsync(string command, INetworkGate gate, CancellationToken cancellationToken)
     {
         var shell = ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false);
         using var scratch = new TempFolder("bh-scratch-");
@@ -127,7 +127,7 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
         return await tool.ExecuteAsync(
             TempRoot.Args(new { command, timeout_seconds = 60 }),
             _root.Context.WithShell(ShellMode.Writable).WithNetwork(gate),
-            TestContext.Current!.Execution.CancellationToken);
+            cancellationToken);
     }
 
     private sealed class RefusingGate : INetworkGate

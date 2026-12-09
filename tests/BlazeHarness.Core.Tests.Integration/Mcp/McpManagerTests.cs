@@ -37,9 +37,9 @@ internal sealed class McpManagerTests : IAsyncDisposable
     }
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
-        await _file.SaveAsync(Two, TestContext.Current!.Execution.CancellationToken);
+        await _file.SaveAsync(Two, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -434,7 +434,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
         _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => connecting.Task);
 #pragma warning restore VSTHRD003
         var pending = _sut.ToolsAsync(["alpha"], cancellationToken);
-        await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting);
+        await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting, cancellationToken);
         await _file.SaveAsync("""{"mcpServers": {"beta": {"command": "b"}}}""", cancellationToken);
         var reconciling = _sut.ReconcileAsync();
 
@@ -458,7 +458,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
         _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => connecting.Task);
 #pragma warning restore VSTHRD003
         var pending = _sut.ToolsAsync(["alpha"], cancellationToken);
-        await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting);
+        await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting, cancellationToken);
         await _sut.DisposeAsync();
 
         // Act
@@ -581,10 +581,10 @@ internal sealed class McpManagerTests : IAsyncDisposable
         await Assert.That(enabled).IsEqualTo(expected);
     }
 
-    private static async Task WaitUntilAsync(Func<bool> condition)
+    private static async Task WaitUntilAsync(Func<bool> condition, CancellationToken cancellationToken)
     {
         // A state change is raised from the manager's own work, so yield to it instead of sleeping.
-        using var bound = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         bound.CancelAfter(TestTimeouts.Default);
         while (!condition())
         {

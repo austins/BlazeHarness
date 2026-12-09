@@ -9,7 +9,7 @@ namespace BlazeHarness.Core.Tests.Unit.Web.Content.Office;
 internal sealed class WordTextReaderTests
 {
     [Test]
-    public async Task Read_HeadingStyle_BecomesMarkdownHeading()
+    public async Task Read_HeadingStyle_BecomesMarkdownHeading(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word(
@@ -17,7 +17,7 @@ internal sealed class WordTextReaderTests
             new Dictionary<string, string> { ["Heading1"] = "heading 1", ["Heading2"] = "Heading 2" });
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("# Intro\n\nBody text\n\n## Sub");
@@ -25,72 +25,72 @@ internal sealed class WordTextReaderTests
     }
 
     [Test]
-    public async Task Read_LocalizedStyleWithOutlineLevel_UsesTheOutlineLevel()
+    public async Task Read_LocalizedStyleWithOutlineLevel_UsesTheOutlineLevel(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("Kapitel", "Custom", outlineLevel: 1)]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("## Kapitel");
     }
 
     [Test]
-    public async Task Read_ListItems_AreBulletsWithIndent()
+    public async Task Read_ListItems_AreBulletsWithIndent(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("One", listLevel: 0), OfficeFiles.Paragraph("Nested", listLevel: 1), OfficeFiles.Paragraph("After")]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("- One\n  - Nested\n\nAfter");
     }
 
     [Test]
-    public async Task Read_Table_BecomesMarkdownTable()
+    public async Task Read_Table_BecomesMarkdownTable(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.WordTable(["Name", "Age"], ["Ann", "30"])]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("| Name | Age |\n| --- | --- |\n| Ann | 30 |");
     }
 
     [Test]
-    public async Task Read_EmptyParagraphs_AreSkipped()
+    public async Task Read_EmptyParagraphs_AreSkipped(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("  "), OfficeFiles.Paragraph("Text")]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("Text");
     }
 
     [Test]
-    public async Task Read_TitleStyle_IsAHeadingOne()
+    public async Task Read_TitleStyle_IsAHeadingOne(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.Paragraph("My report", "Title")], new Dictionary<string, string> { ["Title"] = "Title" });
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("# My report");
     }
 
     [Test]
-    public async Task Read_ContentControl_IsReadThrough()
+    public async Task Read_ContentControl_IsReadThrough(CancellationToken cancellationToken)
     {
         // Arrange
 #pragma warning disable S3220 // The SDK's element constructors take params children; the IEnumerable overload it reports is not the intended call.
@@ -98,27 +98,27 @@ internal sealed class WordTextReaderTests
 #pragma warning restore S3220
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("Inside a control");
     }
 
     [Test]
-    public async Task Read_TabAndBreak_BecomeTabAndSpace()
+    public async Task Read_TabAndBreak_BecomeTabAndSpace(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([OfficeFiles.RawParagraph(new W.Run(new W.Text("a"), new W.TabChar(), new W.Text("b"), new W.Break(), new W.Text("c")))]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("a\tb c");
     }
 
     [Test]
-    public async Task Read_AlternateContent_IsNotRepeatedFromItsFallback()
+    public async Task Read_AlternateContent_IsNotRepeatedFromItsFallback(CancellationToken cancellationToken)
     {
         // Arrange
         var content = new AlternateContent(
@@ -129,14 +129,14 @@ internal sealed class WordTextReaderTests
         var file = OfficeFiles.Word([OfficeFiles.RawParagraph(content)]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEqualTo("choice");
     }
 
     [Test]
-    public async Task Read_TableCellWithSeveralParagraphs_JoinsThemWithASpace()
+    public async Task Read_TableCellWithSeveralParagraphs_JoinsThemWithASpace(CancellationToken cancellationToken)
     {
         // Arrange
         var cell = new W.TableCell(OfficeFiles.Paragraph("one"), OfficeFiles.Paragraph("two"));
@@ -145,31 +145,31 @@ internal sealed class WordTextReaderTests
 #pragma warning restore S3220
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).Contains("| one two | x |");
     }
 
     [Test]
-    public async Task Read_Document_WithoutABody_WritesNothing()
+    public async Task Read_Document_WithoutABody_WritesNothing(CancellationToken cancellationToken)
     {
         // Arrange
         var file = OfficeFiles.Word([]);
 
         // Act
-        var output = Read(file);
+        var output = Read(file, cancellationToken);
 
         // Assert
         await Assert.That(output.ToString()).IsEmpty();
     }
 
-    private static OfficeTextBuilder Read(byte[] file)
+    private static OfficeTextBuilder Read(byte[] file, CancellationToken cancellationToken)
     {
         using var stream = new MemoryStream(file);
         using var document = WordprocessingDocument.Open(stream, false);
         var output = new OfficeTextBuilder();
-        WordTextReader.Read(document, output, TestContext.Current!.Execution.CancellationToken);
+        WordTextReader.Read(document, output, cancellationToken);
         return output;
     }
 }

@@ -6,8 +6,8 @@ namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
 internal sealed class ProcessRunnerTests : IDisposable
 {
-    private readonly CancellationTokenSource _cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
     private readonly TempFolder _temp = new("bh-proc-");
+    private CancellationTokenSource _cts = new();
 
     public ProcessRunnerTests()
     {
@@ -15,6 +15,13 @@ internal sealed class ProcessRunnerTests : IDisposable
     }
 
     public static bool IsWindows => OperatingSystem.IsWindows();
+
+    [Before(Test)]
+    public void LinkCancellation(CancellationToken cancellationToken)
+    {
+        _cts.Dispose();
+        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+    }
 
     public void Dispose()
     {

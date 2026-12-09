@@ -39,10 +39,10 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_BackgroundCommandThatEndsRightAway_ReturnsItsOutputAndExitCode()
+    public async Task ExecuteAsync_BackgroundCommandThatEndsRightAway_ReturnsItsOutputAndExitCode(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunShellAsync(new { command = "echo hello; exit 3", background = true });
+        var result = await RunShellAsync(new { command = "echo hello; exit 3", background = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -53,10 +53,10 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_BackgroundCommandThatKeepsRunning_ReturnsTheIdAndTheTimeLimit()
+    public async Task ExecuteAsync_BackgroundCommandThatKeepsRunning_ReturnsTheIdAndTheTimeLimit(CancellationToken cancellationToken)
     {
         // Act
-        var result = await StartSleepAsync(timeoutSeconds: 120);
+        var result = await StartSleepAsync(cancellationToken, timeoutSeconds: 120);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -66,23 +66,23 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithoutForwarding_WarnsThatItsPortsAreNotReachable()
+    public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithoutForwarding_WarnsThatItsPortsAreNotReachable(CancellationToken cancellationToken)
     {
         // Act
-        var result = await StartInFakeSandboxAsync();
+        var result = await StartInFakeSandboxAsync(cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("own network").And.Contains("Unrestricted");
     }
 
     [Test]
-    public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithForwarding_SaysItsPortsAreForwarded()
+    public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithForwarding_SaysItsPortsAreForwarded(CancellationToken cancellationToken)
     {
         // Arrange
         _background.Ports = new SandboxPorts(new ForwardingTools("nsenter", "socat"), _time, Mock.Logger<SandboxPorts>());
 
         // Act
-        var result = await StartInFakeSandboxAsync();
+        var result = await StartInFakeSandboxAsync(cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("forwarded to localhost").And.DoesNotContain("own network");
@@ -90,14 +90,14 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_BackgroundCommandPastItsTimeLimit_IsStoppedAndReportedAsTimedOut()
+    public async Task ExecuteAsync_BackgroundCommandPastItsTimeLimit_IsStoppedAndReportedAsTimedOut(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync(timeoutSeconds: 10);
+        await StartSleepAsync(cancellationToken, timeoutSeconds: 10);
         var job = _background.Find("bg1")!;
 
         // Act
-        await _time.AdvanceUntilAsync(EndAsync(job), Step);
+        await _time.AdvanceUntilAsync(EndAsync(job), Step, cancellationToken);
 
         // Assert
         var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
@@ -107,10 +107,10 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_BackgroundWithTimeoutOutOfRange_Throws()
+    public async Task ExecuteAsync_BackgroundWithTimeoutOutOfRange_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = async () => { await RunShellAsync(new { command = "true", background = true, timeout_seconds = 100000 }); };
+        var act = async () => { await RunShellAsync(new { command = "true", background = true, timeout_seconds = 100000 }, cancellationToken); };
 
         // Assert
         await Assert.That(act).Throws<ToolArgumentException>();
@@ -118,16 +118,16 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_BackgroundWhenTheLimitIsReached_RefusesToStartAnother()
+    public async Task ExecuteAsync_BackgroundWhenTheLimitIsReached_RefusesToStartAnother(CancellationToken cancellationToken)
     {
         // Arrange
         for (var i = 0; i < BackgroundShells.MaxRunning; i++)
         {
-            await StartSleepAsync();
+            await StartSleepAsync(cancellationToken);
         }
 
         // Act
-        var result = await RunShellAsync(new { command = "true", background = true });
+        var result = await RunShellAsync(new { command = "true", background = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -137,15 +137,15 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task Dispose_WithRunningCommand_StopsIt()
+    public async Task Dispose_WithRunningCommand_StopsIt(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync();
+        await StartSleepAsync(cancellationToken);
         var job = _background.Find("bg1")!;
 
         // Act
         _background.Dispose();
-        await _time.AdvanceUntilAsync(EndAsync(job), Step);
+        await _time.AdvanceUntilAsync(EndAsync(job), Step, cancellationToken);
 
         // Assert
         var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
@@ -154,13 +154,13 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task Start_AfterDispose_RunsNothing()
+    public async Task Start_AfterDispose_RunsNothing(CancellationToken cancellationToken)
     {
         // Arrange
         _background.Dispose();
 
         // Act
-        var result = await RunShellAsync(new { command = "sleep 300", background = true });
+        var result = await RunShellAsync(new { command = "sleep 300", background = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -170,10 +170,10 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task Stop_RunningCommand_RaisesChangedWhenItEnds()
+    public async Task Stop_RunningCommand_RaisesChangedWhenItEnds(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync();
+        await StartSleepAsync(cancellationToken);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _background.Changed += (_, _) =>
         {
@@ -185,7 +185,7 @@ internal sealed class BackgroundShellTests : IDisposable
 
         // Act
         var stopped = _background.Stop("bg1");
-        await _time.AdvanceUntilAsync(ended.Task, Step);
+        await _time.AdvanceUntilAsync(ended.Task, Step, cancellationToken);
 
         // Assert
         await Assert.That(stopped).IsTrue();
@@ -195,12 +195,12 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task Start_MoreThanTheKeptLimit_DropsTheOldestFinishedCommands()
+    public async Task Start_MoreThanTheKeptLimit_DropsTheOldestFinishedCommands(CancellationToken cancellationToken)
     {
         // Arrange
         for (var i = 0; i < BackgroundShells.MaxKept + 3; i++)
         {
-            await RunShellAsync(new { command = "true", background = true });
+            await RunShellAsync(new { command = "true", background = true }, cancellationToken);
         }
 
         // Act
@@ -214,13 +214,13 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsList_ShowsStatusAndCommand()
+    public async Task ExecuteAsync_JobsList_ShowsStatusAndCommand(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync();
+        await StartSleepAsync(cancellationToken);
 
         // Act
-        var result = await RunJobsAsync(new { action = "list" });
+        var result = await RunJobsAsync(new { action = "list" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -228,10 +228,10 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_JobsListWithNothingStarted_SaysSo()
+    public async Task ExecuteAsync_JobsListWithNothingStarted_SaysSo(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunJobsAsync(new { action = "list" });
+        var result = await RunJobsAsync(new { action = "list" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("No background commands."));
@@ -239,13 +239,13 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsOutputOfRunningCommand_ReturnsWhatItPrintedSoFar()
+    public async Task ExecuteAsync_JobsOutputOfRunningCommand_ReturnsWhatItPrintedSoFar(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync();
+        await StartSleepAsync(cancellationToken);
 
         // Act
-        var result = await RunJobsAsync(new { action = "output", id = "bg1" });
+        var result = await RunJobsAsync(new { action = "output", id = "bg1" }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("up").And.EndsWith("[bg1: running]");
@@ -253,14 +253,14 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsOutputWithWait_ReturnsWhenTheCommandEnds()
+    public async Task ExecuteAsync_JobsOutputWithWait_ReturnsWhenTheCommandEnds(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync(timeoutSeconds: 20);
+        await StartSleepAsync(cancellationToken, timeoutSeconds: 20);
 
         // Act
-        var run = RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 60 });
-        var result = await _time.AdvanceUntilAsync(run, Step);
+        var run = RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 60 }, cancellationToken);
+        var result = await _time.AdvanceUntilAsync(run, Step, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("20-second time limit");
@@ -268,14 +268,14 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsStop_StopsTheCommandAndReportsIt()
+    public async Task ExecuteAsync_JobsStop_StopsTheCommandAndReportsIt(CancellationToken cancellationToken)
     {
         // Arrange
-        await StartSleepAsync();
+        await StartSleepAsync(cancellationToken);
 
         // Act
-        var run = RunJobsAsync(new { action = "stop", id = "bg1" });
-        var result = await _time.AdvanceUntilAsync(run, Step);
+        var run = RunJobsAsync(new { action = "stop", id = "bg1" }, cancellationToken);
+        var result = await _time.AdvanceUntilAsync(run, Step, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -286,13 +286,13 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsStopOfEndedCommand_SaysItHadEnded()
+    public async Task ExecuteAsync_JobsStopOfEndedCommand_SaysItHadEnded(CancellationToken cancellationToken)
     {
         // Arrange
-        await RunShellAsync(new { command = "true", background = true });
+        await RunShellAsync(new { command = "true", background = true }, cancellationToken);
 
         // Act
-        var result = await RunJobsAsync(new { action = "stop", id = "bg1" });
+        var result = await RunJobsAsync(new { action = "stop", id = "bg1" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -300,10 +300,10 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_JobsUnknownId_ReturnsAnErrorNamingTheKnownIds()
+    public async Task ExecuteAsync_JobsUnknownId_ReturnsAnErrorNamingTheKnownIds(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunJobsAsync(new { action = "stop", id = "bg9" });
+        var result = await RunJobsAsync(new { action = "stop", id = "bg9" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -311,10 +311,10 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_JobsUnknownAction_ReturnsAnError()
+    public async Task ExecuteAsync_JobsUnknownAction_ReturnsAnError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunJobsAsync(new { action = "restart" });
+        var result = await RunJobsAsync(new { action = "restart" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -322,13 +322,13 @@ internal sealed class BackgroundShellTests : IDisposable
 
     [Test]
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
-    public async Task ExecuteAsync_JobsWaitOutOfRange_Throws()
+    public async Task ExecuteAsync_JobsWaitOutOfRange_Throws(CancellationToken cancellationToken)
     {
         // Arrange
-        await RunShellAsync(new { command = "true", background = true });
+        await RunShellAsync(new { command = "true", background = true }, cancellationToken);
 
         // Act
-        var act = async () => { await RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 1000 }); };
+        var act = async () => { await RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 1000 }, cancellationToken); };
 
         // Assert
         await Assert.That(act).Throws<ToolArgumentException>();
@@ -349,25 +349,25 @@ internal sealed class BackgroundShellTests : IDisposable
 #pragma warning restore VSTHRD003
     }
 
-    private async Task<ToolResult> StartInFakeSandboxAsync()
+    private async Task<ToolResult> StartInFakeSandboxAsync(CancellationToken cancellationToken)
     {
         var sandbox = IShellSandbox.Mock();
         var never = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var process = new SilentShellProcess(never);
         sandbox.StartAsync(Any<ShellLaunch>(), Any<CancellationToken>()).Returns(process);
         var sut = new ShellTool(Sh, sandbox.Object, _root.Root, _background, _time);
-        var run = sut.ExecuteAsync(TempRoot.Args(new { command = "server", background = true }), _root.Context.WithShell(ShellMode.Writable), TestContext.Current!.Execution.CancellationToken);
-        var result = await _time.AdvanceUntilAsync(run, Step);
+        var run = sut.ExecuteAsync(TempRoot.Args(new { command = "server", background = true }), _root.Context.WithShell(ShellMode.Writable), cancellationToken);
+        var result = await _time.AdvanceUntilAsync(run, Step, cancellationToken);
         never.SetResult(0);
         return result;
     }
 
-    private async Task<ToolResult> StartSleepAsync(int timeoutSeconds = 3600)
+    private async Task<ToolResult> StartSleepAsync(CancellationToken cancellationToken, int timeoutSeconds = 3600)
     {
         var id = string.Create(CultureInfo.InvariantCulture, $"bg{_background.GetJobs().Count + 1}");
-        var run = RunShellAsync(new { command = "echo up; sleep 300", background = true, timeout_seconds = timeoutSeconds });
+        var run = RunShellAsync(new { command = "echo up; sleep 300", background = true, timeout_seconds = timeoutSeconds }, cancellationToken);
         await WaitForOutputAsync(id);
-        return await _time.AdvanceUntilAsync(run, Step);
+        return await _time.AdvanceUntilAsync(run, Step, cancellationToken);
     }
 
     private async Task WaitForOutputAsync(string id)
@@ -379,14 +379,14 @@ internal sealed class BackgroundShellTests : IDisposable
         }
     }
 
-    private Task<ToolResult> RunShellAsync(object args)
+    private Task<ToolResult> RunShellAsync(object args, CancellationToken cancellationToken)
     {
-        return _shell.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
+        return _shell.ExecuteAsync(TempRoot.Args(args), Context, cancellationToken);
     }
 
-    private Task<ToolResult> RunJobsAsync(object args)
+    private Task<ToolResult> RunJobsAsync(object args, CancellationToken cancellationToken)
     {
-        return _jobs.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
+        return _jobs.ExecuteAsync(TempRoot.Args(args), Context, cancellationToken);
     }
 
     /// <summary>

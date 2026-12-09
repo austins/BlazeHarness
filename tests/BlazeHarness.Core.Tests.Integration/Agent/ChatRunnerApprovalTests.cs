@@ -92,7 +92,7 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
         approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns(ApprovalChoice.Deny);
 
         // Act
-        var events = await RunWriteAsync(root, new PermissionEngine(), approver.Object);
+        var events = await RunWriteAsync(root, new PermissionEngine(), approver.Object, cancellationToken);
 
         // Assert
         var preview = await Assert.That(events.OfType<ToolChangePreview>()).HasSingleItem();
@@ -124,7 +124,7 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
         approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns(ApprovalChoice.Deny);
 
         // Act
-        var events = await RunWriteAsync(root, permissions, approver.Object);
+        var events = await RunWriteAsync(root, permissions, approver.Object, cancellationToken);
 
         // Assert
         await Assert.That(events.OfType<ToolChangePreview>()).IsEmpty();
@@ -133,7 +133,8 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
     private static async Task<List<AgentEvent>> RunWriteAsync(
         string root,
         PermissionEngine permissions,
-        IToolApprover approver)
+        IToolApprover approver,
+        CancellationToken cancellationToken)
     {
         using var client =
             new ScriptedChatClient(
@@ -150,7 +151,7 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
                            tools,
                            approver,
                            permissions,
-                           cancellationToken: TestContext.Current!.Execution.CancellationToken))
+                           cancellationToken: cancellationToken))
         {
             events.Add(item);
         }

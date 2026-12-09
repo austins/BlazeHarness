@@ -161,7 +161,7 @@ internal sealed class ChatFromChatTests
     }
 
     [Test]
-    public async Task QueueFromChat_WhileAQuestionWaits_DoesNotAnswerIt()
+    public async Task QueueFromChat_WhileAQuestionWaits_DoesNotAnswerIt(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", UserQuestion.ToolName, Choice)])
@@ -169,7 +169,7 @@ internal sealed class ChatFromChatTests
             .Enqueue([ScriptedChatClient.Text("got it")]);
         using var sut = Create(client, new ToolSet([new AskUserTool()], new ToolContext(Path.GetTempPath()), TimeProvider.System));
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         var accepted = sut.QueueFromChat("passed along", Sender);
@@ -196,7 +196,7 @@ internal sealed class ChatFromChatTests
         return new ToolSet([read], new ToolContext(Path.GetTempPath()), TimeProvider.System);
     }
 
-    private static async Task WaitUntilWaiting(Chat chat)
+    private static async Task WaitUntilWaiting(Chat chat, CancellationToken cancellationToken)
     {
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(object? sender, EventArgs e)
@@ -211,7 +211,7 @@ internal sealed class ChatFromChatTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         }
         finally
         {

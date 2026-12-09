@@ -16,7 +16,7 @@ internal sealed class ListFilesToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NoArguments_ListsTheTopLevelOnlyWithFoldersMarked()
+    public async Task ExecuteAsync_NoArguments_ListsTheTopLevelOnlyWithFoldersMarked(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("b.txt", "x");
@@ -24,14 +24,14 @@ internal sealed class ListFilesToolTests : IDisposable
         _root.Write("src/deep.cs", "x");
 
         // Act
-        var result = await RunAsync(new { });
+        var result = await RunAsync(new { }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo(["a.txt", "b.txt", "src/"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task ExecuteAsync_PatternWithoutSlash_MatchesAtAnyDepth()
+    public async Task ExecuteAsync_PatternWithoutSlash_MatchesAtAnyDepth(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("Program.cs", "x");
@@ -39,14 +39,14 @@ internal sealed class ListFilesToolTests : IDisposable
         _root.Write("src/readme.md", "x");
 
         // Act
-        var result = await RunAsync(new { pattern = "*.cs" });
+        var result = await RunAsync(new { pattern = "*.cs" }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo(["Program.cs", "src/app/Service.cs"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task ExecuteAsync_PatternWithSlash_IsRelativeToThePath()
+    public async Task ExecuteAsync_PatternWithSlash_IsRelativeToThePath(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("src/a.ts", "x");
@@ -54,14 +54,14 @@ internal sealed class ListFilesToolTests : IDisposable
         _root.Write("other/c.ts", "x");
 
         // Act
-        var result = await RunAsync(new { path = "src", pattern = "inner/*.ts" });
+        var result = await RunAsync(new { path = "src", pattern = "inner/*.ts" }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo(["src/inner/b.ts"]);
     }
 
     [Test]
-    public async Task ExecuteAsync_Gitignore_HidesIgnoredFilesAndFolders()
+    public async Task ExecuteAsync_Gitignore_HidesIgnoredFilesAndFolders(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".gitignore", "bin/\n*.log\n!keep.log\n");
@@ -73,35 +73,35 @@ internal sealed class ListFilesToolTests : IDisposable
         _root.Write("src/generated.cs", "x");
 
         // Act
-        var result = await RunAsync(new { recursive = true });
+        var result = await RunAsync(new { recursive = true }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo([".gitignore", "keep.log", "src/", "src/.gitignore", "src/code.cs"], CollectionOrdering.Matching);
     }
 
     [Test]
-    public async Task ExecuteAsync_IncludeIgnored_ListsThemAgain()
+    public async Task ExecuteAsync_IncludeIgnored_ListsThemAgain(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".gitignore", "bin/\n");
         _root.Write("bin/out.dll", "x");
 
         // Act
-        var result = await RunAsync(new { recursive = true, include_ignored = true });
+        var result = await RunAsync(new { recursive = true, include_ignored = true }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).Contains("bin/out.dll");
     }
 
     [Test]
-    public async Task ExecuteAsync_GitFolder_IsAlwaysSkipped()
+    public async Task ExecuteAsync_GitFolder_IsAlwaysSkipped(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".git/config", "x");
         _root.Write("a.txt", "x");
 
         // Act
-        var result = await RunAsync(new { recursive = true, include_ignored = true });
+        var result = await RunAsync(new { recursive = true, include_ignored = true }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"]);
@@ -138,7 +138,7 @@ internal sealed class ListFilesToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_MoreThanTheLimit_StopsAndSaysSo()
+    public async Task ExecuteAsync_MoreThanTheLimit_StopsAndSaysSo(CancellationToken cancellationToken)
     {
         // Arrange
         for (var i = 0; i < 5; i++)
@@ -147,7 +147,7 @@ internal sealed class ListFilesToolTests : IDisposable
         }
 
         // Act
-        var result = await RunAsync(new { max_results = 3 });
+        var result = await RunAsync(new { max_results = 3 }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).Count().IsEqualTo(4);
@@ -156,14 +156,14 @@ internal sealed class ListFilesToolTests : IDisposable
 
     [Test]
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
-    public async Task ExecuteAsync_SymlinkedFolder_IsListedButNotEntered()
+    public async Task ExecuteAsync_SymlinkedFolder_IsListedButNotEntered(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("real/inner.txt", "x");
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "alias"), Path.Combine(_root.Root, "real"));
 
         // Act
-        var result = await RunAsync(new { recursive = true });
+        var result = await RunAsync(new { recursive = true }, cancellationToken);
 
         // Assert
         await Assert.That(Lines(result)).IsEquivalentTo(["alias/", "real/", "real/inner.txt"], CollectionOrdering.Matching);
@@ -173,26 +173,26 @@ internal sealed class ListFilesToolTests : IDisposable
     [Arguments("empty", "[The folder is empty.]")]
     [Arguments("missing", "does not exist")]
     [Arguments("../outside", "outside the working folder")]
-    public async Task ExecuteAsync_EmptyMissingOrOutside_SaysSo(string path, string message)
+    public async Task ExecuteAsync_EmptyMissingOrOutside_SaysSo(string path, string message, CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateDirectory(Path.Combine(_root.Root, "empty"));
 
         // Act
-        var result = await RunAsync(new { path });
+        var result = await RunAsync(new { path }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains(message);
     }
 
     [Test]
-    public async Task ExecuteAsync_PatternMatchesNothing_SaysSo()
+    public async Task ExecuteAsync_PatternMatchesNothing_SaysSo(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "x");
 
         // Act
-        var result = await RunAsync(new { pattern = "*.zzz" });
+        var result = await RunAsync(new { pattern = "*.zzz" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("[Nothing matches the pattern.]"));
@@ -203,8 +203,8 @@ internal sealed class ListFilesToolTests : IDisposable
         return result.Output.Split('\n');
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }

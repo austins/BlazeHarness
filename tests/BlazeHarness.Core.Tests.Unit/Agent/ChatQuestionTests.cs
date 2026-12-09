@@ -20,13 +20,13 @@ internal sealed class ChatQuestionTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
     [Test]
-    public async Task Answer_OfAWaitingQuestion_SavesASucceededResultAndContinues()
+    public async Task Answer_OfAWaitingQuestion_SavesASucceededResultAndContinues(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
         await Assert.That(sut.IsWaitingForUser).IsTrue();
         await Assert.That(sut.NeedsUser).IsTrue();
 
@@ -45,13 +45,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Answer_SecondAnswerToTheSameQuestion_ReturnsFalseAndKeepsTheFirst()
+    public async Task Answer_SecondAnswerToTheSameQuestion_ReturnsFalseAndKeepsTheFirst(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         var first = sut.Answer("c1", UserAnswer.Chose(["A"]));
@@ -64,13 +64,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Answer_NotOfferedOrTooManyOptions_IsRefusedAndTheQuestionKeepsWaiting()
+    public async Task Answer_NotOfferedOrTooManyOptions_IsRefusedAndTheQuestionKeepsWaiting(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         var unknown = sut.Answer("c1", UserAnswer.Chose(["Z"]));
@@ -85,13 +85,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Answer_SeveralOptionsOfAMultiSelectQuestion_AreAllTaken()
+    public async Task Answer_SeveralOptionsOfAMultiSelectQuestion_AreAllTaken(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Multi);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         var taken = sut.Answer("c1", UserAnswer.Chose(["A", "B"], "both"));
@@ -103,13 +103,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Answer_VeryLongText_IsCutAtTheLimit()
+    public async Task Answer_VeryLongText_IsCutAtTheLimit(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", """{"question":"Why?"}""");
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         sut.Answer("c1", UserAnswer.Answered(new string('x', UserAnswer.MaxTextLength + 500)));
@@ -134,13 +134,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task IsWaitingForUser_AfterALongTime_IsStillTrue()
+    public async Task IsWaitingForUser_AfterALongTime_IsStillTrue(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         _time.Advance(Chat.ApprovalTimeout * 2);
@@ -153,13 +153,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Queue_WhileAQuestionWaits_BecomesTheAnswerAndIsNotQueued()
+    public async Task Queue_WhileAQuestionWaits_BecomesTheAnswerAndIsNotQueued(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         var accepted = sut.Queue("  neither, use C  ");
@@ -173,13 +173,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task SetPermissionsAsync_NeverAskWhileAQuestionWaits_LeavesItToTheModel()
+    public async Task SetPermissionsAsync_NeverAskWhileAQuestionWaits_LeavesItToTheModel(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         await sut.SetPermissionsAsync(new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk));
@@ -192,13 +192,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Stop_WhileAQuestionWaits_CancelsTheCallWithTheStoppedNotice()
+    public async Task Stop_WhileAQuestionWaits_CancelsTheCallWithTheStoppedNotice(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var sut = Create(client);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(sut);
+        await WaitUntilWaiting(sut, cancellationToken);
 
         // Act
         sut.Stop();
@@ -212,13 +212,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Restore_WhileAQuestionWaited_MarksItInterruptedWithTheQuestionNotice()
+    public async Task Restore_WhileAQuestionWaited_MarksItInterruptedWithTheQuestionNotice(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var live = Create(client);
         var turn = live.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(live);
+        await WaitUntilWaiting(live, cancellationToken);
         using var sut = new Chat((_, _) => throw new InvalidOperationException(), TimeProvider.System);
 
         // Act
@@ -234,13 +234,13 @@ internal sealed class ChatQuestionTests
     }
 
     [Test]
-    public async Task Restore_AfterTheAnswer_EqualsTheLiveChat()
+    public async Task Restore_AfterTheAnswer_EqualsTheLiveChat(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Asking("c1", Choice);
         using var live = Create(client);
         var turn = live.SendAsync("go", TestTargets.Create());
-        await WaitUntilWaiting(live);
+        await WaitUntilWaiting(live, cancellationToken);
         live.Answer("c1", UserAnswer.Chose(["A"]));
         await turn.Bounded();
         using var sut = new Chat((_, _) => throw new InvalidOperationException(), TimeProvider.System);
@@ -259,7 +259,7 @@ internal sealed class ChatQuestionTests
             .Enqueue([ScriptedChatClient.Text("thanks")]);
     }
 
-    private static async Task WaitUntilWaiting(Chat chat)
+    private static async Task WaitUntilWaiting(Chat chat, CancellationToken cancellationToken)
     {
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(object? sender, EventArgs e)
@@ -274,7 +274,7 @@ internal sealed class ChatQuestionTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         }
         finally
         {

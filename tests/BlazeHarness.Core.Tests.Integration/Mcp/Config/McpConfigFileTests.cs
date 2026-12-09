@@ -272,7 +272,7 @@ internal sealed class McpConfigFileTests : IDisposable
 
         // Act
         await File.WriteAllTextAsync(_path, OneServer, cancellationToken);
-        await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250));
+        await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250), cancellationToken);
 
         // Assert
         var server = await Assert.That(sut.Parsed.Servers).HasSingleItem();
@@ -290,7 +290,7 @@ internal sealed class McpConfigFileTests : IDisposable
 
         // Act
         await File.WriteAllTextAsync(_path, "{ nope", cancellationToken);
-        await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250));
+        await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250), cancellationToken);
 
         // Assert
         await Assert.That(sut.Parsed.Errors).IsNotEmpty();

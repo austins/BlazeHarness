@@ -15,13 +15,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_UniqueMatch_ReplacesIt()
+    public async Task ExecuteAsync_UniqueMatch_ReplacesIt(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "alpha\nbeta\ngamma\n");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = "beta", new_string = "BETA" });
+        var result = await RunAsync(new { path = "a.txt", old_string = "beta", new_string = "BETA" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("Edited a.txt: replaced 1 occurrence."));
@@ -29,13 +29,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_MultipleMatchesWithoutReplaceAll_ChangesNothing()
+    public async Task ExecuteAsync_MultipleMatchesWithoutReplaceAll_ChangesNothing(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "x x x");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = "x", new_string = "y" });
+        var result = await RunAsync(new { path = "a.txt", old_string = "x", new_string = "y" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -44,13 +44,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_ReplaceAll_ReplacesEveryOccurrence()
+    public async Task ExecuteAsync_ReplaceAll_ReplacesEveryOccurrence(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "x x x");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = "x", new_string = "yy", replace_all = true });
+        var result = await RunAsync(new { path = "a.txt", old_string = "x", new_string = "yy", replace_all = true }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).IsEqualTo("Edited a.txt: replaced 3 occurrences.");
@@ -58,13 +58,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NoMatch_IsAnErrorAndChangesNothing()
+    public async Task ExecuteAsync_NoMatch_IsAnErrorAndChangesNothing(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "abc");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = "zzz", new_string = "y" });
+        var result = await RunAsync(new { path = "a.txt", old_string = "zzz", new_string = "y" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -79,7 +79,7 @@ internal sealed class EditFileToolTests : IDisposable
         var path = _root.Write("crlf.txt", "one\r\ntwo\r\nthree\r\n");
 
         // Act
-        var result = await RunAsync(new { path = "crlf.txt", old_string = "one\ntwo", new_string = "1\n2\n2b" });
+        var result = await RunAsync(new { path = "crlf.txt", old_string = "one\ntwo", new_string = "1\n2\n2b" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -87,13 +87,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_LfFileAndCrlfOldString_StillMatchesAndStaysLf()
+    public async Task ExecuteAsync_LfFileAndCrlfOldString_StillMatchesAndStaysLf(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("lf.txt", "one\ntwo\n");
 
         // Act
-        var result = await RunAsync(new { path = "lf.txt", old_string = "one\r\ntwo", new_string = "x" });
+        var result = await RunAsync(new { path = "lf.txt", old_string = "one\r\ntwo", new_string = "x" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -108,7 +108,7 @@ internal sealed class EditFileToolTests : IDisposable
         await File.WriteAllBytesAsync(path, [0xEF, 0xBB, 0xBF, .. "hello"u8.ToArray()], cancellationToken);
 
         // Act
-        await RunAsync(new { path = "bom.txt", old_string = "hello", new_string = "bye" });
+        await RunAsync(new { path = "bom.txt", old_string = "hello", new_string = "bye" }, cancellationToken);
 
         // Assert
         byte[] expected = [0xEF, 0xBB, 0xBF, .. "bye"u8];
@@ -118,13 +118,13 @@ internal sealed class EditFileToolTests : IDisposable
     [Test]
     [Arguments("", "x", "empty")]
     [Arguments("same", "same", "the same")]
-    public async Task ExecuteAsync_UselessEdit_IsAnError(string oldText, string newText, string message)
+    public async Task ExecuteAsync_UselessEdit_IsAnError(string oldText, string newText, string message, CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "same");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = oldText, new_string = newText });
+        var result = await RunAsync(new { path = "a.txt", old_string = oldText, new_string = newText }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -138,7 +138,7 @@ internal sealed class EditFileToolTests : IDisposable
         var path = _root.Write("bad.txt", new byte[] { (byte)'a', 0xC3, 0x28, (byte)'b' });
 
         // Act
-        var result = await RunAsync(new { path = "bad.txt", old_string = "a", new_string = "c" });
+        var result = await RunAsync(new { path = "bad.txt", old_string = "a", new_string = "c" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -150,10 +150,10 @@ internal sealed class EditFileToolTests : IDisposable
     [Test]
     [Arguments("missing.txt", "does not exist")]
     [Arguments("../x.txt", "outside the working folder")]
-    public async Task ExecuteAsync_BadPath_IsAnError(string path, string message)
+    public async Task ExecuteAsync_BadPath_IsAnError(string path, string message, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { path, old_string = "a", new_string = "b" });
+        var result = await RunAsync(new { path, old_string = "a", new_string = "b" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -161,13 +161,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_SameTextExceptLineEndings_IsAnError()
+    public async Task ExecuteAsync_SameTextExceptLineEndings_IsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "a\nb\n");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", old_string = "a\r\nb", new_string = "a\nb" });
+        var result = await RunAsync(new { path = "a.txt", old_string = "a\r\nb", new_string = "a\nb" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -181,7 +181,7 @@ internal sealed class EditFileToolTests : IDisposable
         var path = _root.Write("mixed.txt", "one\r\ntwo\nthree\r\n");
 
         // Act
-        var result = await RunAsync(new { path = "mixed.txt", old_string = "two", new_string = "2" });
+        var result = await RunAsync(new { path = "mixed.txt", old_string = "two", new_string = "2" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -189,13 +189,13 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_FileOverTheSizeLimit_IsRefusedAndLeftAlone()
+    public async Task ExecuteAsync_FileOverTheSizeLimit_IsRefusedAndLeftAlone(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _root.Write("big.txt", new string('a', (10 * 1024 * 1024) + 1));
 
         // Act
-        var result = await RunAsync(new { path = "big.txt", old_string = "a", new_string = "b" });
+        var result = await RunAsync(new { path = "big.txt", old_string = "a", new_string = "b" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -211,15 +211,15 @@ internal sealed class EditFileToolTests : IDisposable
         _root.MakeFifo("pipe");
 
         // Act
-        var result = await RunAsync(new { path = "pipe", old_string = "a", new_string = "b" }).WaitAsync(TestTimeouts.Default, cancellationToken);
+        var result = await RunAsync(new { path = "pipe", old_string = "a", new_string = "b" }, cancellationToken).WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
         await Assert.That(result.Output).Contains("is empty");
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }

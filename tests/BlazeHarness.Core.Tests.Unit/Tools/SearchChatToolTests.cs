@@ -18,7 +18,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_WordsInAMessage_ReturnsNewestFirstWithNumbersAndRefs()
+    public async Task ExecuteAsync_WordsInAMessage_ReturnsNewestFirstWithNumbersAndRefs(CancellationToken cancellationToken)
     {
         // Arrange
         var first = Add(ChatRole.User, "the build fails with CS0246");
@@ -26,7 +26,7 @@ internal sealed class SearchChatToolTests
         var third = Add(ChatRole.Assistant, "CS0246 means a type is missing");
 
         // Act
-        var result = await RunAsync("""{"query":"cs0246"}""");
+        var result = await RunAsync("""{"query":"cs0246"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -40,21 +40,21 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_AnyWord_PutsMessagesWithMoreOfTheWordsFirst()
+    public async Task ExecuteAsync_AnyWord_PutsMessagesWithMoreOfTheWordsFirst(CancellationToken cancellationToken)
     {
         // Arrange
         Add(ChatRole.User, "the build fails with CS0246");
         Add(ChatRole.Assistant, "CS0246 means a type is missing");
 
         // Act
-        var result = await RunAsync("""{"query":"build CS0246"}""");
+        var result = await RunAsync("""{"query":"build CS0246"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Split('\n')[1]).StartsWith("#1 user");
     }
 
     [Test]
-    public async Task ExecuteAsync_AnyWord_PutsTheRarerWordFirst()
+    public async Task ExecuteAsync_AnyWord_PutsTheRarerWordFirst(CancellationToken cancellationToken)
     {
         // Arrange
         Add(ChatRole.User, "zebra");
@@ -63,7 +63,7 @@ internal sealed class SearchChatToolTests
         Add(ChatRole.User, "file three");
 
         // Act
-        var result = await RunAsync("""{"query":"file zebra"}""");
+        var result = await RunAsync("""{"query":"file zebra"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Split('\n')[1]).StartsWith("#1 user");
@@ -74,13 +74,13 @@ internal sealed class SearchChatToolTests
     [Arguments("config", "the configuration file")]
     [Arguments("entry", "two entries")]
     [Arguments("Files", "one file")]
-    public async Task ExecuteAsync_OtherFormsOfAWord_AreFound(string query, string text)
+    public async Task ExecuteAsync_OtherFormsOfAWord_AreFound(string query, string text, CancellationToken cancellationToken)
     {
         // Arrange
         Add(ChatRole.User, text);
 
         // Act
-        var result = await RunAsync($$"""{"query":"{{query}}"}""");
+        var result = await RunAsync($$"""{"query":"{{query}}"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("1 matches");
@@ -88,7 +88,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_AllWords_ReturnsOnlyMessagesWithEveryWordNewestFirst()
+    public async Task ExecuteAsync_AllWords_ReturnsOnlyMessagesWithEveryWordNewestFirst(CancellationToken cancellationToken)
     {
         // Arrange
         Add(ChatRole.User, "red apple");
@@ -96,7 +96,7 @@ internal sealed class SearchChatToolTests
         Add(ChatRole.User, "the apple is red");
 
         // Act
-        var result = await RunAsync("""{"query":"red apple","match":"all"}""");
+        var result = await RunAsync("""{"query":"red apple","match":"all"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Split('\n').Select(l => l.Split(' ')[0])).IsEquivalentTo(["2", "#3", "#1"], CollectionOrdering.Matching);
@@ -104,20 +104,20 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_OnlyFillerWords_MatchesThemAsWritten()
+    public async Task ExecuteAsync_OnlyFillerWords_MatchesThemAsWritten(CancellationToken cancellationToken)
     {
         // Arrange
         Add(ChatRole.User, "to be or not to be");
 
         // Act
-        var result = await RunAsync("""{"query":"to"}""");
+        var result = await RunAsync("""{"query":"to"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("1 matches, newest first.");
     }
 
     [Test]
-    public async Task ExecuteAsync_ToolCallAndOutput_AreSearched()
+    public async Task ExecuteAsync_ToolCallAndOutput_AreSearched(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -125,14 +125,14 @@ internal sealed class SearchChatToolTests
         _entries.Add(entry);
 
         // Act
-        var result = await RunAsync("""{"query":"failed tests"}""");
+        var result = await RunAsync("""{"query":"failed tests"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("#1 shell output [c1]: Failed: 3 tests");
     }
 
     [Test]
-    public async Task ExecuteAsync_ReasoningAndSummaryMarkers_AreNotSearched()
+    public async Task ExecuteAsync_ReasoningAndSummaryMarkers_AreNotSearched(CancellationToken cancellationToken)
     {
         // Arrange
         var thinking = new ChatEntry(ChatRole.Assistant, "visible");
@@ -141,14 +141,14 @@ internal sealed class SearchChatToolTests
         _entries.Add(new ChatEntry(ChatRole.Assistant, "secret plan summary") { Compaction = new CompactionInfo("secret plan", 10, 5) });
 
         // Act
-        var result = await RunAsync("""{"query":"secret plan"}""");
+        var result = await RunAsync("""{"query":"secret plan"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
     [Test]
-    public async Task ExecuteAsync_OutputThatWasTrimmedFromTheRequest_IsStillFound()
+    public async Task ExecuteAsync_OutputThatWasTrimmedFromTheRequest_IsStillFound(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -157,7 +157,7 @@ internal sealed class SearchChatToolTests
         _entries.Add(new ChatEntry(ChatRole.Assistant) { Compaction = new CompactionInfo(string.Empty, 900, 300, OutputTrimmed: true) });
 
         // Act
-        var result = await RunAsync("""{"query":"zebras"}""");
+        var result = await RunAsync("""{"query":"zebras"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("#1 read_file output [c1]: the long file about zebras");
@@ -165,13 +165,13 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_MoreMatchesThanTheLimit_SaysHowManyWereLeftOut()
+    public async Task ExecuteAsync_MoreMatchesThanTheLimit_SaysHowManyWereLeftOut(CancellationToken cancellationToken)
     {
         // Arrange
         _entries.AddRange(Enumerable.Range(1, 5).Select(i => new ChatEntry(ChatRole.User, $"note {i}")));
 
         // Act
-        var result = await RunAsync("""{"query":"note","max_results":2}""");
+        var result = await RunAsync("""{"query":"note","max_results":2}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Split('\n').Select(l => l.Split(' ')[0])).IsEquivalentTo(["Showing", "#5", "#4"], CollectionOrdering.Matching);
@@ -179,7 +179,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_EarlierSearchCalls_AreNotSearched()
+    public async Task ExecuteAsync_EarlierSearchCalls_AreNotSearched(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -187,27 +187,27 @@ internal sealed class SearchChatToolTests
         _entries.Add(entry);
 
         // Act
-        var result = await RunAsync("""{"query":"needle"}""");
+        var result = await RunAsync("""{"query":"needle"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
     [Test]
-    public async Task ExecuteAsync_ChatScope_IgnoresOtherChats()
+    public async Task ExecuteAsync_ChatScope_IgnoresOtherChats(CancellationToken cancellationToken)
     {
         // Arrange
         _others.Add(("Old", [new ChatEntry(ChatRole.User, "needle")]));
 
         // Act
-        var result = await RunAsync("""{"query":"needle"}""");
+        var result = await RunAsync("""{"query":"needle"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
     [Test]
-    public async Task ExecuteAsync_FolderScope_AlsoSearchesOtherChatsAndNamesThem()
+    public async Task ExecuteAsync_FolderScope_AlsoSearchesOtherChatsAndNamesThem(CancellationToken cancellationToken)
     {
         // Arrange
         var here = Add(ChatRole.User, "needle here");
@@ -215,7 +215,7 @@ internal sealed class SearchChatToolTests
         _others.Add(("Old chat", [old]));
 
         // Act
-        var result = await RunAsync("""{"query":"needle","scope":"folder"}""");
+        var result = await RunAsync("""{"query":"needle","scope":"folder"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output.Split('\n')).IsEquivalentTo(
@@ -228,13 +228,13 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_LongMessage_ReturnsAShortenedSnippet()
+    public async Task ExecuteAsync_LongMessage_ReturnsAShortenedSnippet(CancellationToken cancellationToken)
     {
         // Arrange
         _entries.Add(new ChatEntry(ChatRole.User, new string('a', 1000) + " needle " + new string('b', 1000)));
 
         // Act
-        var result = await RunAsync("""{"query":"needle"}""");
+        var result = await RunAsync("""{"query":"needle"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("…");
@@ -243,13 +243,13 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_MessageRef_ReturnsTheWholeMessage()
+    public async Task ExecuteAsync_MessageRef_ReturnsTheWholeMessage(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = Add(ChatRole.Assistant, "line one\n" + new string('x', 1000) + "\nneedle");
 
         // Act
-        var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry).ToUpperInvariant()}}"}""");
+        var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry).ToUpperInvariant()}}"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -260,7 +260,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_CallRef_ReturnsTheArgumentsAndOutput()
+    public async Task ExecuteAsync_CallRef_ReturnsTheArgumentsAndOutput(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -268,7 +268,7 @@ internal sealed class SearchChatToolTests
         _entries.Add(entry);
 
         // Act
-        var result = await RunAsync("""{"ref":"call_7"}""");
+        var result = await RunAsync("""{"ref":"call_7"}""", cancellationToken);
 
         // Assert
         await Assert.That(result.Output)
@@ -278,7 +278,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_CallIdUsedTwice_SearchGivesQualifiedRefsThatReadTheRightCall()
+    public async Task ExecuteAsync_CallIdUsedTwice_SearchGivesQualifiedRefsThatReadTheRightCall(CancellationToken cancellationToken)
     {
         // Arrange
         var older = new ChatEntry(ChatRole.Assistant);
@@ -289,9 +289,9 @@ internal sealed class SearchChatToolTests
         var olderRef = SearchChatTool.RefOf(older) + "/call_0";
 
         // Act
-        var search = await RunAsync("""{"query":"needle"}""");
-        var read = await RunAsync($$"""{"ref":"{{olderRef}}"}""");
-        var bare = await RunAsync("""{"ref":"call_0"}""");
+        var search = await RunAsync("""{"query":"needle"}""", cancellationToken);
+        var read = await RunAsync($$"""{"ref":"{{olderRef}}"}""", cancellationToken);
+        var bare = await RunAsync("""{"ref":"call_0"}""", cancellationToken);
 
         // Assert
         await Assert.That(search.Output).Contains($"[{olderRef}]");
@@ -302,7 +302,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_LongOutput_IsReadInPages()
+    public async Task ExecuteAsync_LongOutput_IsReadInPages(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -311,9 +311,9 @@ internal sealed class SearchChatToolTests
         _entries.Add(entry);
 
         // Act
-        var first = await RunAsync("""{"ref":"c1"}""");
+        var first = await RunAsync("""{"ref":"c1"}""", cancellationToken);
         var next = int.Parse(System.Text.RegularExpressions.Regex.Match(first.Output, "offset (\\d+) to read the rest", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10)).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        var second = await RunAsync($$"""{"ref":"c1","offset":{{next}}}""");
+        var second = await RunAsync($$"""{"ref":"c1","offset":{{next}}}""", cancellationToken);
 
         // Assert
         await Assert.That(first.Output.Length).IsLessThanOrEqualTo(ToolSet.MaxOutputCharacters);
@@ -324,7 +324,7 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_RefInAnotherChat_NeedsTheFolderScope()
+    public async Task ExecuteAsync_RefInAnotherChat_NeedsTheFolderScope(CancellationToken cancellationToken)
     {
         // Arrange
         var old = new ChatEntry(ChatRole.User, "old words");
@@ -332,8 +332,8 @@ internal sealed class SearchChatToolTests
         var json = $$"""{"ref":"{{SearchChatTool.RefOf(old)}}"}""";
 
         // Act
-        var inChat = await RunAsync(json);
-        var inFolder = await RunAsync(json.Replace("}", ""","scope":"folder"}""", StringComparison.Ordinal));
+        var inChat = await RunAsync(json, cancellationToken);
+        var inFolder = await RunAsync(json.Replace("}", ""","scope":"folder"}""", StringComparison.Ordinal), cancellationToken);
 
         // Assert
         await Assert.That(inChat.IsError).IsTrue();
@@ -343,13 +343,13 @@ internal sealed class SearchChatToolTests
     }
 
     [Test]
-    public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError()
+    public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         var entry = Add(ChatRole.User, "one line");
 
         // Act
-        var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry)}}","offset":5}""");
+        var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry)}}","offset":5}""", cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -360,10 +360,10 @@ internal sealed class SearchChatToolTests
     [Arguments("""{}""")]
     [Arguments("""{"query":"x","scope":"everything"}""")]
     [Arguments("""{"query":"x","match":"some"}""")]
-    public async Task ExecuteAsync_BadArguments_IsAnError(string json)
+    public async Task ExecuteAsync_BadArguments_IsAnError(string json, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(json);
+        var result = await RunAsync(json, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -376,8 +376,8 @@ internal sealed class SearchChatToolTests
         return entry;
     }
 
-    private Task<ToolResult> RunAsync(string json)
+    private Task<ToolResult> RunAsync(string json, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, cancellationToken);
     }
 }

@@ -29,13 +29,13 @@ internal sealed class EgressProxyTests : IDisposable
     {
         // Arrange
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System, _ => true);
-        var served = EchoOnceAsync();
-        using var client = await ConnectAsync(sut);
+        var served = EchoOnceAsync(cancellationToken);
+        using var client = await ConnectAsync(sut, cancellationToken);
 
         // Act
-        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\nHost: localhost:{UpstreamPort}\r\n\r\n");
+        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\nHost: localhost:{UpstreamPort}\r\n\r\n", cancellationToken);
         await client.GetStream().WriteAsync("ping"u8.ToArray(), cancellationToken);
-        var echoed = await ReadAllAsync(client);
+        var echoed = await ReadAllAsync(client, cancellationToken);
         await served.Bounded();
 
         // Assert
@@ -50,18 +50,19 @@ internal sealed class EgressProxyTests : IDisposable
         // Arrange
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System, _ => true);
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var served = ServeAsync(async stream =>
+        Func<NetworkStream, Task> respond = async stream =>
         {
             var buffer = new byte[4096];
             var read = await stream.ReadAsync(buffer, cancellationToken);
             received.SetResult(Encoding.ASCII.GetString(buffer, 0, read));
             await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"u8.ToArray(), cancellationToken);
-        });
-        using var client = await ConnectAsync(sut);
+        };
+        var served = ServeAsync(respond, cancellationToken);
+        using var client = await ConnectAsync(sut, cancellationToken);
 
         // Act
         await client.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"GET http://localhost:{UpstreamPort}/a?b=1 HTTP/1.1\r\nHost: localhost:{UpstreamPort}\r\nProxy-Connection: keep-alive\r\n\r\n"), cancellationToken);
-        var response = await ReadAllAsync(client);
+        var response = await ReadAllAsync(client, cancellationToken);
         await served.Bounded();
 
         // Assert
@@ -71,15 +72,15 @@ internal sealed class EgressProxyTests : IDisposable
     }
 
     [Test]
-    public async Task Connect_RefusedByTheGate_Returns403WithoutConnecting()
+    public async Task Connect_RefusedByTheGate_Returns403WithoutConnecting(CancellationToken cancellationToken)
     {
         // Arrange
         _gate.RequestAsync("localhost", Any<CancellationToken>()).Returns(NetworkAccess.Refuse("No."));
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System, _ => true);
-        using var client = await ConnectAsync(sut);
+        using var client = await ConnectAsync(sut, cancellationToken);
 
         // Act
-        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n");
+        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n", cancellationToken);
 
         // Assert
         await Assert.That(reply).StartsWith("HTTP/1.1 403");
@@ -87,14 +88,14 @@ internal sealed class EgressProxyTests : IDisposable
     }
 
     [Test]
-    public async Task Connect_AllowedHostOnANonPublicAddress_Returns403()
+    public async Task Connect_AllowedHostOnANonPublicAddress_Returns403(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System);
-        using var client = await ConnectAsync(sut);
+        using var client = await ConnectAsync(sut, cancellationToken);
 
         // Act
-        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n");
+        var reply = await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n", cancellationToken);
 
         // Assert
         await Assert.That(reply).StartsWith("HTTP/1.1 403");
@@ -102,14 +103,14 @@ internal sealed class EgressProxyTests : IDisposable
     }
 
     [Test]
-    public async Task Request_Malformed_Returns400AndNeverAsksTheGate()
+    public async Task Request_Malformed_Returns400AndNeverAsksTheGate(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System, _ => true);
-        using var client = await ConnectAsync(sut);
+        using var client = await ConnectAsync(sut, cancellationToken);
 
         // Act
-        var reply = await SendAsync(client, "garbage\r\n\r\n");
+        var reply = await SendAsync(client, "garbage\r\n\r\n", cancellationToken);
 
         // Assert
         await Assert.That(reply).StartsWith("HTTP/1.1 400");
@@ -121,26 +122,26 @@ internal sealed class EgressProxyTests : IDisposable
     {
         // Arrange
         using var sut = new EgressProxy(_gate.Object, TimeProvider.System, _ => true);
-        var served = ServeAsync(async stream => _ = await stream.ReadAsync(new byte[1], cancellationToken));
-        using var client = await ConnectAsync(sut);
-        await Assert.That(await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n")).StartsWith("HTTP/1.1 200");
+        var served = ServeAsync(async stream => _ = await stream.ReadAsync(new byte[1], cancellationToken), cancellationToken);
+        using var client = await ConnectAsync(sut, cancellationToken);
+        await Assert.That(await SendAsync(client, $"CONNECT localhost:{UpstreamPort} HTTP/1.1\r\n\r\n", cancellationToken)).StartsWith("HTTP/1.1 200");
 
         // Act
 #pragma warning disable IDISP017 // Disposing early is what is under test; the using disposes again, which must be harmless.
         sut.Dispose();
 #pragma warning restore IDISP017
         // Aborting a tunnel closes it with a FIN or, on Linux, sometimes an RST; either one means it is closed.
-        var rest = await ReadUntilClosedAsync(client);
+        var rest = await ReadUntilClosedAsync(client, cancellationToken);
         await served.Bounded();
 
         // Assert
         await Assert.That(rest).IsEmpty();
     }
 
-    private static async Task<TcpClient> ConnectAsync(EgressProxy proxy)
+    private static async Task<TcpClient> ConnectAsync(EgressProxy proxy, CancellationToken cancellationToken)
     {
         var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, proxy.Port, TestContext.Current!.Execution.CancellationToken).AsTask().Bounded();
+        await client.ConnectAsync(IPAddress.Loopback, proxy.Port, cancellationToken).AsTask().Bounded();
         return client;
     }
 
@@ -149,17 +150,18 @@ internal sealed class EgressProxyTests : IDisposable
     /// </summary>
     /// <param name="client">The connected proxy client.</param>
     /// <param name="request">The HTTP request to send.</param>
-    private static async Task<string> SendAsync(TcpClient client, string request)
+    /// <param name="cancellationToken">The token that stops the wait when the test is cancelled.</param>
+    private static async Task<string> SendAsync(TcpClient client, string request, CancellationToken cancellationToken)
     {
 #pragma warning disable IDISP001 // The stream belongs to the client, which the caller disposes.
         var stream = client.GetStream();
 #pragma warning restore IDISP001
-        await stream.WriteAsync(Encoding.ASCII.GetBytes(request), TestContext.Current!.Execution.CancellationToken);
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(request), cancellationToken);
         var head = new StringBuilder();
         var one = new byte[1];
         while (!head.ToString().EndsWith("\r\n\r\n", StringComparison.Ordinal))
         {
-            var read = await stream.ReadAsync(one, TestContext.Current.Execution.CancellationToken).AsTask().Bounded();
+            var read = await stream.ReadAsync(one, cancellationToken).AsTask().Bounded();
             if (read == 0)
             {
                 break;
@@ -171,21 +173,22 @@ internal sealed class EgressProxyTests : IDisposable
         return head.ToString();
     }
 
-    private static async Task<string> ReadAllAsync(TcpClient client)
+    private static async Task<string> ReadAllAsync(TcpClient client, CancellationToken cancellationToken)
     {
         using var reader = new StreamReader(client.GetStream(), Encoding.ASCII);
-        return await reader.ReadToEndAsync(TestContext.Current!.Execution.CancellationToken).Bounded();
+        return await reader.ReadToEndAsync(cancellationToken).Bounded();
     }
 
     /// <summary>
     /// Read until the peer closes; an aborted connection can end with a FIN or, on Linux, a reset.
     /// </summary>
     /// <param name="client">The connected proxy client.</param>
-    private static async Task<string> ReadUntilClosedAsync(TcpClient client)
+    /// <param name="cancellationToken">The token that stops the wait when the test is cancelled.</param>
+    private static async Task<string> ReadUntilClosedAsync(TcpClient client, CancellationToken cancellationToken)
     {
         try
         {
-            return await ReadAllAsync(client);
+            return await ReadAllAsync(client, cancellationToken);
         }
         catch (IOException ex) when (ex.InnerException is SocketException)
         {
@@ -193,19 +196,20 @@ internal sealed class EgressProxyTests : IDisposable
         }
     }
 
-    private async Task ServeAsync(Func<NetworkStream, Task> handle)
+    private async Task ServeAsync(Func<NetworkStream, Task> handle, CancellationToken cancellationToken)
     {
-        using var peer = await _upstream.AcceptTcpClientAsync(TestContext.Current!.Execution.CancellationToken);
+        using var peer = await _upstream.AcceptTcpClientAsync(cancellationToken);
         await handle(peer.GetStream());
     }
 
-    private Task EchoOnceAsync()
+    private Task EchoOnceAsync(CancellationToken cancellationToken)
     {
-        return ServeAsync(async stream =>
-    {
-        var buffer = new byte[16];
-        var read = await stream.ReadAsync(buffer, TestContext.Current!.Execution.CancellationToken);
-        await stream.WriteAsync(Encoding.ASCII.GetBytes("echo:" + Encoding.ASCII.GetString(buffer, 0, read)), TestContext.Current.Execution.CancellationToken);
-    });
+        Func<NetworkStream, Task> echo = async stream =>
+        {
+            var buffer = new byte[16];
+            var read = await stream.ReadAsync(buffer, cancellationToken);
+            await stream.WriteAsync(Encoding.ASCII.GetBytes("echo:" + Encoding.ASCII.GetString(buffer, 0, read)), cancellationToken);
+        };
+        return ServeAsync(echo, cancellationToken);
     }
 }

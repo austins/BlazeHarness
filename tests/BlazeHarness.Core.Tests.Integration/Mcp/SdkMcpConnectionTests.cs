@@ -18,7 +18,7 @@ internal sealed class SdkMcpConnectionTests : IAsyncDisposable
     private SdkMcpConnection _sut = null!;
 
     [Before(Test)]
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         var options = new McpServerOptions
         {
@@ -41,7 +41,7 @@ internal sealed class SdkMcpConnectionTests : IAsyncDisposable
         _serverRun = _server.RunAsync(_stop.Token);
         var client = await McpClient.CreateAsync(
             new StreamClientTransport(_toServer.Writer.AsStream(), _toClient.Reader.AsStream()),
-            cancellationToken: TestContext.Current!.Execution.CancellationToken);
+            cancellationToken: cancellationToken);
         _sut = new SdkMcpConnection(client);
     }
 

@@ -45,7 +45,7 @@ internal sealed class SdkMcpConnectorTests : IDisposable
         // Arrange
         var script = Path.Combine(_temp.Root, "server.py");
         await File.WriteAllTextAsync(script, EchoServer, cancellationToken);
-        using var timeout = Timeout();
+        using var timeout = Timeout(cancellationToken);
 
         // Act
         await using var connection = await _sut.ConnectAsync(Config(["-u", script]), timeout.Token);
@@ -61,11 +61,11 @@ internal sealed class SdkMcpConnectorTests : IDisposable
 
     [Test]
     [SkipUnless(PythonSkip, nameof(TestPython.IsAvailable), typeof(TestPython))]
-    public async Task ConnectAsync_ServerExitsWritingASetting_FailsWithoutRevealingTheValue()
+    public async Task ConnectAsync_ServerExitsWritingASetting_FailsWithoutRevealingTheValue(CancellationToken cancellationToken)
     {
         // Arrange
         var env = new Dictionary<string, string> { ["API_KEY"] = "topsecret-value" };
-        using var timeout = Timeout();
+        using var timeout = Timeout(cancellationToken);
 
         // Act
         var act = async () => await _sut.ConnectAsync(Config(["-c", FailingServer], env), timeout.Token);
@@ -98,9 +98,9 @@ internal sealed class SdkMcpConnectorTests : IDisposable
     /// Cancelling the connect makes the SDK stop the process.
     /// </remarks>
     /// <returns>The source of the token, for the test to dispose.</returns>
-    private static CancellationTokenSource Timeout()
+    private static CancellationTokenSource Timeout(CancellationToken cancellationToken)
     {
-        var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
+        var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TestTimeouts.Default);
         return timeout;
     }

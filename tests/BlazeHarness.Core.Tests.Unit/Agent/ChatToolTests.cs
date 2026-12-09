@@ -39,7 +39,7 @@ internal sealed class ChatToolTests
     }
 
     [Test]
-    public async Task SendAsync_WriteCall_WaitsForApprovalThenRuns()
+    public async Task SendAsync_WriteCall_WaitsForApprovalThenRuns(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -47,7 +47,7 @@ internal sealed class ChatToolTests
             .Enqueue([ScriptedChatClient.Text("done")]);
         using var sut = Create(client, write);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval);
+        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval, cancellationToken);
         await Assert.That(write.Started).IsEqualTo(0);
 
         // Act
@@ -61,7 +61,7 @@ internal sealed class ChatToolTests
     }
 
     [Test]
-    public async Task SendAsync_WriteCallDenied_RecordsTheDenial()
+    public async Task SendAsync_WriteCallDenied_RecordsTheDenial(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -69,7 +69,7 @@ internal sealed class ChatToolTests
             .Enqueue([ScriptedChatClient.Text("ok")]);
         using var sut = Create(client, write);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval);
+        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval, cancellationToken);
 
         // Act
         sut.Approve("c1", ApprovalChoice.Deny);
@@ -82,7 +82,7 @@ internal sealed class ChatToolTests
     }
 
     [Test]
-    public async Task SendAsync_ApprovalNeverAnswered_DeniesTheCallAfterTheTimeout()
+    public async Task SendAsync_ApprovalNeverAnswered_DeniesTheCallAfterTheTimeout(CancellationToken cancellationToken)
     {
         // Arrange
         var write = new FakeTool("write", isReadOnly: false);
@@ -90,7 +90,7 @@ internal sealed class ChatToolTests
             .Enqueue([ScriptedChatClient.Text("ok")]);
         using var sut = Create(client, write);
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval);
+        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval, cancellationToken);
 
         // Act
         _time.Advance(Chat.ApprovalTimeout);
@@ -103,13 +103,13 @@ internal sealed class ChatToolTests
     }
 
     [Test]
-    public async Task Stop_WhileAwaitingApproval_CancelsTheCallAndTheReply()
+    public async Task Stop_WhileAwaitingApproval_CancelsTheCallAndTheReply(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "write")]);
         using var sut = Create(client, new FakeTool("write", isReadOnly: false));
         var turn = sut.SendAsync("go", TestTargets.Create());
-        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval);
+        await WaitForStatus(sut, ToolCallStatus.AwaitingApproval, cancellationToken);
 
         // Act
         sut.Stop();
@@ -313,7 +313,7 @@ internal sealed class ChatToolTests
         await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 
-    private static async Task WaitForStatus(Chat chat, ToolCallStatus status)
+    private static async Task WaitForStatus(Chat chat, ToolCallStatus status, CancellationToken cancellationToken)
     {
         var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         void Check(object? sender, EventArgs e)
@@ -328,7 +328,7 @@ internal sealed class ChatToolTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         }
         finally
         {

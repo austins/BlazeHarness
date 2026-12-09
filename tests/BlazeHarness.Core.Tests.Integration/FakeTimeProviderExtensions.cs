@@ -19,14 +19,14 @@ internal static class FakeTimeProviderExtensions
         /// </remarks>
         /// <param name="task">The task that finishes once enough time has passed.</param>
         /// <param name="step">How far to advance the clock each time.</param>
+        /// <param name="cancellationToken">The token that stops the wait when the test is cancelled.</param>
         /// <returns>A task that completes when <paramref name="task"/> does.</returns>
         /// <exception cref="TimeoutException">The task didn't complete within <see cref="TestTimeouts.Default"/> of real time.</exception>
-        public async Task AdvanceUntilAsync(Task task, TimeSpan step)
+        public async Task AdvanceUntilAsync(Task task, TimeSpan step, CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(time);
             ArgumentNullException.ThrowIfNull(task);
 
-            var ct = TestContext.Current!.Execution.CancellationToken;
             var elapsed = Stopwatch.StartNew();
             while (!task.IsCompleted)
             {
@@ -36,7 +36,7 @@ internal static class FakeTimeProviderExtensions
                 }
 
                 time.Advance(step);
-                await Task.WhenAny(task, Task.Delay(TimeSpan.FromMilliseconds(5), ct));
+                await Task.WhenAny(task, Task.Delay(TimeSpan.FromMilliseconds(5), cancellationToken));
             }
 
             await task;
@@ -46,11 +46,12 @@ internal static class FakeTimeProviderExtensions
         /// <typeparam name="T">The result type.</typeparam>
         /// <param name="task">The task that finishes once enough time has passed.</param>
         /// <param name="step">How far to advance the clock each time.</param>
+        /// <param name="cancellationToken">The token that stops the wait when the test is cancelled.</param>
         /// <returns>The result of <paramref name="task"/>.</returns>
         /// <exception cref="TimeoutException">The task didn't complete within <see cref="TestTimeouts.Default"/> of real time.</exception>
-        public async Task<T> AdvanceUntilAsync<T>(Task<T> task, TimeSpan step)
+        public async Task<T> AdvanceUntilAsync<T>(Task<T> task, TimeSpan step, CancellationToken cancellationToken)
         {
-            await AdvanceUntilAsync(time, (Task)task, step);
+            await AdvanceUntilAsync(time, (Task)task, step, cancellationToken);
             return await task;
         }
     }

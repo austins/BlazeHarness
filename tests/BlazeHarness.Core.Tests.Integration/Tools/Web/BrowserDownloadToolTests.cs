@@ -24,14 +24,14 @@ internal sealed class BrowserDownloadToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_Link_AsksTheEngineToSaveInsideTheFolder()
+    public async Task ExecuteAsync_Link_AsksTheEngineToSaveInsideTheFolder(CancellationToken cancellationToken)
     {
         // Arrange
         var expected = Path.Combine(_root.Root, "out", "r.txt");
         _engine.DownloadAsync(Chat, "e5", expected, Any<CancellationToken>()).Returns(new BrowserDownload("report.txt", 5));
 
         // Act
-        var result = await Run(new { @ref = "e5", path = "out/r.txt" });
+        var result = await Run(new { @ref = "e5", path = "out/r.txt" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -39,10 +39,10 @@ internal sealed class BrowserDownloadToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_PathOutsideFolder_ReturnsError()
+    public async Task ExecuteAsync_PathOutsideFolder_ReturnsError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await Run(new { @ref = "e5", path = "../r.txt" });
+        var result = await Run(new { @ref = "e5", path = "../r.txt" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -50,20 +50,20 @@ internal sealed class BrowserDownloadToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_DownloadFails_ReturnsEngineMessage()
+    public async Task ExecuteAsync_DownloadFails_ReturnsEngineMessage(CancellationToken cancellationToken)
     {
         // Arrange
         _engine.DownloadAsync(Chat, "e5", Any<string>(), Any<CancellationToken>()).Throws(new BrowserException("Nothing was downloaded."));
 
         // Act
-        var result = await Run(new { @ref = "e5", path = "r.txt" });
+        var result = await Run(new { @ref = "e5", path = "r.txt" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Error("Nothing was downloaded."));
     }
 
-    private Task<ToolResult> Run(object args)
+    private Task<ToolResult> Run(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }

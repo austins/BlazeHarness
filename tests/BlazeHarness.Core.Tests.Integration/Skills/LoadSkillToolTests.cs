@@ -30,10 +30,10 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NameOnly_ReturnsTheFolderFilesAndInstructionsWithoutFrontMatter()
+    public async Task ExecuteAsync_NameOnly_ReturnsTheFolderFilesAndInstructionsWithoutFrontMatter(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { name = "report" });
+        var result = await RunAsync(new { name = "report" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -44,20 +44,20 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_UnknownName_ListsTheKnownOnes()
+    public async Task ExecuteAsync_UnknownName_ListsTheKnownOnes(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { name = "nope" });
+        var result = await RunAsync(new { name = "nope" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Error("There is no skill named 'nope'. The skills are: report."));
     }
 
     [Test]
-    public async Task ExecuteAsync_WithPath_ReadsABundledFile()
+    public async Task ExecuteAsync_WithPath_ReadsABundledFile(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { name = "report", path = "templates/weekly.md", offset = 2 });
+        var result = await RunAsync(new { name = "report", path = "templates/weekly.md", offset = 2 }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("line2\nline3");
@@ -65,7 +65,7 @@ internal sealed class LoadSkillToolTests : IDisposable
 
     [Test]
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
-    public async Task ExecuteAsync_SkillFolderThroughALink_ReadsABundledFile()
+    public async Task ExecuteAsync_SkillFolderThroughALink_ReadsABundledFile(CancellationToken cancellationToken)
     {
         // Arrange
         var alias = Path.Combine(_folders.Root, "alias");
@@ -73,7 +73,7 @@ internal sealed class LoadSkillToolTests : IDisposable
         var sut = new LoadSkillTool(new SkillSet([new SkillInfo("report", "Write reports.", Path.Combine(alias, "report"), SkillSource.App)]));
 
         // Act
-        var result = await RunAsync(sut, new { name = "report", path = "templates/weekly.md" });
+        var result = await RunAsync(sut, new { name = "report", path = "templates/weekly.md" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -83,10 +83,10 @@ internal sealed class LoadSkillToolTests : IDisposable
     [Test]
     [Arguments("../../secret.txt")]
     [Arguments("../report/../../secret.txt")]
-    public async Task ExecuteAsync_PathOutsideTheSkillFolder_IsAnError(string path)
+    public async Task ExecuteAsync_PathOutsideTheSkillFolder_IsAnError(string path, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { name = "report", path });
+        var result = await RunAsync(new { name = "report", path }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -95,13 +95,13 @@ internal sealed class LoadSkillToolTests : IDisposable
 
     [Test]
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
-    public async Task ExecuteAsync_PathThroughALinkOutside_IsAnError()
+    public async Task ExecuteAsync_PathThroughALinkOutside_IsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_folder, "escape"), _folders.Root);
 
         // Act
-        var result = await RunAsync(new { name = "report", path = "escape/secret.txt" });
+        var result = await RunAsync(new { name = "report", path = "escape/secret.txt" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -110,13 +110,13 @@ internal sealed class LoadSkillToolTests : IDisposable
 
     [Test]
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
-    public async Task ExecuteAsync_FolderLinkLoop_IsListedOnceAndDoesNotFail()
+    public async Task ExecuteAsync_FolderLinkLoop_IsListedOnceAndDoesNotFail(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateSymbolicLink(Path.Combine(_folder, "templates", "again"), _folder);
 
         // Act
-        var result = await RunAsync(new { name = "report" });
+        var result = await RunAsync(new { name = "report" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -130,7 +130,7 @@ internal sealed class LoadSkillToolTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_folder, SkillInfo.FileName), new string('x', (int)SkillScanner.MaxFileBytes + 1), cancellationToken);
 
         // Act
-        var result = await RunAsync(new { name = "report" });
+        var result = await RunAsync(new { name = "report" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -138,11 +138,11 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_BinaryFileOrMissingFile_IsAnError()
+    public async Task ExecuteAsync_BinaryFileOrMissingFile_IsAnError(CancellationToken cancellationToken)
     {
         // Act
-        var binary = await RunAsync(new { name = "report", path = "logo.png" });
-        var missing = await RunAsync(new { name = "report", path = "nothing.md" });
+        var binary = await RunAsync(new { name = "report", path = "logo.png" }, cancellationToken);
+        var missing = await RunAsync(new { name = "report", path = "nothing.md" }, cancellationToken);
 
         // Assert
         await Assert.That(binary.Output).Contains("binary");
@@ -192,36 +192,36 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError()
+    public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { name = "report", offset = 99 });
+        var result = await RunAsync(new { name = "report", offset = 99 }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
     }
 
     [Test]
-    public async Task ExecuteAsync_HiddenSkillNobodyStarted_IsRefusedAndNotNamed()
+    public async Task ExecuteAsync_HiddenSkillNobodyStarted_IsRefusedAndNotNamed(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = ToolWith(started: new HashSet<string>());
 
         // Act
-        var result = await RunAsync(sut, new { name = "manual" });
+        var result = await RunAsync(sut, new { name = "manual" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Error("There is no skill named 'manual'. The skills are: guide, report."));
     }
 
     [Test]
-    public async Task ExecuteAsync_HiddenSkillTheUserStarted_Loads()
+    public async Task ExecuteAsync_HiddenSkillTheUserStarted_Loads(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = ToolWith(started: new HashSet<string> { "manual" });
 
         // Act
-        var result = await RunAsync(sut, new { name = "manual" });
+        var result = await RunAsync(sut, new { name = "manual" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -229,39 +229,39 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_HiddenSkillNamedByALoadableSkill_Loads()
+    public async Task ExecuteAsync_HiddenSkillNamedByALoadableSkill_Loads(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = ToolWith(started: new HashSet<string>(), guideBody: "Finish by running manual.");
 
         // Act
-        var result = await RunAsync(sut, new { name = "manual" });
+        var result = await RunAsync(sut, new { name = "manual" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
     }
 
     [Test]
-    public async Task ExecuteAsync_HiddenSkillOnlyNamedInsideAnotherWord_IsRefused()
+    public async Task ExecuteAsync_HiddenSkillOnlyNamedInsideAnotherWord_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = ToolWith(started: new HashSet<string>(), guideBody: "Use manual-labor and manuals.");
 
         // Act
-        var result = await RunAsync(sut, new { name = "manual" });
+        var result = await RunAsync(sut, new { name = "manual" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
     }
 
     [Test]
-    public async Task ExecuteAsync_HiddenSkillNamedAfterAWordThatContainsIt_Loads()
+    public async Task ExecuteAsync_HiddenSkillNamedAfterAWordThatContainsIt_Loads(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = ToolWith(started: new HashSet<string>(), guideBody: "Not manuals, but manual");
 
         // Act
-        var result = await RunAsync(sut, new { name = "manual" });
+        var result = await RunAsync(sut, new { name = "manual" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsFalse();
@@ -317,13 +317,13 @@ internal sealed class LoadSkillToolTests : IDisposable
         return new LoadSkillTool(skills, started);
     }
 
-    private Task<ToolResult> RunAsync(LoadSkillTool tool, object args)
+    private Task<ToolResult> RunAsync(LoadSkillTool tool, object args, CancellationToken cancellationToken)
     {
-        return tool.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current!.Execution.CancellationToken);
+        return tool.ExecuteAsync(TempRoot.Args(args), _context, cancellationToken);
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _context, cancellationToken);
     }
 }

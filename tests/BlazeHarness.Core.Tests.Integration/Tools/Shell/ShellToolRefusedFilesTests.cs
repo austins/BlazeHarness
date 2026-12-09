@@ -36,14 +36,14 @@ internal sealed class ShellToolRefusedFilesTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_SandboxedWithARefusingRule_StartsTheCommandWithTheRefusedFiles()
+    public async Task ExecuteAsync_SandboxedWithARefusingRule_StartsTheCommandWithTheRefusedFiles(CancellationToken cancellationToken)
     {
         // Arrange
         var env = _root.Write(Path.Combine("api", ".env"), "x");
         _root.Write("readme.txt", "x");
 
         // Act
-        await RunAsync(ShellMode.Writable, RefuseEnv());
+        await RunAsync(ShellMode.Writable, RefuseEnv(), cancellationToken);
 
         // Assert
         var denied = await Assert.That(_launch!.DeniedPaths).HasSingleItem();
@@ -51,33 +51,33 @@ internal sealed class ShellToolRefusedFilesTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_Unconfined_StartsTheCommandWithoutLookingForRefusedFiles()
+    public async Task ExecuteAsync_Unconfined_StartsTheCommandWithoutLookingForRefusedFiles(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".env", "x");
 
         // Act
-        await RunAsync(ShellMode.Unconfined, RefuseEnv());
+        await RunAsync(ShellMode.Unconfined, RefuseEnv(), cancellationToken);
 
         // Assert
         await Assert.That(_launch!.DeniedPaths).IsNull();
     }
 
     [Test]
-    public async Task ExecuteAsync_NoRefusingRule_StartsTheCommandWithoutLookingForRefusedFiles()
+    public async Task ExecuteAsync_NoRefusingRule_StartsTheCommandWithoutLookingForRefusedFiles(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write(".env", "x");
 
         // Act
-        await RunAsync(ShellMode.Writable, RefusedPaths.None);
+        await RunAsync(ShellMode.Writable, RefusedPaths.None, cancellationToken);
 
         // Assert
         await Assert.That(_launch!.DeniedPaths).IsNull();
     }
 
     [Test]
-    public async Task ExecuteAsync_TooManyRefusedFiles_ReturnsAnErrorNamingTheRuleWithoutStartingTheCommand()
+    public async Task ExecuteAsync_TooManyRefusedFiles_ReturnsAnErrorNamingTheRuleWithoutStartingTheCommand(CancellationToken cancellationToken)
     {
         // Arrange
         for (var i = 0; i <= RefusedFiles.MaxPaths; i++)
@@ -88,7 +88,7 @@ internal sealed class ShellToolRefusedFilesTests : IDisposable
         var refused = new RefusedPaths([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "**/*.env")], _root.Root);
 
         // Act
-        var result = await RunAsync(ShellMode.Writable, refused);
+        var result = await RunAsync(ShellMode.Writable, refused, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -101,8 +101,8 @@ internal sealed class ShellToolRefusedFilesTests : IDisposable
         return new([new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "**/.env")], _root.Root);
     }
 
-    private async Task<ToolResult> RunAsync(ShellMode mode, RefusedPaths refused)
+    private async Task<ToolResult> RunAsync(ShellMode mode, RefusedPaths refused, CancellationToken cancellationToken)
     {
-        return await _sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), _root.Context.WithShell(mode).WithRefused(refused), TestContext.Current!.Execution.CancellationToken);
+        return await _sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), _root.Context.WithShell(mode).WithRefused(refused), cancellationToken);
     }
 }

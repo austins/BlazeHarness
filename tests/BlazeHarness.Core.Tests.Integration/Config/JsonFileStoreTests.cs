@@ -74,7 +74,7 @@ internal sealed class JsonFileStoreTests : IDisposable
 
         // Act
         await File.WriteAllTextAsync(Path.Combine(_temp.Root, "watched.json"), """{"count": 99}""", cancellationToken);
-        var result = await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250));
+        var result = await time.AdvanceUntilAsync(changed.Task, TimeSpan.FromMilliseconds(250), cancellationToken);
 
         // Assert
         await Assert.That(result.Count).IsEqualTo(99);

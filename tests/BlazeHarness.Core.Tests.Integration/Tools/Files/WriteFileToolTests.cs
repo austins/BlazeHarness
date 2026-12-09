@@ -20,10 +20,10 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_NewFileInNewFolders_CreatesIt()
+    public async Task ExecuteAsync_NewFileInNewFolders_CreatesIt(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { path = "a/b/new.txt", content = "hello\nworld\n" });
+        var result = await RunAsync(new { path = "a/b/new.txt", content = "hello\nworld\n" }, cancellationToken);
 
         // Assert
         await Assert.That(result).IsEqualTo(ToolResult.Ok("Created a/b/new.txt (2 lines, 12 bytes)."));
@@ -31,13 +31,13 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_ExistingFile_ReplacesItAndLeavesNoTemporaryFile()
+    public async Task ExecuteAsync_ExistingFile_ReplacesItAndLeavesNoTemporaryFile(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("a.txt", "old content that is longer");
 
         // Act
-        var result = await RunAsync(new { path = "a.txt", content = "new" });
+        var result = await RunAsync(new { path = "a.txt", content = "new" }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).StartsWith("Replaced a.txt");
@@ -46,36 +46,36 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_ExistingCrlfFileAndLfContent_KeepsCrlf()
+    public async Task ExecuteAsync_ExistingCrlfFileAndLfContent_KeepsCrlf(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("win.txt", "one\r\ntwo\r\n");
 
         // Act
-        await RunAsync(new { path = "win.txt", content = "a\nb\nc\n" });
+        await RunAsync(new { path = "win.txt", content = "a\nb\nc\n" }, cancellationToken);
 
         // Assert
         await Assert.That(_root.Read("win.txt")).IsEqualTo("a\r\nb\r\nc\r\n");
     }
 
     [Test]
-    public async Task ExecuteAsync_ExistingLfFileAndCrlfContent_WritesTheContentAsGiven()
+    public async Task ExecuteAsync_ExistingLfFileAndCrlfContent_WritesTheContentAsGiven(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("unix.txt", "one\ntwo\n");
 
         // Act
-        await RunAsync(new { path = "unix.txt", content = "a\r\nb\r\n" });
+        await RunAsync(new { path = "unix.txt", content = "a\r\nb\r\n" }, cancellationToken);
 
         // Assert
         await Assert.That(_root.Read("unix.txt")).IsEqualTo("a\r\nb\r\n");
     }
 
     [Test]
-    public async Task ExecuteAsync_NewFile_UsesTheLineEndingsGiven()
+    public async Task ExecuteAsync_NewFile_UsesTheLineEndingsGiven(CancellationToken cancellationToken)
     {
         // Act
-        await RunAsync(new { path = "new.txt", content = "a\nb\n" });
+        await RunAsync(new { path = "new.txt", content = "a\nb\n" }, cancellationToken);
 
         // Assert
         await Assert.That(_root.Read("new.txt")).IsEqualTo("a\nb\n");
@@ -88,7 +88,7 @@ internal sealed class WriteFileToolTests : IDisposable
         await File.WriteAllBytesAsync(Path.Combine(_root.Root, "bom.txt"), [0xEF, 0xBB, 0xBF, (byte)'a'], cancellationToken);
 
         // Act
-        await RunAsync(new { path = "bom.txt", content = "b" });
+        await RunAsync(new { path = "bom.txt", content = "b" }, cancellationToken);
 
         // Assert
         byte[] expected = [0xEF, 0xBB, 0xBF, (byte)'b'];
@@ -98,24 +98,24 @@ internal sealed class WriteFileToolTests : IDisposable
     [Test]
     [SkipWhen("Unix file modes only.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
-    public async Task ExecuteAsync_ExistingExecutable_KeepsItsPermissions()
+    public async Task ExecuteAsync_ExistingExecutable_KeepsItsPermissions(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _root.Write("run.sh", "#!/bin/sh\n");
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         // Act
-        await RunAsync(new { path = "run.sh", content = "#!/bin/sh\necho hi\n" });
+        await RunAsync(new { path = "run.sh", content = "#!/bin/sh\necho hi\n" }, cancellationToken);
 
         // Assert
         await Assert.That(File.GetUnixFileMode(path)).HasFlag(UnixFileMode.UserExecute);
     }
 
     [Test]
-    public async Task ExecuteAsync_EmptyContent_CreatesAnEmptyFile()
+    public async Task ExecuteAsync_EmptyContent_CreatesAnEmptyFile(CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { path = "empty.txt", content = string.Empty });
+        var result = await RunAsync(new { path = "empty.txt", content = string.Empty }, cancellationToken);
 
         // Assert
         await Assert.That(result.Output).Contains("0 lines, 0 bytes");
@@ -125,10 +125,10 @@ internal sealed class WriteFileToolTests : IDisposable
     [Test]
     [Arguments("../escape.txt")]
     [Arguments("/etc/blazeharness-test.txt")]
-    public async Task ExecuteAsync_OutsideTheFolder_IsRefusedAndWritesNothing(string path)
+    public async Task ExecuteAsync_OutsideTheFolder_IsRefusedAndWritesNothing(string path, CancellationToken cancellationToken)
     {
         // Act
-        var result = await RunAsync(new { path, content = "x" });
+        var result = await RunAsync(new { path, content = "x" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -136,13 +136,13 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_PathIsAFolder_IsAnError()
+    public async Task ExecuteAsync_PathIsAFolder_IsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateDirectory(Path.Combine(_root.Root, "dir"));
 
         // Act
-        var result = await RunAsync(new { path = "dir", content = "x" });
+        var result = await RunAsync(new { path = "dir", content = "x" }, cancellationToken);
 
         // Assert
         await Assert.That(result.IsError).IsTrue();
@@ -150,10 +150,10 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-    public async Task ExecuteAsync_MissingContent_ThrowsAnArgumentError()
+    public async Task ExecuteAsync_MissingContent_ThrowsAnArgumentError(CancellationToken cancellationToken)
     {
         // Act
-        var act = async () => { await RunAsync(new { path = "a.txt" }); };
+        var act = async () => { await RunAsync(new { path = "a.txt" }, cancellationToken); };
 
         // Assert
         await Assert.That(act).Throws<ToolArgumentException>();
@@ -233,8 +233,8 @@ internal sealed class WriteFileToolTests : IDisposable
         return ((IPreviewsChange)_sut).PreviewChange(TempRoot.Args(args), _root.Context);
     }
 
-    private Task<ToolResult> RunAsync(object args)
+    private Task<ToolResult> RunAsync(object args, CancellationToken cancellationToken)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, cancellationToken);
     }
 }
