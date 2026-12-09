@@ -7,7 +7,7 @@ using System.Text;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Shell;
 
-public sealed class ShellToolSteerTests : IDisposable
+internal sealed class ShellToolSteerTests : IDisposable
 {
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly BackgroundShells _background;
@@ -27,8 +27,8 @@ public sealed class ShellToolSteerTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task ExecuteAsync_SteerCancelsForegroundCommand_MovesProcessToBackgroundWithoutKillingIt()
+    [Test]
+    public async Task ExecuteAsync_SteerCancelsForegroundCommand_MovesProcessToBackgroundWithoutKillingIt(CancellationToken cancellationToken)
     {
         // Arrange
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -40,7 +40,7 @@ public sealed class ShellToolSteerTests : IDisposable
         var context = new ToolContext(Path.GetTempPath())
             .WithOutputLine(lines.Add)
             .WithSteer(steer.Token);
-        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"sleep 60"}"""), context, TestContext.Current.CancellationToken);
+        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"sleep 60"}"""), context, cancellationToken);
         await waiting.Task.Bounded();
 
         // Act
@@ -48,12 +48,12 @@ public sealed class ShellToolSteerTests : IDisposable
         var result = await task.Bounded();
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("Moved to the background as bg1");
-        result.Output.Should().Contain("shell_jobs");
-        process.Killed.Should().BeFalse();
-        process.Disposed.Should().BeFalse();
-        _background.RunningCount.Should().Be(1);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("Moved to the background as bg1");
+        await Assert.That(result.Output).Contains("shell_jobs");
+        await Assert.That(process.Killed).IsFalse();
+        await Assert.That(process.Disposed).IsFalse();
+        await Assert.That(_background.RunningCount).IsEqualTo(1);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _background.Changed += (_, _) =>
         {
@@ -63,14 +63,14 @@ public sealed class ShellToolSteerTests : IDisposable
             }
         };
         var job = _background.Find("bg1");
-        job.Should().NotBeNull();
-        job.IsRunning.Should().BeTrue();
+        await Assert.That(job).IsNotNull();
+        await Assert.That(job!.IsRunning).IsTrue();
         process.Complete(0);
         await ended.Task.Bounded();
-        job.IsRunning.Should().BeFalse();
+        await Assert.That(job.IsRunning).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_StopCancelsForegroundCommand_KillsProcessEvenWhenSteerIsWatched()
     {
         // Arrange
@@ -97,21 +97,21 @@ public sealed class ShellToolSteerTests : IDisposable
         }
 
         // Assert
-        cancelled.Should().BeTrue();
-        process.Killed.Should().BeTrue();
-        process.Disposed.Should().BeTrue();
-        _background.RunningCount.Should().Be(0);
+        await Assert.That(cancelled).IsTrue();
+        await Assert.That(process.Killed).IsTrue();
+        await Assert.That(process.Disposed).IsTrue();
+        await Assert.That(_background.RunningCount).IsEqualTo(0);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_SteerWhenBackgroundAtLimit_KeepsWaitingInForeground()
+    [Test]
+    public async Task ExecuteAsync_SteerWhenBackgroundAtLimit_KeepsWaitingInForeground(CancellationToken cancellationToken)
     {
         // Arrange
         for (var i = 0; i < BackgroundShells.MaxRunning; i++)
         {
             var running = Track(new FakeShellProcess());
-            var bg = _background.Start(running, $"bg-{i}", TimeSpan.FromMinutes(5), new ShellOutput(), Task.CompletedTask, cancellationToken: TestContext.Current.CancellationToken);
-            bg.Should().NotBeNull();
+            var bg = _background.Start(running, $"bg-{i}", TimeSpan.FromMinutes(5), new ShellOutput(), Task.CompletedTask, cancellationToken: cancellationToken);
+            await Assert.That(bg).IsNotNull();
         }
 
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -121,25 +121,25 @@ public sealed class ShellToolSteerTests : IDisposable
         var sut = CreateTool(sandbox);
         using var steer = new CancellationTokenSource();
         var context = new ToolContext(Path.GetTempPath()).WithSteer(steer.Token);
-        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"long-run"}"""), context, TestContext.Current.CancellationToken);
+        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"long-run"}"""), context, cancellationToken);
         await waiting.Task.Bounded();
 
         // Act
         await steer.CancelAsync();
         await secondWait.Task.Bounded();
-        task.IsCompleted.Should().BeFalse();
+        await Assert.That(task.IsCompleted).IsFalse();
         process.Complete(0);
         var result = await task.Bounded();
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("[exit code 0]");
-        result.Output.Should().NotContain("Moved to the background");
-        process.Killed.Should().BeFalse();
-        _background.RunningCount.Should().Be(BackgroundShells.MaxRunning);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("[exit code 0]");
+        await Assert.That(result.Output).DoesNotContain("Moved to the background");
+        await Assert.That(process.Killed).IsFalse();
+        await Assert.That(_background.RunningCount).IsEqualTo(BackgroundShells.MaxRunning);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_StopFiresDuringBackgroundRegistration_KillsProcessAndThrows()
     {
         // Arrange
@@ -167,14 +167,14 @@ public sealed class ShellToolSteerTests : IDisposable
         }
 
         // Assert
-        cancelled.Should().BeTrue();
-        process.Killed.Should().BeTrue();
-        process.Disposed.Should().BeTrue();
-        _background.RunningCount.Should().Be(0);
+        await Assert.That(cancelled).IsTrue();
+        await Assert.That(process.Killed).IsTrue();
+        await Assert.That(process.Disposed).IsTrue();
+        await Assert.That(_background.RunningCount).IsEqualTo(0);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_TimeoutFiresDuringBackgroundRegistration_KillsProcessAndReturnsTimeoutError()
+    [Test]
+    public async Task ExecuteAsync_TimeoutFiresDuringBackgroundRegistration_KillsProcessAndReturnsTimeoutError(CancellationToken cancellationToken)
     {
         // Arrange
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -184,7 +184,7 @@ public sealed class ShellToolSteerTests : IDisposable
         using var steer = new CancellationTokenSource();
         _background.Changed += (_, _) => _time.Advance(TimeSpan.FromSeconds(10));
         var context = new ToolContext(Path.GetTempPath()).WithSteer(steer.Token);
-        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"sleep 60","timeout_seconds":5}"""), context, TestContext.Current.CancellationToken);
+        var task = sut.ExecuteAsync(ToolArguments.Parse("""{"command":"sleep 60","timeout_seconds":5}"""), context, cancellationToken);
         await waiting.Task.Bounded();
 
         // Act
@@ -192,11 +192,11 @@ public sealed class ShellToolSteerTests : IDisposable
         var result = await task.Bounded();
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("ran longer than 5 seconds");
-        process.Killed.Should().BeTrue();
-        process.Disposed.Should().BeTrue();
-        _background.RunningCount.Should().Be(0);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("ran longer than 5 seconds");
+        await Assert.That(process.Killed).IsTrue();
+        await Assert.That(process.Disposed).IsTrue();
+        await Assert.That(_background.RunningCount).IsEqualTo(0);
     }
 
     private FakeShellProcess Track(FakeShellProcess process)

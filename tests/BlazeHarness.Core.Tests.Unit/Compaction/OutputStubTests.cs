@@ -2,10 +2,10 @@ using BlazeHarness.Core.Compaction;
 
 namespace BlazeHarness.Core.Tests.Unit.Compaction;
 
-public sealed class OutputStubTests
+internal sealed class OutputStubTests
 {
-    [Fact]
-    public void For_ALargeResult_IsTheStub()
+    [Test]
+    public async Task For_ALargeResult_IsTheStub()
     {
         // Arrange
         var result = Text(OutputStub.MinTokens);
@@ -14,12 +14,14 @@ public sealed class OutputStubTests
         var stub = OutputStub.For("read_file", "c1", result);
 
         // Assert
-        stub.Should().Be(OutputStub.Text("c1"));
-        stub.Should().StartWith(OutputStub.Marker).And.Contain("search_chat with ref \"c1\"");
+        await Assert.That(stub)
+            .IsEqualTo(OutputStub.Text("c1"))
+            .And.StartsWith(OutputStub.Marker)
+            .And.Contains("search_chat with ref \"c1\"");
     }
 
-    [Fact]
-    public void For_ASmallResult_IsLeftAlone()
+    [Test]
+    public async Task For_ASmallResult_IsLeftAlone()
     {
         // Arrange
         var result = Text(OutputStub.MinTokens - 1);
@@ -28,24 +30,24 @@ public sealed class OutputStubTests
         var stub = OutputStub.For("read_file", "c1", result);
 
         // Assert
-        stub.Should().BeNull();
+        await Assert.That(stub).IsNull();
     }
 
-    [Fact]
-    public void For_NoResult_IsLeftAlone()
+    [Test]
+    public async Task For_NoResult_IsLeftAlone()
     {
         // Arrange / Act
         var stub = OutputStub.For("read_file", "c1", null);
 
         // Assert
-        stub.Should().BeNull();
+        await Assert.That(stub).IsNull();
     }
 
-    [Theory]
-    [InlineData("update_todos")]
-    [InlineData("load_skill")]
-    [InlineData("ask_user")]
-    public void For_ToolsWhoseResultsMustStay_IsLeftAlone(string tool)
+    [Test]
+    [Arguments("update_todos")]
+    [Arguments("load_skill")]
+    [Arguments("ask_user")]
+    public async Task For_ToolsWhoseResultsMustStay_IsLeftAlone(string tool)
     {
         // Arrange
         var result = Text(1_000);
@@ -54,11 +56,11 @@ public sealed class OutputStubTests
         var stub = OutputStub.For(tool, "c1", result);
 
         // Assert
-        stub.Should().BeNull();
+        await Assert.That(stub).IsNull();
     }
 
-    [Fact]
-    public void For_ALargeFailure_KeepsTheFirstLine()
+    [Test]
+    public async Task For_ALargeFailure_KeepsTheFirstLine()
     {
         // Arrange
         var result = "Error: could not read 'a.txt'\n" + Text(1_000);
@@ -67,11 +69,11 @@ public sealed class OutputStubTests
         var stub = OutputStub.For("read_file", "c1", result);
 
         // Assert
-        stub.Should().Be("Error: could not read 'a.txt'\n" + OutputStub.Text("c1"));
+        await Assert.That(stub).IsEqualTo("Error: could not read 'a.txt'\n" + OutputStub.Text("c1"));
     }
 
-    [Fact]
-    public void For_AFailureWithAVeryLongFirstLine_CutsTheLine()
+    [Test]
+    public async Task For_AFailureWithAVeryLongFirstLine_CutsTheLine()
     {
         // Arrange
         var result = "Error: " + Text(1_000);
@@ -80,32 +82,33 @@ public sealed class OutputStubTests
         var stub = OutputStub.For("shell", "c1", result);
 
         // Assert
-        stub.Should().StartWith("Error: xxx").And.EndWith("…\n" + OutputStub.Text("c1"));
-        stub.Length.Should().BeLessThan(OutputStub.Text("c1").Length + 320);
+        await Assert.That(stub).StartsWith("Error: xxx");
+        await Assert.That(stub).EndsWith("…\n" + OutputStub.Text("c1"));
+        await Assert.That(stub!.Length).IsLessThan(OutputStub.Text("c1").Length + 320);
     }
 
-    [Fact]
-    public void For_AResultThatIsAlreadyTheStub_IsLeftAlone()
+    [Test]
+    public async Task For_AResultThatIsAlreadyTheStub_IsLeftAlone()
     {
         // Arrange / Act
         var stub = OutputStub.For("shell", "c1", OutputStub.Text("c1"));
 
         // Assert
-        stub.Should().BeNull();
+        await Assert.That(stub).IsNull();
     }
 
-    [Theory]
-    [InlineData("[The output of this call was removed to save context. To read it again…]", true)]
-    [InlineData("Error: exit 1\n[The output of this call was removed to save context. To read it again…]", true)]
-    [InlineData("plain output", false)]
-    [InlineData(null, false)]
-    public void IsStub_Results_TellsStubsApart(string? result, bool expected)
+    [Test]
+    [Arguments("[The output of this call was removed to save context. To read it again…]", true)]
+    [Arguments("Error: exit 1\n[The output of this call was removed to save context. To read it again…]", true)]
+    [Arguments("plain output", false)]
+    [Arguments(null, false)]
+    public async Task IsStub_Results_TellsStubsApart(string? result, bool expected)
     {
         // Act
         var isStub = OutputStub.IsStub(result);
 
         // Assert
-        isStub.Should().Be(expected);
+        await Assert.That(isStub).IsEqualTo(expected);
     }
 
     private static string Text(int tokens)

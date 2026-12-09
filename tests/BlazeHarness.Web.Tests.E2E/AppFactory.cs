@@ -2,16 +2,16 @@ using BlazeHarness.Core;
 using BlazeHarness.Core.Sandbox;
 using BlazeHarness.Web.Hosting;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Hosting;
+using TUnit.AspNetCore;
 
 namespace BlazeHarness.Web.Tests.E2E;
 
 /// <summary>
 /// Hosts the app on a real Kestrel port with its own data folder, so instances can run side by side.
 /// </summary>
-public sealed class AppFactory : WebApplicationFactory<Program>
+internal sealed class AppFactory : TestWebApplicationFactory<Program>
 {
     private readonly string _home;
 

@@ -8,7 +8,7 @@ using System.Web;
 
 namespace BlazeHarness.Core.Tests.Integration.Web;
 
-public sealed class SafeWebClientTests : IDisposable
+internal sealed class SafeWebClientTests : IDisposable
 {
     private readonly HttpListener _listener;
     private readonly string _prefix;
@@ -29,153 +29,153 @@ public sealed class SafeWebClientTests : IDisposable
         _stop.Dispose();
     }
 
-    [Fact]
-    public async Task FetchAsync_Loopback_RefusedByDefault()
+    [Test]
+    public async Task FetchAsync_Loopback_RefusedByDefault(CancellationToken cancellationToken)
     {
         // Arrange
         // Act
         var act = async () =>
         {
             using var sut = new SafeWebClient();
-            return await sut.FetchAsync(new Uri(_prefix + "ok"), TestContext.Current.CancellationToken);
+            await sut.FetchAsync(new Uri(_prefix + "ok"), cancellationToken);
         };
 
         // Assert
-        await act.Should().ThrowAsync<Exception>();
+        await Assert.That(act).Throws<Exception>();
     }
 
-    [Fact]
-    public async Task FetchAsync_Page_ReturnsBodyAndType()
+    [Test]
+    public async Task FetchAsync_Page_ReturnsBodyAndType(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + "ok"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + "ok"), cancellationToken);
 
         // Assert
-        response.Status.Should().Be(200);
-        response.ContentType.Should().Be("text/html");
-        System.Text.Encoding.UTF8.GetString(response.Body).Should().Contain("hello");
+        await Assert.That(response.Status).IsEqualTo(200);
+        await Assert.That(response.ContentType).IsEqualTo("text/html");
+        await Assert.That(System.Text.Encoding.UTF8.GetString(response.Body)).Contains("hello");
     }
 
-    [Fact]
-    public async Task FetchAsync_SameSiteRedirect_IsFollowed()
+    [Test]
+    public async Task FetchAsync_SameSiteRedirect_IsFollowed(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + "same"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + "same"), cancellationToken);
 
         // Assert
-        response.FinalUri.AbsolutePath.Should().Be("/ok");
+        await Assert.That(response.FinalUri.AbsolutePath).IsEqualTo("/ok");
     }
 
-    [Fact]
-    public async Task FetchAsync_CrossSiteRedirect_IsReturnedNotFollowed()
+    [Test]
+    public async Task FetchAsync_CrossSiteRedirect_IsReturnedNotFollowed(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + "cross"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + "cross"), cancellationToken);
 
         // Assert
-        response.RedirectTo.Should().Be(new Uri("http://localhost:1/elsewhere"));
+        await Assert.That(response.RedirectTo).IsEqualTo(new Uri("http://localhost:1/elsewhere"));
     }
 
-    [Fact]
-    public async Task FetchAsync_OversizedPage_IsTruncated()
+    [Test]
+    public async Task FetchAsync_OversizedPage_IsTruncated(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + "big"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + "big"), cancellationToken);
 
         // Assert
-        response.Truncated.Should().BeTrue();
-        response.Body.Length.Should().Be(SafeWebClient.MaxPageBytes);
+        await Assert.That(response.Truncated).IsTrue();
+        await Assert.That(response.Body.Length).IsEqualTo(SafeWebClient.MaxPageBytes);
     }
 
-    [Theory]
-    [InlineData("application/pdf")]
-    [InlineData("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-    public async Task FetchAsync_DocumentOverPageLimit_IsNotTruncated(string contentType)
+    [Test]
+    [Arguments("application/pdf")]
+    [Arguments("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    public async Task FetchAsync_DocumentOverPageLimit_IsNotTruncated(string contentType, CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri($"{_prefix}doc?mb=12&type={Uri.EscapeDataString(contentType)}"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri($"{_prefix}doc?mb=12&type={Uri.EscapeDataString(contentType)}"), cancellationToken);
 
         // Assert
-        response.Truncated.Should().BeFalse();
-        response.Body.Length.Should().Be(12 * 1024 * 1024);
+        await Assert.That(response.Truncated).IsFalse();
+        await Assert.That(response.Body.Length).IsEqualTo(12 * 1024 * 1024);
     }
 
-    [Theory]
-    [InlineData("application/pdf")]
-    [InlineData("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
-    public async Task FetchAsync_OversizedDocument_IsTruncatedAtTheDocumentLimit(string contentType)
+    [Test]
+    [Arguments("application/pdf")]
+    [Arguments("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    public async Task FetchAsync_OversizedDocument_IsTruncatedAtTheDocumentLimit(string contentType, CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri($"{_prefix}doc?mb=34&type={Uri.EscapeDataString(contentType)}"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri($"{_prefix}doc?mb=34&type={Uri.EscapeDataString(contentType)}"), cancellationToken);
 
         // Assert
-        response.Truncated.Should().BeTrue();
-        response.Body.Length.Should().Be(SafeWebClient.MaxDocumentBytes);
+        await Assert.That(response.Truncated).IsTrue();
+        await Assert.That(response.Body.Length).IsEqualTo(SafeWebClient.MaxDocumentBytes);
     }
 
-    [Fact]
-    public async Task FetchAsync_Request_AsksForOfficeDocuments()
+    [Test]
+    public async Task FetchAsync_Request_AsksForOfficeDocuments(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + "accept"), TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + "accept"), cancellationToken);
 
         // Assert
         var accept = System.Text.Encoding.UTF8.GetString(response.Body);
-        accept.Should().Contain("application/pdf")
-            .And.Contain("wordprocessingml.document")
-            .And.Contain("spreadsheetml.sheet")
-            .And.Contain("presentationml.presentation");
+        await Assert.That(accept).Contains("application/pdf")
+            .And.Contains("wordprocessingml.document")
+            .And.Contains("spreadsheetml.sheet")
+            .And.Contains("presentationml.presentation");
     }
 
-    [Fact]
-    public async Task FetchAsync_BodyReadStalls_ThrowsWebFetchException()
+    [Test]
+    public async Task FetchAsync_BodyReadStalls_ThrowsWebFetchException(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true, idleTimeout: TimeSpan.FromMilliseconds(150));
 
         // Act
-        var act = async () => await sut.FetchAsync(new Uri(_prefix + "stall-body"), TestContext.Current.CancellationToken);
+        var act = async () => { await sut.FetchAsync(new Uri(_prefix + "stall-body"), cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<WebFetchException>().WithMessage("*took too long*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageContaining("took too long", StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData("docx")]
-    [InlineData("docx-octet")]
-    public async Task FetchAndExtract_WordDocument_ReturnsItsText(string route)
+    [Test]
+    [Arguments("docx")]
+    [Arguments("docx-octet")]
+    public async Task FetchAndExtract_WordDocument_ReturnsItsText(string route, CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = new SafeWebClient(_ => true);
         var extractor = new ContentExtractor(new PdfPigTextExtractor(), new OpenXmlTextExtractor());
 
         // Act
-        var response = await sut.FetchAsync(new Uri(_prefix + route), TestContext.Current.CancellationToken);
-        var document = extractor.Extract(response, TestContext.Current.CancellationToken);
+        var response = await sut.FetchAsync(new Uri(_prefix + route), cancellationToken);
+        var document = extractor.Extract(response, cancellationToken);
 
         // Assert
-        document.Text.Should().Contain("Served over HTTP");
+        await Assert.That(document.Text).Contains("Served over HTTP");
     }
 
     private async Task ServeAsync()

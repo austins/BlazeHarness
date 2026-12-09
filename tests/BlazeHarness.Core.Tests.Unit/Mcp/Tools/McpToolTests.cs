@@ -5,12 +5,18 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Mcp.Tools;
 
-public sealed class McpToolTests
+internal sealed class McpToolTests
 {
-    private readonly IMcpConnection _connection = Substitute.For<IMcpConnection>();
+    private readonly Mock<IMcpConnection> _connectionMock = IMcpConnection.Mock();
+    private readonly IMcpConnection _connection;
 
-    [Fact]
-    public void Constructor_FillsInTheToolFromTheServersDescription()
+    public McpToolTests()
+    {
+        _connection = _connectionMock.Object;
+    }
+
+    [Test]
+    public async Task Constructor_FillsInTheToolFromTheServersDescription()
     {
         // Arrange
         var info = new McpToolInfo("read", "Reads a thing.", """{"type":"object","properties":{"id":{"type":"string"}}}""", ReadOnlyHint: true, DestructiveHint: false);
@@ -19,19 +25,19 @@ public sealed class McpToolTests
         var sut = new McpTool("files__read", "files", info, _connection);
 
         // Assert
-        sut.Name.Should().Be("files__read");
-        sut.ServerName.Should().Be("files");
-        sut.RemoteName.Should().Be("read");
-        sut.Description.Should().Be("Reads a thing.");
-        sut.ReadOnlyHint.Should().BeTrue();
-        sut.DestructiveHint.Should().BeFalse();
-        sut.IsReadOnly.Should().BeFalse("a hint from the server is not proof");
-        ((ITool)sut).RunsCommands.Should().BeFalse();
-        sut.InputSchema.Should().Contain("\"id\"");
+        await Assert.That(sut.Name).IsEqualTo("files__read");
+        await Assert.That(sut.ServerName).IsEqualTo("files");
+        await Assert.That(sut.RemoteName).IsEqualTo("read");
+        await Assert.That(sut.Description).IsEqualTo("Reads a thing.");
+        await Assert.That(sut.ReadOnlyHint).IsTrue();
+        await Assert.That(sut.DestructiveHint).IsFalse();
+        await Assert.That(sut.IsReadOnly).IsFalse().Because("a hint from the server is not proof");
+        await Assert.That(((ITool)sut).RunsCommands).IsFalse();
+        await Assert.That(sut.InputSchema).Contains("\"id\"");
     }
 
-    [Fact]
-    public void TrimDescription_LongText_IsCollapsedAndCapped()
+    [Test]
+    public async Task TrimDescription_LongText_IsCollapsedAndCapped()
     {
         // Arrange
         var text = "One\n\n  two   " + new string('x', 600);
@@ -40,48 +46,48 @@ public sealed class McpToolTests
         var trimmed = McpTool.TrimDescription(text);
 
         // Assert
-        trimmed.Should().StartWith("One two xxx");
-        trimmed.Length.Should().Be(McpTool.MaxDescriptionCharacters);
-        trimmed.Should().EndWith("…");
+        await Assert.That(trimmed).StartsWith("One two xxx");
+        await Assert.That(trimmed.Length).IsEqualTo(McpTool.MaxDescriptionCharacters);
+        await Assert.That(trimmed).EndsWith("…");
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   \n ")]
-    public void TrimDescription_Blank_IsEmpty(string? text)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("   \n ")]
+    public async Task TrimDescription_Blank_IsEmpty(string? text)
     {
         // Act and assert
-        McpTool.TrimDescription(text).Should().BeEmpty();
+        await Assert.That(McpTool.TrimDescription(text)).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("not json")]
-    [InlineData("[]")]
-    [InlineData("5")]
-    public void NormalizeSchema_MissingOrBroken_IsAnEmptyObjectSchema(string? schema)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("not json")]
+    [Arguments("[]")]
+    [Arguments("5")]
+    public async Task NormalizeSchema_MissingOrBroken_IsAnEmptyObjectSchema(string? schema)
     {
         // Act
         var normalized = McpTool.NormalizeSchema(schema);
 
         // Assert
-        normalized.Should().Be("""{"type":"object","properties":{}}""");
+        await Assert.That(normalized).IsEqualTo("""{"type":"object","properties":{}}""");
     }
 
-    [Fact]
-    public void NormalizeSchema_ObjectWithoutProperties_GetsThem()
+    [Test]
+    public async Task NormalizeSchema_ObjectWithoutProperties_GetsThem()
     {
         // Act
         var normalized = McpTool.NormalizeSchema("""{"type":"object"}""");
 
         // Assert
-        JsonElement.Parse(normalized).TryGetProperty("properties", out _).Should().BeTrue();
+        await Assert.That(JsonElement.Parse(normalized).TryGetProperty("properties", out _)).IsTrue();
     }
 
-    [Fact]
-    public void Summarize_Arguments_ListsThemShortly()
+    [Test]
+    public async Task Summarize_Arguments_ListsThemShortly()
     {
         // Arrange
         var sut = new McpTool("s__t", "s", new McpToolInfo("t", string.Empty, "{}"), _connection);
@@ -91,11 +97,11 @@ public sealed class McpToolTests
         var summary = sut.Summarize(arguments.RootElement);
 
         // Assert
-        summary.Should().Be("path=a.txt, count=3, text=line one line two");
+        await Assert.That(summary).IsEqualTo("path=a.txt, count=3, text=line one line two");
     }
 
-    [Fact]
-    public void Summarize_LongArguments_AreCut()
+    [Test]
+    public async Task Summarize_LongArguments_AreCut()
     {
         // Arrange
         var sut = new McpTool("s__t", "s", new McpToolInfo("t", string.Empty, "{}"), _connection);
@@ -105,34 +111,34 @@ public sealed class McpToolTests
         var summary = sut.Summarize(arguments.RootElement);
 
         // Assert
-        summary.Length.Should().BeLessThanOrEqualTo(121);
-        summary.Should().Contain("…");
+        await Assert.That(summary.Length).IsLessThanOrEqualTo(121);
+        await Assert.That(summary).Contains("…");
     }
 
-    [Fact]
-    public void Summarize_NotAnObject_IsEmpty()
+    [Test]
+    public async Task Summarize_NotAnObject_IsEmpty()
     {
         // Arrange
         var sut = new McpTool("s__t", "s", new McpToolInfo("t", string.Empty, "{}"), _connection);
         using var arguments = JsonDocument.Parse("[1]");
 
         // Act and assert
-        sut.Summarize(arguments.RootElement).Should().BeEmpty();
+        await Assert.That(sut.Summarize(arguments.RootElement)).IsEmpty();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_CallsTheServerWithItsOwnNameAndTheArguments()
+    [Test]
+    public async Task ExecuteAsync_CallsTheServerWithItsOwnNameAndTheArguments(CancellationToken cancellationToken)
     {
         // Arrange
-        _connection.CallToolAsync("read", Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ToolResult.Ok("contents"));
+        _connectionMock.CallToolAsync("read", Any<string>(), Any<CancellationToken>()).Returns(ToolResult.Ok("contents"));
         var sut = new McpTool("files__read", "files", new McpToolInfo("read", string.Empty, "{}"), _connection);
         var context = new ToolContext(Path.GetTempPath());
 
         // Act
-        var result = await sut.ExecuteAsync(ToolArguments.Parse("""{"id":"7"}"""), context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(ToolArguments.Parse("""{"id":"7"}"""), context, cancellationToken);
 
         // Assert
-        result.Output.Should().Be("contents");
-        await _connection.Received(1).CallToolAsync("read", """{"id":"7"}""", Arg.Any<CancellationToken>());
+        await Assert.That(result.Output).IsEqualTo("contents");
+        _connectionMock.CallToolAsync("read", """{"id":"7"}""", Any<CancellationToken>()).WasCalled(Times.Once);
     }
 }

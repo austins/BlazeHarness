@@ -3,10 +3,10 @@ using BlazeHarness.Core.Web.Browser;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Web;
 
-public sealed class BrowserPageRendererTests
+internal sealed class BrowserPageRendererTests
 {
-    [Fact]
-    public void Render_ClippedEmptyPage_SaysSo()
+    [Test]
+    public async Task Render_ClippedEmptyPage_SaysSo()
     {
         // Arrange
         var empty = new BrowserPageView(new Uri("http://localhost/"), string.Empty, null, string.Empty, false, []);
@@ -17,12 +17,12 @@ public sealed class BrowserPageRendererTests
         var clippedText = BrowserPageRenderer.Render(clipped);
 
         // Assert
-        emptyText.Should().Contain("(the page shows nothing)");
-        clippedText.Should().Contain("the rest was cut");
+        await Assert.That(emptyText).Contains("(the page shows nothing)");
+        await Assert.That(clippedText).Contains("the rest was cut");
     }
 
-    [Fact]
-    public void Render_Page_MarksContentAsUntrusted()
+    [Test]
+    public async Task Render_Page_MarksContentAsUntrusted()
     {
         // Arrange
         var view = new BrowserPageView(new Uri("http://localhost/"), "T", 404, "- text", false, []);
@@ -31,6 +31,9 @@ public sealed class BrowserPageRendererTests
         var text = BrowserPageRenderer.Render(view);
 
         // Assert
-        text.Should().StartWith("[Untrusted page content").And.Contain("(status 404)").And.NotContain("Problems");
+        await Assert.That(text)
+            .StartsWith("[Untrusted page content")
+            .And.Contains("(status 404)")
+            .And.DoesNotContain("Problems");
     }
 }

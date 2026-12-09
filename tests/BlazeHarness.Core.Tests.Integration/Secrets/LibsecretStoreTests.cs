@@ -1,8 +1,9 @@
 using BlazeHarness.Core.Secrets;
+using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
-public sealed class LibsecretStoreTests
+internal sealed class LibsecretStoreTests
 {
     private const string OptInVariable = "BLAZEHARNESS_TEST_KEYRING";
 
@@ -12,28 +13,28 @@ public sealed class LibsecretStoreTests
     /// <remarks>These tests write to the real user keyring.</remarks>
     public static bool IsEnabled => Environment.GetEnvironmentVariable(OptInVariable) == "1";
 
-    [Fact(Skip = $"Set {OptInVariable}=1 to run against the real Secret Service.", SkipUnless = nameof(IsEnabled))]
-    public async Task SetGetDelete_RoundTripsThroughSecretService()
+    [Test]
+    [SkipUnless($"Set {OptInVariable}=1 to run against the real Secret Service.", nameof(IsEnabled))]
+    public async Task SetGetDelete_RoundTripsThroughSecretService(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var sut = new LibsecretStore("blazeharness-test-" + Guid.NewGuid().ToString("N"));
 
         try
         {
             // Act
-            await sut.SetAsync("k", "p@ss \"word\"\nline2", ct);
-            var value = await sut.GetAsync("k", ct);
-            await sut.DeleteAsync("k", ct);
-            var after = await sut.GetAsync("k", ct);
+            await sut.SetAsync("k", "p@ss \"word\"\nline2", cancellationToken);
+            var value = await sut.GetAsync("k", cancellationToken);
+            await sut.DeleteAsync("k", cancellationToken);
+            var after = await sut.GetAsync("k", cancellationToken);
 
             // Assert
-            value.Should().Be("p@ss \"word\"\nline2");
-            after.Should().BeNull();
+            await Assert.That(value).IsEqualTo("p@ss \"word\"\nline2");
+            await Assert.That(after).IsNull();
         }
         finally
         {
-            await sut.DeleteAsync("k", ct);
+            await sut.DeleteAsync("k", cancellationToken);
         }
     }
 }

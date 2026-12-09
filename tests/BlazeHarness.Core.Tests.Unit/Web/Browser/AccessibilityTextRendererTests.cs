@@ -3,20 +3,20 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Browser;
 
-public sealed class AccessibilityTextRendererTests
+internal sealed class AccessibilityTextRendererTests
 {
-    [Fact]
-    public void Render_NoTree_ReturnsEmpty()
+    [Test]
+    public async Task Render_NoTree_ReturnsEmpty()
     {
         // Act
         var result = AccessibilityTextRenderer.Render(default);
 
         // Assert
-        result.Should().BeEmpty();
+        await Assert.That(result).IsEmpty();
     }
 
-    [Fact]
-    public void Render_NestedNodes_IndentsChildrenAndSkipsRoot()
+    [Test]
+    public async Task Render_NestedNodes_IndentsChildrenAndSkipsRoot()
     {
         // Arrange
         var nodes = Tree(
@@ -28,11 +28,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Be("- heading \"Title\" [level=1]\n- button \"Save\" [ref=e8]".ReplaceLineEndings());
+        await Assert.That(result).IsEqualTo("- heading \"Title\" [level=1]\n- button \"Save\" [ref=e8]".ReplaceLineEndings());
     }
 
-    [Fact]
-    public void Render_TextNode_ShowsQuotedText()
+    [Test]
+    public async Task Render_TextNode_ShowsQuotedText()
     {
         // Arrange
         var nodes = Tree(
@@ -44,11 +44,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Be("- paragraph\n  - text: \"Hello \\\"world\\\"\"".ReplaceLineEndings());
+        await Assert.That(result).IsEqualTo("- paragraph\n  - text: \"Hello \\\"world\\\"\"".ReplaceLineEndings());
     }
 
-    [Fact]
-    public void Render_StatesAndValue_AreShown()
+    [Test]
+    public async Task Render_StatesAndValue_AreShown()
     {
         // Arrange
         var nodes = Tree(
@@ -63,12 +63,18 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Contain("- textbox \"Name\"").And.Contain("[required]").And.Contain("[focused]").And.Contain("[ref=e5]").And.Contain(": \"Ada\"").And.NotContain("invalid");
-        result.Should().Contain("- checkbox \"Agree\" [checked] [ref=e6]");
+        await Assert.That(result)
+            .Contains("- textbox \"Name\"")
+            .And.Contains("[required]")
+            .And.Contains("[focused]")
+            .And.Contains("[ref=e5]")
+            .And.Contains(": \"Ada\"")
+            .And.DoesNotContain("invalid")
+            .And.Contains("- checkbox \"Agree\" [checked] [ref=e6]");
     }
 
-    [Fact]
-    public void Render_LinkWithUrl_ShowsUrlAndRef()
+    [Test]
+    public async Task Render_LinkWithUrl_ShowsUrlAndRef()
     {
         // Arrange
         var nodes = Tree(
@@ -79,11 +85,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Be("- link \"Docs\" [url=http://localhost/docs] [ref=e9]");
+        await Assert.That(result).IsEqualTo("- link \"Docs\" [url=http://localhost/docs] [ref=e9]");
     }
 
-    [Fact]
-    public void Render_IgnoredAndGenericNodes_PassTheirChildrenThrough()
+    [Test]
+    public async Task Render_IgnoredAndGenericNodes_PassTheirChildrenThrough()
     {
         // Arrange
         var nodes = Tree(
@@ -96,11 +102,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Be("- button \"Go\" [ref=e3]");
+        await Assert.That(result).IsEqualTo("- button \"Go\" [ref=e3]");
     }
 
-    [Fact]
-    public void Render_FocusableGenericNode_GetsRefAndKeepsRole()
+    [Test]
+    public async Task Render_FocusableGenericNode_GetsRefAndKeepsRole()
     {
         // Arrange
         var nodes = Tree(
@@ -111,11 +117,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().Be("- generic \"Card\" [ref=e4]");
+        await Assert.That(result).IsEqualTo("- generic \"Card\" [ref=e4]");
     }
 
-    [Fact]
-    public void Render_EmptyNonInteractiveNode_IsDropped()
+    [Test]
+    public async Task Render_EmptyNonInteractiveNode_IsDropped()
     {
         // Arrange
         var nodes = Tree(
@@ -126,11 +132,11 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(nodes);
 
         // Assert
-        result.Should().BeEmpty();
+        await Assert.That(result).IsEmpty();
     }
 
-    [Fact]
-    public void Render_VeryDeepTree_StopsAtDepthLimit()
+    [Test]
+    public async Task Render_VeryDeepTree_StopsAtDepthLimit()
     {
         // Arrange
         var lines = new List<string> { """{ "nodeId": "0", "role": { "value": "RootWebArea" }, "childIds": ["1"] }""" };
@@ -143,7 +149,7 @@ public sealed class AccessibilityTextRendererTests
         var result = AccessibilityTextRenderer.Render(Tree([.. lines]));
 
         // Assert
-        result.Split(Environment.NewLine).Should().HaveCount(40);
+        await Assert.That(result.Split(Environment.NewLine)).Count().IsEqualTo(40);
     }
 
     private static JsonElement Tree(params string[] nodes)

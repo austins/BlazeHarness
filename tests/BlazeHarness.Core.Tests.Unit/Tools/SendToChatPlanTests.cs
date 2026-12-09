@@ -2,10 +2,10 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class SendToChatPlanTests
+internal sealed class SendToChatPlanTests
 {
-    [Fact]
-    public void Reason_ExistingChat_NamesItByTitleAndId()
+    [Test]
+    public async Task Reason_ExistingChat_NamesItByTitleAndId()
     {
         // Arrange
         var sut = new SendToChatPlan("abc", "Story 2", "/work", SameScope: true, "hello");
@@ -14,11 +14,15 @@ public sealed class SendToChatPlanTests
         var reason = sut.Reason;
 
         // Assert
-        reason.Should().Contain("\"Story 2\"").And.Contain("chat:abc").And.Contain("/work").And.NotContain("hello");
+        await Assert.That(reason)
+            .Contains("\"Story 2\"")
+            .And.Contains("chat:abc")
+            .And.Contains("/work")
+            .And.DoesNotContain("hello");
     }
 
-    [Fact]
-    public void Reason_TwoChatsWithTheSameTitle_DiffersSoAnApprovalIsForOneOfThem()
+    [Test]
+    public async Task Reason_TwoChatsWithTheSameTitle_DiffersSoAnApprovalIsForOneOfThem()
     {
         // Arrange
         var first = new SendToChatPlan("abc", "Story 2", "/work", SameScope: true, "hello");
@@ -28,11 +32,11 @@ public sealed class SendToChatPlanTests
         var same = first.Reason == second.Reason;
 
         // Assert
-        same.Should().BeFalse();
+        await Assert.That(same).IsFalse();
     }
 
-    [Fact]
-    public void Reason_NewChat_SaysItCreatesOne()
+    [Test]
+    public async Task Reason_NewChat_SaysItCreatesOne()
     {
         // Arrange
         var sut = new SendToChatPlan(null, null, null, SameScope: false, "hello");
@@ -41,6 +45,6 @@ public sealed class SendToChatPlanTests
         var reason = sut.Reason;
 
         // Assert
-        reason.Should().Contain("a new chat in no folder");
+        await Assert.That(reason).Contains("a new chat in no folder");
     }
 }

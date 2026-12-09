@@ -3,10 +3,10 @@ using BlazeHarness.Core.Providers;
 
 namespace BlazeHarness.Core.Tests.Unit.Compaction;
 
-public sealed class ContextBudgetTests
+internal sealed class ContextBudgetTests
 {
-    [Fact]
-    public void Limit_IsAFractionOfTheWindowLeftAfterTheResponse()
+    [Test]
+    public async Task Limit_IsAFractionOfTheWindowLeftAfterTheResponse()
     {
         // Arrange
         var model = new ModelConfig { Id = "m", ContextWindow = 100_000, MaxOutputTokens = 10_000 };
@@ -15,11 +15,11 @@ public sealed class ContextBudgetTests
         var result = ContextBudget.Limit(model);
 
         // Assert
-        result.Should().Be(72_000);
+        await Assert.That(result).IsEqualTo(72_000);
     }
 
-    [Fact]
-    public void Limit_WithoutAKnownWindow_IsZero()
+    [Test]
+    public async Task Limit_WithoutAKnownWindow_IsZero()
     {
         // Arrange
         var model = new ModelConfig { Id = "m", ContextWindow = 0, MaxOutputTokens = 4_000 };
@@ -28,13 +28,13 @@ public sealed class ContextBudgetTests
         var result = ContextBudget.Limit(model);
 
         // Assert
-        result.Should().Be(0);
+        await Assert.That(result).IsEqualTo(0);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(60_000)]
-    public void Limit_WithNoOutputCapOrOneThatLeavesNoRoom_ReservesHalfTheWindow(int maxOutput)
+    [Test]
+    [Arguments(0)]
+    [Arguments(60_000)]
+    public async Task Limit_WithNoOutputCapOrOneThatLeavesNoRoom_ReservesHalfTheWindow(int maxOutput)
     {
         // Arrange
         var model = new ModelConfig { Id = "m", ContextWindow = 100_000, MaxOutputTokens = maxOutput };
@@ -43,6 +43,6 @@ public sealed class ContextBudgetTests
         var result = ContextBudget.Limit(model);
 
         // Assert
-        result.Should().Be(40_000);
+        await Assert.That(result).IsEqualTo(40_000);
     }
 }

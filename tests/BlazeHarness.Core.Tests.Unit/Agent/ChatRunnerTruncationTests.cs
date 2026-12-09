@@ -6,10 +6,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerTruncationTests
+internal sealed class ChatRunnerTruncationTests
 {
-    [Fact]
-    public async Task RunAsync_CallInAReplyCutOff_RefusesItAndAsksAgain()
+    [Test]
+    public async Task RunAsync_CallInAReplyCutOff_RefusesItAndAsksAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var tool = new FakeTool("write", isReadOnly: true);
@@ -18,21 +18,21 @@ public sealed class ChatRunnerTruncationTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(tool));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(tool));
 
         // Assert
-        tool.Started.Should().Be(0);
-        events.Should().NotContain(e => e is ResponseTruncated);
-        events.Should().ContainSingle(e => e is ToolCallFinished)
-            .Which.Should().BeOfType<ToolCallFinished>().Which.Status.Should().Be(ToolCallStatus.Failed);
-        client.Requests.Should().HaveCount(2);
-        history[2].Contents.OfType<FunctionResultContent>().Single().Result.Should().BeOfType<string>()
-            .Which.Should().Contain(ChatRunner.TruncatedCallError);
-        events[^1].Should().Be(new Done(StopReason.Completed));
+        await Assert.That(tool.Started).IsEqualTo(0);
+        await Assert.That(events.OfType<ResponseTruncated>()).IsEmpty();
+        var finished = await Assert.That(events.OfType<ToolCallFinished>()).HasSingleItem();
+        await Assert.That(finished.Status).IsEqualTo(ToolCallStatus.Failed);
+        await Assert.That(client.Requests).Count().IsEqualTo(2);
+        var result = history[2].Contents.OfType<FunctionResultContent>().Single().Result;
+        await Assert.That(result as string).Contains(ChatRunner.TruncatedCallError);
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
     }
 
-    [Fact]
-    public async Task RunAsync_EveryReplyCutOff_StopsAfterTheRetriesWithTheWarning()
+    [Test]
+    public async Task RunAsync_EveryReplyCutOff_StopsAfterTheRetriesWithTheWarning(CancellationToken cancellationToken)
     {
         // Arrange
         var tool = new FakeTool("write", isReadOnly: true);
@@ -45,14 +45,14 @@ public sealed class ChatRunnerTruncationTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(tool));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(tool));
 
         // Assert
-        tool.Started.Should().Be(0);
-        client.Requests.Should().HaveCount(ChatRunner.MaxTruncatedRetries + 1);
-        events.Should().ContainSingle(e => e is ResponseTruncated);
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        history[^1].Role.Should().Be(ChatRole.Tool);
+        await Assert.That(tool.Started).IsEqualTo(0);
+        await Assert.That(client.Requests).Count().IsEqualTo(ChatRunner.MaxTruncatedRetries + 1);
+        await Assert.That(events.OfType<ResponseTruncated>()).HasSingleItem();
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(history[^1].Role).IsEqualTo(ChatRole.Tool);
     }
 
     private static ChatResponseUpdate[] CutOff(string callId)

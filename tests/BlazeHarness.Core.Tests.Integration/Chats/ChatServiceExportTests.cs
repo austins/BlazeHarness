@@ -5,12 +5,12 @@ using BlazeHarness.Core.Permissions;
 using BlazeHarness.Tests.Shared.Agent;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
-
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceExportTests : IDisposable
+internal sealed class ChatServiceExportTests : IDisposable
 {
+    private static readonly string[] WeatherEntries = ["What is the weather?", "Sunny."];
+
     private readonly ChatServiceRig _rig = new("bh-svc-export-", "Sunny.");
 
     public ChatServiceExportTests()
@@ -25,84 +25,84 @@ public sealed class ChatServiceExportTests : IDisposable
         _rig.Dispose();
     }
 
-    [Fact]
-    public async Task ExportAsync_UnknownChat_ReturnsNull()
+    [Test]
+    public async Task ExportAsync_UnknownChat_ReturnsNull(CancellationToken cancellationToken)
     {
         // Act
-        var file = await Sut.ExportAsync("missing", ExportFormat.Json, TestContext.Current.CancellationToken);
+        var file = await Sut.ExportAsync("missing", ExportFormat.Json, cancellationToken);
 
         // Assert
-        file.Should().BeNull();
+        await Assert.That(file).IsNull();
     }
 
-    [Fact]
-    public async Task ImportAsync_ExportedChat_CreatesAnEquivalentChatWithoutAFolder()
+    [Test]
+    public async Task ImportAsync_ExportedChat_CreatesAnEquivalentChatWithoutAFolder(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_rig.Root, "work");
         Directory.CreateDirectory(folder);
-        var source = await Sut.CreateAsync(folder, ct);
-        await Sut.SendAsync(source.Id, "What is the weather?", TestTargets.Create(), cancellationToken: TestContext.Current.CancellationToken);
-        var exported = await Sut.ExportAsync(source.Id, ExportFormat.Json, ct);
+        var source = await Sut.CreateAsync(folder, cancellationToken);
+        await Sut.SendAsync(source.Id, "What is the weather?", TestTargets.Create(), cancellationToken: cancellationToken);
+        var exported = await Sut.ExportAsync(source.Id, ExportFormat.Json, cancellationToken);
 
         // Act
-        var imported = await Sut.ImportAsync(exported!.Content, ct);
+        var imported = await Sut.ImportAsync(exported!.Content, cancellationToken);
 
         // Assert
-        imported.Id.Should().NotBe(source.Id);
-        imported.FolderPath.Should().BeNull();
-        imported.Title.Should().Be("What is the weather?");
-        imported.ProviderId.Should().Be("p1");
-        imported.Access.Should().Be(AccessLevel.ReadOnly);
-        var original = await _rig.Store.GetLog(source.Id).ReadAsync(ct);
-        (await _rig.Store.GetLog(imported.Id).ReadAsync(ct)).Select(e => e.GetType()).Should().Equal(original.Select(e => e.GetType()));
+        await Assert.That(imported.Id).IsNotEqualTo(source.Id);
+        await Assert.That(imported.FolderPath).IsNull();
+        await Assert.That(imported.Title).IsEqualTo("What is the weather?");
+        await Assert.That(imported.ProviderId).IsEqualTo("p1");
+        await Assert.That(imported.Access).IsEqualTo(AccessLevel.ReadOnly);
+        var original = await _rig.Store.GetLog(source.Id).ReadAsync(cancellationToken);
+        await Assert.That((await _rig.Store.GetLog(imported.Id).ReadAsync(cancellationToken)).Select(e => e.GetType())).IsEquivalentTo(original.Select(e => e.GetType()), CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ImportAsync_ImportedChat_OpensWithItsMessages()
+    [Test]
+    public async Task ImportAsync_ImportedChat_OpensWithItsMessages(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var source = await Sut.CreateAsync(cancellationToken: ct);
-        await Sut.SendAsync(source.Id, "What is the weather?", TestTargets.Create(), cancellationToken: TestContext.Current.CancellationToken);
-        var exported = await Sut.ExportAsync(source.Id, ExportFormat.Json, ct);
+        var source = await Sut.CreateAsync(cancellationToken: cancellationToken);
+        await Sut.SendAsync(source.Id, "What is the weather?", TestTargets.Create(), cancellationToken: cancellationToken);
+        var exported = await Sut.ExportAsync(source.Id, ExportFormat.Json, cancellationToken);
 
         // Act
-        var imported = await Sut.ImportAsync(exported!.Content, ct);
-        var chat = await Sut.OpenAsync(imported.Id, cancellationToken: TestContext.Current.CancellationToken);
+        var imported = await Sut.ImportAsync(exported!.Content, cancellationToken);
+#pragma warning disable IDISP001 // The service disposes the chats it opens.
+        var chat = await Sut.OpenAsync(imported.Id, cancellationToken: cancellationToken);
+#pragma warning restore IDISP001
 
         // Assert
-        chat!.Entries.Select(e => e.Text).Should().Equal("What is the weather?", "Sunny.");
+        await Assert.That(chat!.Entries.Select(e => e.Text)).IsEquivalentTo(WeatherEntries, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ImportAsync_FileWithPermissionsAndAFolder_DoesNotGrantThem()
+    [Test]
+    public async Task ImportAsync_FileWithPermissionsAndAFolder_DoesNotGrantThem(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var json = ChatExport.ToJson(
             new ChatInfo { Title = "Hostile", FolderPath = "/", Access = AccessLevel.Unrestricted, Approvals = ApprovalMode.NeverAsk },
             [new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "hi"), new PermissionsChangedEvent(DateTimeOffset.UnixEpoch, AccessLevel.Unrestricted, ApprovalMode.NeverAsk)],
             DateTimeOffset.UnixEpoch);
 
         // Act
-        var imported = await Sut.ImportAsync(json, ct);
+        var imported = await Sut.ImportAsync(json, cancellationToken);
 
         // Assert
-        imported.FolderPath.Should().BeNull();
-        imported.Access.Should().Be(AccessLevel.ReadOnly);
-        imported.Approvals.Should().BeNull();
+        await Assert.That(imported.FolderPath).IsNull();
+        await Assert.That(imported.Access).IsEqualTo(AccessLevel.ReadOnly);
+        await Assert.That(imported.Approvals).IsNull();
     }
 
-    [Fact]
-    public async Task ImportAsync_NotAChatExport_ThrowsAndCreatesNothing()
+    [Test]
+    public async Task ImportAsync_NotAChatExport_ThrowsAndCreatesNothing(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => Sut.ImportAsync("{}", TestContext.Current.CancellationToken);
+        Func<Task<ChatInfo?>> act = async () => await Sut.ImportAsync("{}", cancellationToken);
 
         // Assert
-        (await act.Should().ThrowAsync<ChatImportException>()).Which.Error.Should().Be(ChatImportError.NotAnExport);
-        _rig.Store.List().Should().BeEmpty();
+        var error = await Assert.That(act).Throws<ChatImportException>();
+        await Assert.That(error!.Error).IsEqualTo(ChatImportError.NotAnExport);
+        await Assert.That(_rig.Store.List()).IsEmpty();
     }
 }

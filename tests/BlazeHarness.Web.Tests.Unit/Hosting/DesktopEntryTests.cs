@@ -2,12 +2,12 @@ using BlazeHarness.Web.Hosting;
 
 namespace BlazeHarness.Web.Tests.Unit.Hosting;
 
-public sealed class DesktopEntryTests
+internal sealed class DesktopEntryTests
 {
     private const string Path = "/home/me/my project/a.cs";
 
-    [Fact]
-    public void CommandFor_FileFieldCode_PutsThePathThere()
+    [Test]
+    public async Task CommandFor_FileFieldCode_PutsThePathThere()
     {
         // Arrange
         const string content = """
@@ -21,41 +21,41 @@ public sealed class DesktopEntryTests
         var command = DesktopEntry.CommandFor(content, Path);
 
         // Assert
-        command.Should().Equal("kate", "-b", Path);
+        await Assert.That(command).IsEquivalentTo(["kate", "-b", Path], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void CommandFor_NoFileFieldCode_AddsThePathLast()
+    [Test]
+    public async Task CommandFor_NoFileFieldCode_AddsThePathLast()
     {
         // Act
         var command = DesktopEntry.CommandFor("[Desktop Entry]\nExec=gedit --new-window", Path);
 
         // Assert
-        command.Should().Equal("gedit", "--new-window", Path);
+        await Assert.That(command).IsEquivalentTo(["gedit", "--new-window", Path], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void CommandFor_OtherFieldCodes_DropsThemAndKeepsLiteralPercent()
+    [Test]
+    public async Task CommandFor_OtherFieldCodes_DropsThemAndKeepsLiteralPercent()
     {
         // Act
         var command = DesktopEntry.CommandFor("[Desktop Entry]\nExec=edit %i %c %k --zoom=100%% %f %F", Path);
 
         // Assert
-        command.Should().Equal("edit", "--zoom=100%", Path);
+        await Assert.That(command).IsEquivalentTo(["edit", "--zoom=100%", Path], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void CommandFor_QuotedProgram_KeepsSpacesAndEscapes()
+    [Test]
+    public async Task CommandFor_QuotedProgram_KeepsSpacesAndEscapes()
     {
         // Act
         var command = DesktopEntry.CommandFor("[Desktop Entry]\nExec=\"/opt/my editor/run\" \"say \\\\\"hi\\\\\"\" %f", Path);
 
         // Assert
-        command.Should().Equal("/opt/my editor/run", "say \"hi\"", Path);
+        await Assert.That(command).IsEquivalentTo(["/opt/my editor/run", "say \"hi\"", Path], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void CommandFor_ExecInAnotherGroup_IsIgnored()
+    [Test]
+    public async Task CommandFor_ExecInAnotherGroup_IsIgnored()
     {
         // Arrange
         const string content = """
@@ -70,26 +70,26 @@ public sealed class DesktopEntryTests
         var command = DesktopEntry.CommandFor(content, Path);
 
         // Assert
-        command.Should().Equal("kate", Path);
+        await Assert.That(command).IsEquivalentTo(["kate", Path], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void CommandFor_TerminalApp_ReturnsNull()
+    [Test]
+    public async Task CommandFor_TerminalApp_ReturnsNull()
     {
         // Act
         var command = DesktopEntry.CommandFor("[Desktop Entry]\nExec=vim %F\nTerminal=true", Path);
 
         // Assert
-        command.Should().BeNull();
+        await Assert.That(command).IsNull();
     }
 
-    [Fact]
-    public void CommandFor_NoExec_ReturnsNull()
+    [Test]
+    public async Task CommandFor_NoExec_ReturnsNull()
     {
         // Act
         var command = DesktopEntry.CommandFor("[Desktop Entry]\nName=Broken", Path);
 
         // Assert
-        command.Should().BeNull();
+        await Assert.That(command).IsNull();
     }
 }

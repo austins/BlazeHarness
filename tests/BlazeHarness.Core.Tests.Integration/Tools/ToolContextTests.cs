@@ -4,7 +4,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools;
 
-public sealed class ToolContextTests : IDisposable
+internal sealed class ToolContextTests : IDisposable
 {
     private readonly TempFolder _temp = new("context-");
 
@@ -13,8 +13,8 @@ public sealed class ToolContextTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void TryResolve_ProtectedFile_IsRefusedAtExecution()
+    [Test]
+    public async Task TryResolve_ProtectedFile_IsRefusedAtExecution()
     {
         // Arrange
         var path = _temp.Combine("private.txt");
@@ -24,12 +24,12 @@ public sealed class ToolContextTests : IDisposable
         var allowed = context.TryResolve(path, out _, out var error);
 
         // Assert
-        allowed.Should().BeFalse();
-        error.Should().Contain("protected");
+        await Assert.That(allowed).IsFalse();
+        await Assert.That(error).Contains("protected");
     }
 
-    [Fact]
-    public void TryResolve_RefusedFile_IsRefusedAtExecution()
+    [Test]
+    public async Task TryResolve_RefusedFile_IsRefusedAtExecution()
     {
         // Arrange
         var rules = new[] { new PermissionRule(RuleTarget.FilePath, PermissionVerdict.Deny, "private.txt") };
@@ -40,12 +40,12 @@ public sealed class ToolContextTests : IDisposable
         var allowed = context.TryResolve("private.txt", out _, out var error);
 
         // Assert
-        allowed.Should().BeFalse();
-        error.Should().Contain("refused");
+        await Assert.That(allowed).IsFalse();
+        await Assert.That(error).Contains("refused");
     }
 
-    [Fact]
-    public void WithOutputLine_ThenWithCheckedPaths_KeepsBoth()
+    [Test]
+    public async Task WithOutputLine_ThenWithCheckedPaths_KeepsBoth()
     {
         // Arrange
         List<string> seen = [];
@@ -54,12 +54,12 @@ public sealed class ToolContextTests : IDisposable
         var context = new ToolContext(_temp.Root).WithOutputLine(seen.Add).WithCheckedPaths([_temp.Combine("approved.txt")]);
 
         // Assert
-        context.OutputLine.Should().NotBeNull();
-        context.TryResolve("other.txt", out _, out _).Should().BeFalse();
+        await Assert.That(context.OutputLine).IsNotNull();
+        await Assert.That(context.TryResolve("other.txt", out _, out _)).IsFalse();
     }
 
-    [Fact]
-    public void TryResolve_TargetOutsideCheckedPaths_IsRefused()
+    [Test]
+    public async Task TryResolve_TargetOutsideCheckedPaths_IsRefused()
     {
         // Arrange
         var context = new ToolContext(_temp.Root).WithCheckedPaths([_temp.Combine("approved.txt")]);
@@ -68,7 +68,7 @@ public sealed class ToolContextTests : IDisposable
         var allowed = context.TryResolve("other.txt", out _, out var error);
 
         // Assert
-        allowed.Should().BeFalse();
-        error.Should().Contain("changed");
+        await Assert.That(allowed).IsFalse();
+        await Assert.That(error).Contains("changed");
     }
 }

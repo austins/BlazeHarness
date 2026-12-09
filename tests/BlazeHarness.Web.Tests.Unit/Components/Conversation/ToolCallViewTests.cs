@@ -8,10 +8,10 @@ using BlazeHarness.Web.Hosting;
 
 namespace BlazeHarness.Web.Tests.Unit.Components.Conversation;
 
-public sealed class ToolCallViewTests
+internal sealed class ToolCallViewTests
 {
-    [Fact]
-    public void FindImages_ReadFileWithKeptImage_ReturnsAttachmentAddress()
+    [Test]
+    public async Task FindImages_ReadFileWithKeptImage_ReturnsAttachmentAddress()
     {
         // Arrange
         var call = new ToolCallEntry("c1", ReadFileTool.ToolName, """{"path":"shots/live1.png"}""", "shots/live1.png")
@@ -24,11 +24,11 @@ public sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        images.Should().Equal((AttachmentEndpoints.AddressOf("chat1", "img1"), "shots/live1.png"));
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "img1"), "shots/live1.png")]);
     }
 
-    [Fact]
-    public void FindImages_BrowserScreenshotWithoutPath_UsesKeptImageAndFallsBackToName()
+    [Test]
+    public async Task FindImages_BrowserScreenshotWithoutPath_UsesKeptImageAndFallsBackToName()
     {
         // Arrange
         var call = new ToolCallEntry("c1", BrowserScreenshotTool.ToolName, "{}", string.Empty)
@@ -41,11 +41,11 @@ public sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        images.Should().Equal((AttachmentEndpoints.AddressOf("chat1", "shot1"), "browser_screenshot.png"));
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "shot1"), "browser_screenshot.png")]);
     }
 
-    [Fact]
-    public void FindImages_ShowImageWithoutKeptCopy_FallsBackToFolderFileAddress()
+    [Test]
+    public async Task FindImages_ShowImageWithoutKeptCopy_FallsBackToFolderFileAddress()
     {
         // Arrange
         var call = new ToolCallEntry("c1", ShowImageTool.ToolName, """{"path":"out/pic.png"}""", "out/pic.png")
@@ -57,6 +57,6 @@ public sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        images.Should().Equal((AttachmentEndpoints.FileAddressOf("chat1", "out/pic.png"), "out/pic.png"));
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.FileAddressOf("chat1", "out/pic.png"), "out/pic.png")]);
     }
 }

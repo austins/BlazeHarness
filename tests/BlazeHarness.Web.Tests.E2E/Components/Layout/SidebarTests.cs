@@ -2,9 +2,9 @@ using BlazeHarness.Core.Folders;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Layout;
 
-public sealed class SidebarTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class SidebarTests : TestBase
 {
-    [Fact]
+    [Test]
     public async Task Drawer_OpenedAtNarrowWidth_KeepsFocusOutsideChatUntilEscape()
     {
         await Page.SetViewportSizeAsync(390, 844);
@@ -28,7 +28,7 @@ public sealed class SidebarTests(BrowserFixture browser) : TestBase(browser)
         await Expect(background).ToHaveJSPropertyAsync("inert", false);
     }
 
-    [Fact]
+    [Test]
     public async Task Backdrop_NarrowScreenDrawerOpen_ShowsAndClickClosesTheDrawer()
     {
         // Arrange
@@ -50,11 +50,11 @@ public sealed class SidebarTests(BrowserFixture browser) : TestBase(browser)
         await Expect(backdrop).ToHaveCountAsync(0);
     }
 
-    [Fact]
-    public async Task FolderContextMenu_RightButtonReleased_StaysOpenUntilClickedOutside()
+    [Test]
+    public async Task FolderContextMenu_RightButtonReleased_StaysOpenUntilClickedOutside(CancellationToken cancellationToken)
     {
         // Arrange
-        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<FolderRegistry>().OpenAsync(ProjectFolder.Root, cancellationToken);
         await LaunchAsync();
         var menu = Page.Locator("[id^=folder-menu-]");
         await Page.Locator(".folder-head").HoverAsync();

@@ -5,7 +5,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 
-public sealed class ReadFileToolTests : IDisposable
+internal sealed class ReadFileToolTests : IDisposable
 {
     private readonly TempRoot _root = new();
     private readonly ReadFileTool _sut = new();
@@ -15,7 +15,7 @@ public sealed class ReadFileToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_SmallFile_ReturnsContentUnchanged()
     {
         // Arrange
@@ -25,10 +25,10 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("one\ntwo\nthree"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("one\ntwo\nthree"));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OffsetAndLimit_ReturnsThatRangeWithAContinueHint()
     {
         // Arrange
@@ -38,11 +38,11 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt", offset = 3, limit = 2 });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Be("line3\nline4\n[Showing lines 3-4. Call again with offset=5 to continue.]");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("line3\nline4\n[Showing lines 3-4. Call again with offset=5 to continue.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_RangeReachingTheEnd_ReportsTheRangeWithoutContinueHint()
     {
         // Arrange
@@ -52,10 +52,10 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt", offset = 3 });
 
         // Assert
-        result.Output.Should().Be("c\nd\n[Showing lines 3-4 of 4.]");
+        await Assert.That(result.Output).IsEqualTo("c\nd\n[Showing lines 3-4 of 4.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_FileOverTheDefaultLimit_StopsAndSaysWhere()
     {
         // Arrange
@@ -65,10 +65,10 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "big.txt" });
 
         // Assert
-        result.Output.Should().EndWith("[Showing lines 1-2000. Call again with offset=2001 to continue.]");
+        await Assert.That(result.Output).EndsWith("[Showing lines 1-2000. Call again with offset=2001 to continue.]");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ManyLongLines_StaysWithinTheOutputBudget()
     {
         // Arrange
@@ -78,11 +78,11 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "wide.txt" });
 
         // Assert
-        result.Output.Length.Should().BeLessThan(ToolSet.MaxOutputCharacters);
-        result.Output.Should().Contain("Call again with offset=");
+        await Assert.That(result.Output.Length).IsLessThan(ToolSet.MaxOutputCharacters);
+        await Assert.That(result.Output).Contains("Call again with offset=");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_VeryLongLine_IsCut()
     {
         // Arrange
@@ -92,11 +92,11 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt" });
 
         // Assert
-        result.Output.Should().EndWith("[line cut]");
-        result.Output.Length.Should().BeLessThan(2100);
+        await Assert.That(result.Output).EndsWith("[line cut]");
+        await Assert.That(result.Output.Length).IsLessThan(2100);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_EmptyFile_SaysSo()
     {
         // Arrange
@@ -106,10 +106,10 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "empty.txt" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("[empty.txt is empty.]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("[empty.txt is empty.]"));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError()
     {
         // Arrange
@@ -119,11 +119,11 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "a.txt", offset = 9 });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("past the end").And.Contain("2 lines");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("past the end").And.Contains("2 lines");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_BinaryFile_IsRefused()
     {
         // Arrange
@@ -133,11 +133,11 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "data.bin" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("binary");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("binary");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_PngFile_ReturnsThePicture()
     {
         // Arrange
@@ -148,14 +148,14 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "shot.png" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("shot.png").And.Contain("image/png");
-        var image = result.Images.Should().ContainSingle().Subject.Content;
-        image.MediaType.Should().Be("image/png");
-        image.Data.ToArray().Should().Equal(png);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("shot.png").And.Contains("image/png");
+        var image = (await Assert.That(result.Images).HasSingleItem()).Content;
+        await Assert.That(image.MediaType).IsEqualTo("image/png");
+        await Assert.That(image.Data.ToArray()).IsEquivalentTo(png, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ImageTooLarge_IsRefused()
     {
         // Arrange
@@ -167,26 +167,26 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "big.gif" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Images.Should().BeEmpty();
-        result.Output.Should().Contain("big.gif");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Images).IsEmpty();
+        await Assert.That(result.Output).Contains("big.gif");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_Utf16FileWithBom_IsDecoded()
+    [Test]
+    public async Task ExecuteAsync_Utf16FileWithBom_IsDecoded(CancellationToken cancellationToken)
     {
         // Arrange
         var path = Path.Combine(_root.Root, "u16.txt");
-        await File.WriteAllTextAsync(path, "héllo\nwörld", System.Text.Encoding.Unicode, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, "héllo\nwörld", System.Text.Encoding.Unicode, cancellationToken);
 
         // Act
         var result = await RunAsync(new { path = "u16.txt" });
 
         // Assert
-        result.Output.Should().Be("héllo\nwörld");
+        await Assert.That(result.Output).IsEqualTo("héllo\nwörld");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_WindowsLineEndings_AreReturnedAsLines()
     {
         // Arrange
@@ -196,10 +196,10 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "crlf.txt" });
 
         // Assert
-        result.Output.Should().Be("a\nb");
+        await Assert.That(result.Output).IsEqualTo("a\nb");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HugeSingleLine_IsCutInsteadOfBufferedWhole()
     {
         // Arrange
@@ -209,26 +209,27 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path = "one-line.txt" });
 
         // Assert
-        result.Output.Should().Be(new string('x', 2000) + " [line cut]");
+        await Assert.That(result.Output).IsEqualTo(new string('x', 2000) + " [line cut]");
     }
 
-    [Fact(Skip = "Named pipes are a Unix feature.", SkipUnless = nameof(TempRoot.CanMakeFifo), SkipType = typeof(TempRoot))]
-    public async Task ExecuteAsync_NamedPipe_IsNotOpened()
+    [Test]
+    [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
+    public async Task ExecuteAsync_NamedPipe_IsNotOpened(CancellationToken cancellationToken)
     {
         // Arrange
         _root.MakeFifo("pipe");
 
         // Act
-        var result = await RunAsync(new { path = "pipe" }).WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        var result = await RunAsync(new { path = "pipe" }).WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        result.Should().Be(ToolResult.Ok("[pipe is empty.]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("[pipe is empty.]"));
     }
 
-    [Theory]
-    [InlineData("missing.txt", "does not exist")]
-    [InlineData("sub", "is a folder")]
-    [InlineData("../x.txt", "outside the working folder")]
+    [Test]
+    [Arguments("missing.txt", "does not exist")]
+    [Arguments("sub", "is a folder")]
+    [Arguments("../x.txt", "outside the working folder")]
     public async Task ExecuteAsync_BadPath_IsAnError(string path, string message)
     {
         // Arrange
@@ -238,12 +239,12 @@ public sealed class ReadFileToolTests : IDisposable
         var result = await RunAsync(new { path });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain(message);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains(message);
     }
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _root.Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

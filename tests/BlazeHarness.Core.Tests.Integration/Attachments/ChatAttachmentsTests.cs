@@ -4,7 +4,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Attachments;
 
-public sealed class ChatAttachmentsTests : IDisposable
+internal sealed class ChatAttachmentsTests : IDisposable
 {
     private static readonly byte[] PngHeader = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
 
@@ -21,149 +21,158 @@ public sealed class ChatAttachmentsTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task SaveAsync_TextFile_KeepsItAndCountsLines()
+    [Test]
+    public async Task SaveAsync_TextFile_KeepsItAndCountsLines(CancellationToken cancellationToken)
     {
         // Act
         var info = await _sut.SaveAsync("notes.md", "one\ntwo\nthree\n");
 
         // Assert
-        info.Should().Match<AttachmentInfo>(i => i.Name == "notes.md" && i.MediaType == "text/plain" && i.Size == 14 && i.Lines == 3 && i.Id.Length == 8);
-        _sut.Find(info.Id).Should().Match<AttachmentFile>(f => f.Name == "notes.md" && f.MediaType == "text/plain");
-        (await File.ReadAllTextAsync(_sut.Find(info.Id)!.Path, TestContext.Current.CancellationToken)).Should().Be("one\ntwo\nthree\n");
-        new FileInfo(_sut.Find(info.Id)!.Path).ShouldBeOwnerOnly();
+        await Assert.That(info).Satisfies(i => i is not null && i.Name == "notes.md" && i.MediaType == "text/plain" && i.Size == 14 && i.Lines == 3 && i.Id.Length == 8);
+        await Assert.That(_sut.Find(info.Id)).Satisfies(f => f is not null && f.Name == "notes.md" && f.MediaType == "text/plain");
+        await Assert.That(await File.ReadAllTextAsync(_sut.Find(info.Id)!.Path, cancellationToken)).IsEqualTo("one\ntwo\nthree\n");
+        await new FileInfo(_sut.Find(info.Id)!.Path).ShouldBeOwnerOnly();
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_PngNamedAsText_IsAnImageWithTheRightExtension()
     {
         // Act
         var info = await _sut.SaveAsync("screenshot.txt", PngHeader);
 
         // Assert
-        info.Should().Match<AttachmentInfo>(i => i.Name == "screenshot.png" && i.MediaType == "image/png" && i.Lines == 0 && i.IsImage);
+        await Assert.That(info).Satisfies(i => i is not null && i.Name == "screenshot.png" && i.MediaType == "image/png" && i.Lines == 0 && i.IsImage);
     }
 
-    [Theory]
-    [InlineData(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0 }, "image/jpeg", "a.jpg")]
-    [InlineData(new byte[] { (byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 0, 0, 0, 0, 0, 0 }, "image/gif", "a.gif")]
-    [InlineData(new byte[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P' }, "image/webp", "a.webp")]
+    [Test]
+    [Arguments(new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0, 0, 0, 0, 0, 0, 0, 0 }, "image/jpeg", "a.jpg")]
+    [Arguments(new byte[] { (byte)'G', (byte)'I', (byte)'F', (byte)'8', (byte)'9', (byte)'a', 0, 0, 0, 0, 0, 0 }, "image/gif", "a.gif")]
+    [Arguments(new byte[] { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P' }, "image/webp", "a.webp")]
     public async Task SaveAsync_OtherImageFormats_AreRecognizedFromTheirContent(byte[] content, string mediaType, string name)
     {
         // Act
         var info = await _sut.SaveAsync("a.bin", content);
 
         // Assert
-        (info.MediaType, info.Name).Should().Be((mediaType, name));
+        await Assert.That((info.MediaType, info.Name)).IsEqualTo((mediaType, name));
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_LongNameOfATextFileNamedAsAnImage_StaysWithinTheNameLimit()
     {
         // Act
         var info = await _sut.SaveAsync(new string('n', 200) + ".png", "just words");
 
         // Assert
-        info.Name.Should().HaveLength(80).And.EndWith(".txt");
+        await Assert.That(info.Name).Length().IsEqualTo(80);
+        await Assert.That(info.Name).EndsWith(".txt");
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_LongNameOfAnImageWithTheWrongExtension_StaysWithinTheNameLimit()
     {
         // Act
         var info = await _sut.SaveAsync(new string('n', 200) + ".txt", PngHeader);
 
         // Assert
-        info.Name.Should().HaveLength(80).And.EndWith(".png");
+        await Assert.That(info.Name).Length().IsEqualTo(80);
+        await Assert.That(info.Name).EndsWith(".png");
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_TextNamedAsAnImage_GetsATextExtension()
     {
         // Act
         var info = await _sut.SaveAsync("fake.png", "just words");
 
         // Assert
-        (info.MediaType, info.Name).Should().Be(("text/plain", "fake.png.txt"));
-        _sut.Find(info.Id)!.MediaType.Should().Be("text/plain");
+        await Assert.That((info.MediaType, info.Name)).IsEqualTo(("text/plain", "fake.png.txt"));
+        await Assert.That(_sut.Find(info.Id)!.MediaType).IsEqualTo("text/plain");
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_BinaryFile_IsRejectedAndLeavesNothingBehind()
     {
         // Act
-        var act = () => _sut.SaveAsync("doc.pdf", [(byte)'%', (byte)'P', (byte)'D', (byte)'F', 0, 1, 2, 3, 4, 5, 6, 7]);
+        Func<Task<AttachmentInfo?>> act = async () => await _sut.SaveAsync("doc.pdf", [(byte)'%', (byte)'P', (byte)'D', (byte)'F', 0, 1, 2, 3, 4, 5, 6, 7]);
 
         // Assert
-        (await act.Should().ThrowAsync<AttachmentException>()).WithMessage("*doc.pdf*Only images*").Which.Error.Should().Be(AttachmentError.Unsupported);
-        Directory.GetFileSystemEntries(_sut.Directory).Should().BeEmpty();
+        var error = await Assert.That(act).Throws<AttachmentException>();
+        await Assert.That(error!.Message).Matches("doc\\.pdf.*Only images");
+        await Assert.That(error.Error).IsEqualTo(AttachmentError.Unsupported);
+        await Assert.That(Directory.GetFileSystemEntries(_sut.Directory)).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_EmptyFile_IsRejected()
     {
         // Act
-        var act = () => _sut.SaveAsync("empty.txt", []);
+        Func<Task<AttachmentInfo?>> act = async () => await _sut.SaveAsync("empty.txt", []);
 
         // Assert
-        (await act.Should().ThrowAsync<AttachmentException>()).WithMessage("*empty*").Which.Error.Should().Be(AttachmentError.Empty);
+        var error = await Assert.That(act).Throws<AttachmentException>();
+        await Assert.That(error!.Message).Contains("empty");
+        await Assert.That(error.Error).IsEqualTo(AttachmentError.Empty);
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_FileOverTheLimit_IsRejectedAndLeavesNothingBehind()
     {
         // Act
-        var act = () => _sut.SaveAsync("big.txt", new byte[ChatAttachments.MaxFileBytes + 1]);
+        Func<Task<AttachmentInfo?>> act = async () => await _sut.SaveAsync("big.txt", new byte[ChatAttachments.MaxFileBytes + 1]);
 
         // Assert
-        (await act.Should().ThrowAsync<AttachmentException>()).WithMessage("*larger than 20 MB*").Which.Error.Should().Be(AttachmentError.TooLarge);
-        Directory.GetFileSystemEntries(_sut.Directory).Should().BeEmpty();
+        var error = await Assert.That(act).Throws<AttachmentException>();
+        await Assert.That(error!.Message).Contains("larger than 20 MB");
+        await Assert.That(error.Error).IsEqualTo(AttachmentError.TooLarge);
+        await Assert.That(Directory.GetFileSystemEntries(_sut.Directory)).IsEmpty();
     }
 
-    [Theory]
-    [InlineData("../../etc/passwd", "passwd")]
-    [InlineData("C:\\Users\\me\\notes.txt", "notes.txt")]
-    [InlineData("a/b/c.txt", "c.txt")]
-    [InlineData("", "file")]
-    [InlineData("  ..  ", "file")]
-    [InlineData("bad\u0001name.txt", "bad_name.txt")]
+    [Test]
+    [Arguments("../../etc/passwd", "passwd")]
+    [Arguments("C:\\Users\\me\\notes.txt", "notes.txt")]
+    [Arguments("a/b/c.txt", "c.txt")]
+    [Arguments("", "file")]
+    [Arguments("  ..  ", "file")]
+    [Arguments("bad\u0001name.txt", "bad_name.txt")]
     public async Task SaveAsync_ClientSuppliedName_NeverBecomesAPath(string given, string expected)
     {
         // Act
         var info = await _sut.SaveAsync(given, "text");
 
         // Assert
-        info.Name.Should().Be(expected);
-        Path.GetDirectoryName(_sut.Find(info.Id)!.Path).Should().Be(_sut.Directory);
+        await Assert.That(info.Name).IsEqualTo(expected);
+        await Assert.That(Path.GetDirectoryName(_sut.Find(info.Id)!.Path)).IsEqualTo(_sut.Directory);
     }
 
-    [Fact]
+    [Test]
     public async Task SaveAsync_VeryLongName_IsShortenedKeepingTheExtension()
     {
         // Act
         var info = await _sut.SaveAsync(new string('a', 300) + ".txt", "text");
 
         // Assert
-        info.Name.Should().HaveLength(80).And.EndWith(".txt");
+        await Assert.That(info.Name).Length().IsEqualTo(80);
+        await Assert.That(info.Name).EndsWith(".txt");
     }
 
-    [Theory]
-    [InlineData("../x")]
-    [InlineData("ab")]
-    [InlineData("zzzzzzzz")]
-    [InlineData("ABCDEF12")]
-    [InlineData("*")]
-    [InlineData(null)]
-    public void Find_InvalidId_ReturnsNull(string? id)
+    [Test]
+    [Arguments("../x")]
+    [Arguments("ab")]
+    [Arguments("zzzzzzzz")]
+    [Arguments("ABCDEF12")]
+    [Arguments("*")]
+    [Arguments(null)]
+    public async Task Find_InvalidId_ReturnsNull(string? id)
     {
         // Act
         var file = _sut.Find(id);
 
         // Assert
-        file.Should().BeNull();
+        await Assert.That(file).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task Find_WellFormedUnknownId_ReturnsNull()
     {
         // Arrange
@@ -173,6 +182,6 @@ public sealed class ChatAttachmentsTests : IDisposable
         var file = _sut.Find("0123abcd");
 
         // Assert
-        file.Should().BeNull();
+        await Assert.That(file).IsNull();
     }
 }

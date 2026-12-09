@@ -2,15 +2,15 @@ using BlazeHarness.Core.Chats;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Layout;
 
-public sealed class ChatListTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class ChatListTests : TestBase
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ContextMenu_RightButtonReleased_RemainsOpenAndRenameWorks(bool holdUntilRendered)
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ContextMenu_RightButtonReleased_RemainsOpenAndRenameWorks(bool holdUntilRendered, CancellationToken cancellationToken)
     {
         // Arrange
-        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: cancellationToken);
         await LaunchAsync();
         var chat = Page.Locator(".chat-link");
         var menu = Page.Locator("[id^=chat-menu-]");
@@ -36,11 +36,11 @@ public sealed class ChatListTests(BrowserFixture browser) : TestBase(browser)
         await Expect(chat).ToContainTextAsync("Renamed chat");
     }
 
-    [Fact]
-    public async Task Rename_EnterConfirmsImeComposition_DoesNotCommit()
+    [Test]
+    public async Task Rename_EnterConfirmsImeComposition_DoesNotCommit(CancellationToken cancellationToken)
     {
         // Arrange
-        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: cancellationToken);
         await LaunchAsync();
         var chat = Page.Locator(".chat-link");
         await chat.DispatchEventAsync("contextmenu", new { button = 0, buttons = 0 });
@@ -59,11 +59,11 @@ public sealed class ChatListTests(BrowserFixture browser) : TestBase(browser)
         await Expect(chat).Not.ToContainTextAsync("Composed name");
     }
 
-    [Fact]
-    public async Task ContextMenu_WithoutPressedButtons_FocusesFirstItemAndEscapeCloses()
+    [Test]
+    public async Task ContextMenu_WithoutPressedButtons_FocusesFirstItemAndEscapeCloses(CancellationToken cancellationToken)
     {
         // Arrange
-        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        await Factory.Services.GetRequiredService<ChatService>().CreateAsync(cancellationToken: cancellationToken);
         await LaunchAsync();
         await Page.Locator(".chat-link").FocusAsync();
         var menu = Page.Locator("[id^=chat-menu-]");

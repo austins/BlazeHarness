@@ -4,197 +4,197 @@ using System.Text;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content;
 
-public sealed class ContentExtractorTests
+internal sealed class ContentExtractorTests
 {
     private static readonly Uri Address = new("https://example.com/page");
 
-    private readonly IPdfTextExtractor _pdf = Substitute.For<IPdfTextExtractor>();
-    private readonly IOfficeTextExtractor _office = Substitute.For<IOfficeTextExtractor>();
+    private readonly Mock<IPdfTextExtractor> _pdf = IPdfTextExtractor.Mock();
+    private readonly Mock<IOfficeTextExtractor> _office = IOfficeTextExtractor.Mock();
     private readonly ContentExtractor _sut;
 
     public ContentExtractorTests()
     {
-        _sut = new ContentExtractor(_pdf, _office);
+        _sut = new ContentExtractor(_pdf.Object, _office.Object);
     }
 
-    [Fact]
-    public void Extract_Html_ConvertsToMarkdown()
+    [Test]
+    public async Task Extract_Html_ConvertsToMarkdown(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Response("text/html", "<html><head><title>T</title></head><body><h1>Hi</h1></body></html>"), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Response("text/html", "<html><head><title>T</title></head><body><h1>Hi</h1></body></html>"), cancellationToken);
 
         // Assert
-        result.Title.Should().Be("T");
-        result.Text.Should().Contain("# Hi");
+        await Assert.That(result.Title).IsEqualTo("T");
+        await Assert.That(result.Text).Contains("# Hi");
     }
 
-    [Fact]
-    public void Extract_Json_IsReadAsTrimmedText()
+    [Test]
+    public async Task Extract_Json_IsReadAsTrimmedText(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Response("application/json", "\uFEFF  {\"a\":1}\n"), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Response("application/json", "\uFEFF  {\"a\":1}\n"), cancellationToken);
 
         // Assert
-        result.Text.Should().Be("{\"a\":1}");
-        result.Notice.Should().BeNull();
+        await Assert.That(result.Text).IsEqualTo("{\"a\":1}");
+        await Assert.That(result.Notice).IsNull();
     }
 
-    [Fact]
-    public void Extract_TextWithCharset_DecodesWithIt()
+    [Test]
+    public async Task Extract_TextWithCharset_DecodesWithIt(CancellationToken cancellationToken)
     {
         // Arrange
         var body = Encoding.Latin1.GetBytes("caf\u00e9");
 
         // Act
-        var result = _sut.Extract(new FetchResponse(Address, 200, "text/plain", "iso-8859-1", body, Truncated: false), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(new FetchResponse(Address, 200, "text/plain", "iso-8859-1", body, Truncated: false), cancellationToken);
 
         // Assert
-        result.Text.Should().Be("caf\u00e9");
+        await Assert.That(result.Text).IsEqualTo("caf\u00e9");
     }
 
-    [Fact]
-    public void Extract_UnknownCharset_FallsBackToUtf8()
+    [Test]
+    public async Task Extract_UnknownCharset_FallsBackToUtf8(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(new FetchResponse(Address, 200, "text/plain", "no-such-charset", Encoding.UTF8.GetBytes("caf\u00e9"), Truncated: false), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(new FetchResponse(Address, 200, "text/plain", "no-such-charset", Encoding.UTF8.GetBytes("caf\u00e9"), Truncated: false), cancellationToken);
 
         // Assert
-        result.Text.Should().Be("caf\u00e9");
+        await Assert.That(result.Text).IsEqualTo("caf\u00e9");
     }
 
-    [Fact]
-    public void Extract_TruncatedText_AddsNotice()
+    [Test]
+    public async Task Extract_TruncatedText_AddsNotice(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Response("text/plain", "partial", truncated: true), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Response("text/plain", "partial", truncated: true), cancellationToken);
 
         // Assert
-        result.Notice.Should().Contain("cut off");
+        await Assert.That(result.Notice).Contains("cut off");
     }
 
-    [Fact]
-    public void Extract_NoContentTypeButHtml_IsReadAsPage()
+    [Test]
+    public async Task Extract_NoContentTypeButHtml_IsReadAsPage(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Response(null, "<!DOCTYPE html><html><body><h2>Sniffed</h2></body></html>"), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Response(null, "<!DOCTYPE html><html><body><h2>Sniffed</h2></body></html>"), cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("## Sniffed");
+        await Assert.That(result.Text).Contains("## Sniffed");
     }
 
-    [Fact]
-    public void Extract_NoContentTypeAndBinary_Throws()
+    [Test]
+    public async Task Extract_NoContentTypeAndBinary_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(new FetchResponse(Address, 200, null, null, [1, 0, 2, 3], Truncated: false), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(new FetchResponse(Address, 200, null, null, [1, 0, 2, 3], Truncated: false), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*'unknown'*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*'unknown'*");
     }
 
-    [Fact]
-    public void Extract_Image_Throws()
+    [Test]
+    public async Task Extract_Image_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(Response("image/png", "x"), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(Response("image/png", "x"), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*'image/png'*");
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*'image/png'*");
     }
 
-    [Fact]
-    public void Extract_PdfBySignature_GoesToThePdfReader()
+    [Test]
+    public async Task Extract_PdfBySignature_GoesToThePdfReader(CancellationToken cancellationToken)
     {
         // Arrange
         var body = Encoding.ASCII.GetBytes("%PDF-1.7 ...");
         var expected = new ExtractedDocument("Doc", "text", []);
-        _pdf.Extract(body, Arg.Any<CancellationToken>()).Returns(expected);
+        _pdf.Extract(body, Any<CancellationToken>()).Returns(expected);
 
         // Act
-        var result = _sut.Extract(new FetchResponse(Address, 200, "application/octet-stream", null, body, Truncated: false), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(new FetchResponse(Address, 200, "application/octet-stream", null, body, Truncated: false), cancellationToken);
 
         // Assert
-        result.Should().BeSameAs(expected);
+        await Assert.That(result).IsSameReferenceAs(expected);
     }
 
-    [Fact]
-    public void Extract_TruncatedPdf_Throws()
+    [Test]
+    public async Task Extract_TruncatedPdf_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(Response("application/pdf", "%PDF-1.7", truncated: true), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(Response("application/pdf", "%PDF-1.7", truncated: true), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*too large*");
-        _pdf.ReceivedCalls().Should().BeEmpty();
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*too large*");
+        _pdf.Extract(Any<byte[]>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Theory]
-    [InlineData("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-    [InlineData("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
-    [InlineData("application/vnd.openxmlformats-officedocument.presentationml.presentation")]
-    public void Extract_OfficeContentType_GoesToTheOfficeReader(string contentType)
+    [Test]
+    [Arguments("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    [Arguments("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [Arguments("application/vnd.openxmlformats-officedocument.presentationml.presentation")]
+    public async Task Extract_OfficeContentType_GoesToTheOfficeReader(string contentType, CancellationToken cancellationToken)
     {
         // Arrange
         var body = new byte[] { 1, 2, 3 };
         var expected = new ExtractedDocument("Doc", "text", []);
-        _office.Extract(body, Arg.Any<CancellationToken>()).Returns(expected);
+        _office.Extract(body, Any<CancellationToken>()).Returns(expected);
 
         // Act
-        var result = _sut.Extract(new FetchResponse(Address, 200, contentType, null, body, Truncated: false), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(new FetchResponse(Address, 200, contentType, null, body, Truncated: false), cancellationToken);
 
         // Assert
-        result.Should().BeSameAs(expected);
+        await Assert.That(result).IsSameReferenceAs(expected);
     }
 
-    [Theory]
-    [InlineData("application/octet-stream")]
-    [InlineData("application/zip")]
-    [InlineData(null)]
-    public void Extract_ZipBodyWithGenericType_GoesToTheOfficeReader(string? contentType)
+    [Test]
+    [Arguments("application/octet-stream")]
+    [Arguments("application/zip")]
+    [Arguments(null)]
+    public async Task Extract_ZipBodyWithGenericType_GoesToTheOfficeReader(string? contentType, CancellationToken cancellationToken)
     {
         // Arrange
         var body = new byte[] { (byte)'P', (byte)'K', 3, 4, 0 };
         var expected = new ExtractedDocument("Doc", "text", []);
-        _office.Extract(body, Arg.Any<CancellationToken>()).Returns(expected);
+        _office.Extract(body, Any<CancellationToken>()).Returns(expected);
 
         // Act
-        var result = _sut.Extract(new FetchResponse(Address, 200, contentType, null, body, Truncated: false), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(new FetchResponse(Address, 200, contentType, null, body, Truncated: false), cancellationToken);
 
         // Assert
-        result.Should().BeSameAs(expected);
+        await Assert.That(result).IsSameReferenceAs(expected);
     }
 
-    [Fact]
-    public void Extract_TruncatedOfficeDocument_Throws()
+    [Test]
+    public async Task Extract_TruncatedOfficeDocument_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(Response("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PK", truncated: true), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(Response("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PK", truncated: true), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*too large*");
-        _office.ReceivedCalls().Should().BeEmpty();
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*too large*");
+        _office.Extract(Any<byte[]>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public void Extract_OctetStreamThatIsNotAZip_Throws()
+    [Test]
+    public async Task Extract_OctetStreamThatIsNotAZip_Throws(CancellationToken cancellationToken)
     {
         // Act
-        var act = () => _sut.Extract(Response("application/octet-stream", "plain bytes"), TestContext.Current.CancellationToken);
+        var act = () => _sut.Extract(Response("application/octet-stream", "plain bytes"), cancellationToken);
 
         // Assert
-        act.Should().Throw<WebFetchException>().WithMessage("*Office documents*'application/octet-stream'*");
-        _office.ReceivedCalls().Should().BeEmpty();
+        await Assert.That(act).Throws<WebFetchException>().WithMessageMatching("*Office documents*'application/octet-stream'*");
+        _office.Extract(Any<byte[]>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public void Extract_ZipSignatureWithHtmlType_IsStillHtml()
+    [Test]
+    public async Task Extract_ZipSignatureWithHtmlType_IsStillHtml(CancellationToken cancellationToken)
     {
         // Act
-        var result = _sut.Extract(Response("text/html", "PK\u0003\u0004<p>Hi</p>"), TestContext.Current.CancellationToken);
+        var result = _sut.Extract(Response("text/html", "PK\u0003\u0004<p>Hi</p>"), cancellationToken);
 
         // Assert
-        result.Text.Should().Contain("Hi");
-        _office.ReceivedCalls().Should().BeEmpty();
+        await Assert.That(result.Text).Contains("Hi");
+        _office.Extract(Any<byte[]>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
     private static FetchResponse Response(string? contentType, string body, bool truncated = false)

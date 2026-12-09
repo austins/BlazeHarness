@@ -11,14 +11,14 @@ using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp;
 
-public sealed class McpManagerTests : IAsyncLifetime
+internal sealed class McpManagerTests : IAsyncDisposable
 {
     private const string Two = """{"mcpServers": {"alpha": {"command": "a"}, "beta": {"command": "b"}}}""";
 
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
 
     private readonly TempFolder _temp = new("bh-mcpm-");
-    private readonly IMcpConnector _connector = Substitute.For<IMcpConnector>();
+    private readonly Mock<IMcpConnector> _connector = IMcpConnector.Mock();
     private readonly FakeTimeProvider _time = new();
     private readonly Dictionary<string, string> _environment = [];
     private readonly CancellationTokenSource _cancel = new();
@@ -30,15 +30,16 @@ public sealed class McpManagerTests : IAsyncLifetime
     public McpManagerTests()
     {
         Directory.CreateDirectory(_temp.Root);
-        _file = new McpConfigFile(Path.Combine(_temp.Root, "mcp.json"), new LoggerFake<McpConfigFile>(), TimeProvider.System, watch: false);
+        _file = new McpConfigFile(Path.Combine(_temp.Root, "mcp.json"), Mock.Logger<McpConfigFile>(), TimeProvider.System, watch: false);
         _appConfig = new JsonFileStore<AppConfig>(Path.Combine(_temp.Root, "config.json"), NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
         _permissions = new PermissionDefaults(_appConfig, new AppPaths(Path.Combine(_temp.Root, "app"), _temp.Root));
-        _sut = new McpManager(_file, _connector, new LoggerFake<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions);
+        _sut = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions);
     }
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
-        await _file.SaveAsync(Two, TestContext.Current.CancellationToken);
+        await _file.SaveAsync(Two, TestContext.Current!.Execution.CancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -50,437 +51,451 @@ public sealed class McpManagerTests : IAsyncLifetime
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task ToolsAsync_EnabledServer_ConnectsAndReturnsNamespacedTools()
+    [Test]
+    public async Task ToolsAsync_EnabledServer_ConnectsAndReturnsNamespacedTools(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("read"), Tool("write"));
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "alpha"), Arg.Any<CancellationToken>()).Returns(alpha);
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "alpha"), Any<CancellationToken>()).Returns(alpha.Object);
 
         // Act
-        var tools = await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        var tools = await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().Equal("alpha__read", "alpha__write");
-        tools.Should().AllBeAssignableTo<IMcpTool>().Which.Select(t => t.ServerName).Should().OnlyContain(n => n == "alpha");
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").State.Should().Be(McpServerState.Connected);
-        _sut.Statuses().Single(s => s.Config.Name == "beta").State.Should().Be(McpServerState.Stopped);
+        string[] expected = ["alpha__read", "alpha__write"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(tools.Cast<IMcpTool>().Select(t => t.ServerName)).All(n => n == "alpha");
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").State).IsEqualTo(McpServerState.Connected);
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "beta").State).IsEqualTo(McpServerState.Stopped);
     }
 
-    [Fact]
-    public async Task ToolsAsync_CalledAgain_KeepsTheConnection()
+    [Test]
+    public async Task ToolsAsync_CalledAgain_KeepsTheConnection(CancellationToken cancellationToken)
     {
         // Arrange
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(_ => Connection(Tool("read")));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection(Tool("read")).Object);
 
         // Act
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        await _connector.Received(1).ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task ToolsAsync_TwoServersWithTheSameTool_KeepsBoth()
+    [Test]
+    public async Task ToolsAsync_TwoServersWithTheSameTool_KeepsBoth(CancellationToken cancellationToken)
     {
         // Arrange
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(_ => Connection(Tool("search")));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection(Tool("search")).Object);
 
         // Act
-        var tools = await _sut.ToolsAsync(["beta", "alpha"], TestContext.Current.CancellationToken);
+        var tools = await _sut.ToolsAsync(["beta", "alpha"], cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().Equal("alpha__search", "beta__search");
+        string[] expected = ["alpha__search", "beta__search"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ToolsAsync_NothingWanted_ConnectsToNothing()
+    [Test]
+    public async Task ToolsAsync_NothingWanted_ConnectsToNothing(CancellationToken cancellationToken)
     {
         // Act
-        var tools = await _sut.ToolsAsync(["unknown"], TestContext.Current.CancellationToken);
+        var tools = await _sut.ToolsAsync(["unknown"], cancellationToken);
 
         // Assert
-        tools.Should().BeEmpty();
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(tools).IsEmpty();
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task ToolsAsync_ConnectFails_LeavesTheServerOutAndKeepsTheReason()
+    [Test]
+    public async Task ToolsAsync_ConnectFails_LeavesTheServerOutAndKeepsTheReason(CancellationToken cancellationToken)
     {
         // Arrange
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "alpha"), Arg.Any<CancellationToken>()).Returns<IMcpConnection>(_ => throw new McpConnectException("npx not found"));
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "beta"), Arg.Any<CancellationToken>()).Returns(_ => Connection(Tool("ok")));
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "alpha"), Any<CancellationToken>()).Throws(new McpConnectException("npx not found"));
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "beta"), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection(Tool("ok")).Object);
 
         // Act
-        var tools = await _sut.ToolsAsync(["alpha", "beta"], TestContext.Current.CancellationToken);
+        var tools = await _sut.ToolsAsync(["alpha", "beta"], cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().Equal("beta__ok");
+        string[] expected = ["beta__ok"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
         var status = _sut.Statuses().Single(s => s.Config.Name == "alpha");
-        status.State.Should().Be(McpServerState.Failed);
-        status.Error.Should().Be("npx not found");
+        await Assert.That(status.State).IsEqualTo(McpServerState.Failed);
+        await Assert.That(status.Error).IsEqualTo("npx not found");
     }
 
-    [Fact]
-    public async Task ToolsAsync_FailedServer_IsRetriedOnlyAfterAWhile()
+    [Test]
+    public async Task ToolsAsync_FailedServer_IsRetriedOnlyAfterAWhile(CancellationToken cancellationToken)
     {
         // Arrange
         var attempts = 0;
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "alpha"), Arg.Any<CancellationToken>()).Returns<IMcpConnection>(_ =>
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "alpha"), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) =>
         {
             attempts++;
             throw new McpConnectException("down");
         });
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
         var beforeRetry = attempts;
         _time.Advance(McpManager.RetryAfterFailure + TimeSpan.FromSeconds(1));
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        beforeRetry.Should().Be(1);
-        attempts.Should().Be(2);
+        await Assert.That(beforeRetry).IsEqualTo(1);
+        await Assert.That(attempts).IsEqualTo(2);
     }
 
-    [Fact]
-    public async Task ToolsAsync_FailedServerBeforeTheRetryWindowEnds_IsNotRetried()
+    [Test]
+    public async Task ToolsAsync_FailedServerBeforeTheRetryWindowEnds_IsNotRetried(CancellationToken cancellationToken)
     {
         // Arrange
         var attempts = 0;
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "alpha"), Arg.Any<CancellationToken>()).Returns<IMcpConnection>(_ =>
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "alpha"), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) =>
         {
             attempts++;
             throw new McpConnectException("down");
         });
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
         _time.Advance(McpManager.RetryAfterFailure - TimeSpan.FromSeconds(1));
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        attempts.Should().Be(1);
+        await Assert.That(attempts).IsEqualTo(1);
     }
 
-    [Fact]
-    public async Task ToolsAsync_UnsetVariable_FailsWithoutStartingTheServer()
+    [Test]
+    public async Task ToolsAsync_UnsetVariable_FailsWithoutStartingTheServer(CancellationToken cancellationToken)
     {
         // Arrange
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${ALPHA_KEY}"}}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${ALPHA_KEY}"}}}}""", cancellationToken);
 
         // Act
-        var tools = await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        var tools = await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        tools.Should().BeEmpty();
-        _sut.Statuses().Single().Error.Should().Contain("ALPHA_KEY");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(tools).IsEmpty();
+        await Assert.That(_sut.Statuses().Single().Error).Contains("ALPHA_KEY");
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task ToolsAsync_Variables_AreExpandedForTheConnectorButNotInTheFile()
+    [Test]
+    public async Task ToolsAsync_Variables_AreExpandedForTheConnectorButNotInTheFile(CancellationToken cancellationToken)
     {
         // Arrange
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${ALPHA_KEY}"}}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${ALPHA_KEY}"}}}}""", cancellationToken);
         _environment["ALPHA_KEY"] = "s3cret";
-        McpServerConfig? seen = null;
-        _connector.ConnectAsync(Arg.Do<McpServerConfig>(c => seen = c), Arg.Any<CancellationToken>()).Returns(_ => Connection());
+        var configs = Any<McpServerConfig>();
+        _connector.ConnectAsync(configs, Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection().Object);
 
         // Act
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        seen!.Env["KEY"].Should().Be("s3cret");
-        _file.Text.Should().Contain("${ALPHA_KEY}").And.NotContain("s3cret");
-        _sut.Statuses().Single().Config.Env["KEY"].Should().Be("${ALPHA_KEY}");
+        await Assert.That(configs.Latest!.Env["KEY"]).IsEqualTo("s3cret");
+        await Assert.That(_file.Text).Contains("${ALPHA_KEY}");
+        await Assert.That(_file.Text).DoesNotContain("s3cret");
+        await Assert.That(_sut.Statuses().Single().Config.Env["KEY"]).IsEqualTo("${ALPHA_KEY}");
     }
 
-    [Fact]
-    public async Task ToolsAsync_ServersOwnSecretReference_IsFilledFromTheSecretStore()
+    [Test]
+    public async Task ToolsAsync_ServersOwnSecretReference_IsFilledFromTheSecretStore(CancellationToken cancellationToken)
     {
         // Arrange
         using var secrets = new FileSecretStore(Path.Combine(_temp.Root, "secrets.json"));
-        await secrets.SetAsync("mcp:MCP_ALPHA_KEY", "stored", TestContext.Current.CancellationToken);
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${MCP_ALPHA_KEY}"}}}}""", TestContext.Current.CancellationToken);
-        await using var sut = new McpManager(_file, _connector, new LoggerFake<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions, secrets);
-        McpServerConfig? seen = null;
-        _connector.ConnectAsync(Arg.Do<McpServerConfig>(c => seen = c), Arg.Any<CancellationToken>()).Returns(_ => Connection());
+        await secrets.SetAsync("mcp:MCP_ALPHA_KEY", "stored", cancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${MCP_ALPHA_KEY}"}}}}""", cancellationToken);
+        await using var sut = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions, secrets);
+        var configs = Any<McpServerConfig>();
+        _connector.ConnectAsync(configs, Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection().Object);
 
         // Act
-        await sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        seen!.Env["KEY"].Should().Be("stored");
+        await Assert.That(configs.Latest!.Env["KEY"]).IsEqualTo("stored");
     }
 
-    [Fact]
-    public async Task ToolsAsync_AnotherServersSecretReference_IsNotFilledFromTheSecretStore()
+    [Test]
+    public async Task ToolsAsync_AnotherServersSecretReference_IsNotFilledFromTheSecretStore(CancellationToken cancellationToken)
     {
         // Arrange
         using var secrets = new FileSecretStore(Path.Combine(_temp.Root, "secrets.json"));
-        await secrets.SetAsync("mcp:MCP_BETA_KEY", "stored", TestContext.Current.CancellationToken);
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${MCP_BETA_KEY}"}}}}""", TestContext.Current.CancellationToken);
-        await using var sut = new McpManager(_file, _connector, new LoggerFake<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions, secrets);
+        await secrets.SetAsync("mcp:MCP_BETA_KEY", "stored", cancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "env": {"KEY": "${MCP_BETA_KEY}"}}}}""", cancellationToken);
+        await using var sut = new McpManager(_file, _connector.Object, Mock.Logger<McpManager>(), _time, name => _environment.GetValueOrDefault(name), ConnectTimeout, _permissions, secrets);
 
         // Act
-        var tools = await sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        var tools = await sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        tools.Should().BeEmpty();
-        sut.Statuses().Single().Error.Should().Contain("MCP_BETA_KEY");
-        await _connector.DidNotReceive().ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(tools).IsEmpty();
+        await Assert.That(sut.Statuses().Single().Error).Contains("MCP_BETA_KEY");
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task ToolsAsync_ServerNeverAnswers_FailsAfterTheTimeout()
+    [Test]
+    public async Task ToolsAsync_ServerNeverAnswers_FailsAfterTheTimeout(CancellationToken cancellationToken)
     {
         // Arrange
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(call => NeverAnswers(started, call.Arg<CancellationToken>()));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken ct) => NeverAnswers(started, ct));
 
         // Act
-        var pending = _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
-        await started.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        var pending = _sut.ToolsAsync(["alpha"], cancellationToken);
+        await started.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         _time.Advance(ConnectTimeout + TimeSpan.FromSeconds(1));
         var tools = await pending.Bounded();
 
         // Assert
-        tools.Should().BeEmpty();
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").Error.Should().Contain($"{ConnectTimeout.TotalSeconds:0} seconds");
+        await Assert.That(tools).IsEmpty();
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").Error).Contains($"{ConnectTimeout.TotalSeconds:0} seconds");
     }
 
-    [Fact]
+    [Test]
     public async Task ToolsAsync_Cancelled_Throws_AndLeavesTheServerStopped()
     {
         // Arrange
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(call => CancelsWhileConnecting(call.Arg<CancellationToken>()));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken ct) => CancelsWhileConnecting(ct));
 
         // Act
-        var act = () => _sut.ToolsAsync(["alpha"], _cancel.Token);
+        var act = async () => await _sut.ToolsAsync(["alpha"], _cancel.Token);
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").State.Should().Be(McpServerState.Stopped);
+        await Assert.That(act).Throws<OperationCanceledException>();
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").State).IsEqualTo(McpServerState.Stopped);
     }
 
-    [Fact]
-    public async Task ToolsAsync_ListingToolsFails_ClosesTheConnectionAndFails()
+    [Test]
+    public async Task ToolsAsync_ListingToolsFails_ClosesTheConnectionAndFails(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection();
-        alpha.ListToolsAsync(Arg.Any<CancellationToken>()).Returns<IReadOnlyList<McpToolInfo>>(_ => throw new InvalidOperationException("bad reply"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
+        alpha.ListToolsAsync(Any<CancellationToken>()).Throws(new InvalidOperationException("bad reply"));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
 
         // Act
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").Error.Should().Be("bad reply");
-        await alpha.Received(1).DisposeAsync();
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").Error).IsEqualTo("bad reply");
+        alpha.DisposeAsync().WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task ReconnectAsync_StopsTheOldConnectionAndStartsANewOne()
+    [Test]
+    public async Task ReconnectAsync_StopsTheOldConnectionAndStartsANewOne(CancellationToken cancellationToken)
     {
         // Arrange
         var first = Connection(Tool("one"));
         var second = Connection(Tool("two"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(first, second);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).ReturnsSequentially(first.Object, second.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        var status = await _sut.ReconnectAsync("alpha", TestContext.Current.CancellationToken);
+        var status = await _sut.ReconnectAsync("alpha", cancellationToken);
 
         // Assert
-        status!.State.Should().Be(McpServerState.Connected);
-        status.Tools.Select(t => t.Name).Should().Equal("two");
-        await first.Received(1).DisposeAsync();
+        await Assert.That(status!.State).IsEqualTo(McpServerState.Connected);
+        string[] expected = ["two"];
+        await Assert.That(status.Tools.Select(t => t.Name)).IsEquivalentTo(expected);
+        first.DisposeAsync().WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task ReconnectAsync_UnknownServer_ReturnsNull()
+    [Test]
+    public async Task ReconnectAsync_UnknownServer_ReturnsNull(CancellationToken cancellationToken)
     {
         // Act
-        var status = await _sut.ReconnectAsync("nope", TestContext.Current.CancellationToken);
+        var status = await _sut.ReconnectAsync("nope", cancellationToken);
 
         // Assert
-        status.Should().BeNull();
+        await Assert.That(status).IsNull();
     }
 
-    [Fact]
-    public async Task ReconnectAsync_ServerThatIsTurnedOff_StillConnects()
+    [Test]
+    public async Task ReconnectAsync_ServerThatIsTurnedOff_StillConnects(CancellationToken cancellationToken)
     {
         // Arrange
-        await _file.SetDisabledAsync("alpha", disabled: true, TestContext.Current.CancellationToken);
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(_ => Connection(Tool("one")));
+        await _file.SetDisabledAsync("alpha", disabled: true, cancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection(Tool("one")).Object);
 
         // Act
-        var status = await _sut.ReconnectAsync("alpha", TestContext.Current.CancellationToken);
+        var status = await _sut.ReconnectAsync("alpha", cancellationToken);
 
         // Assert
-        status!.State.Should().Be(McpServerState.Connected);
+        await Assert.That(status!.State).IsEqualTo(McpServerState.Connected);
     }
 
-    [Fact]
-    public async Task ConfigChange_StopsOnlyTheServerThatChanged()
+    [Test]
+    public async Task ConfigChange_StopsOnlyTheServerThatChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("a"));
         var beta = Connection(Tool("b"));
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "alpha"), Arg.Any<CancellationToken>()).Returns(alpha);
-        _connector.ConnectAsync(Arg.Is<McpServerConfig>(c => c.Name == "beta"), Arg.Any<CancellationToken>()).Returns(beta);
-        await _sut.ToolsAsync(["alpha", "beta"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "alpha"), Any<CancellationToken>()).Returns(alpha.Object);
+        _connector.ConnectAsync(Is<McpServerConfig>(c => c.Name == "beta"), Any<CancellationToken>()).Returns(beta.Object);
+        await _sut.ToolsAsync(["alpha", "beta"], cancellationToken);
 
         // Act
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a"}, "beta": {"command": "b", "args": ["--new"]}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a"}, "beta": {"command": "b", "args": ["--new"]}}}""", cancellationToken);
         await _sut.ReconcileAsync();
 
         // Assert
-        await beta.Received(1).DisposeAsync();
-        await alpha.DidNotReceive().DisposeAsync();
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").State.Should().Be(McpServerState.Connected);
-        _sut.Statuses().Single(s => s.Config.Name == "beta").State.Should().Be(McpServerState.Stopped);
+        beta.DisposeAsync().WasCalled(Times.Once);
+        alpha.DisposeAsync().WasNeverCalled();
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").State).IsEqualTo(McpServerState.Connected);
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "beta").State).IsEqualTo(McpServerState.Stopped);
     }
 
-    [Fact]
-    public async Task ConfigChange_TrustedServerChanged_WithdrawsTrustOnlyForThatServer()
+    [Test]
+    public async Task ConfigChange_TrustedServerChanged_WithdrawsTrustOnlyForThatServer(CancellationToken cancellationToken)
     {
         // Arrange
-        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, TestContext.Current.CancellationToken);
-        await _permissions.SetMcpServerTrustedAsync("beta", trusted: true, TestContext.Current.CancellationToken);
+        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, cancellationToken);
+        await _permissions.SetMcpServerTrustedAsync("beta", trusted: true, cancellationToken);
         _ = _sut.Statuses();
 
         // Act
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a"}, "beta": {"command": "other"}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a"}, "beta": {"command": "other"}}}""", cancellationToken);
         await _sut.ReconcileAsync();
 
         // Assert
-        _permissions.TrustedMcpServers.Should().Equal("alpha");
+        string[] expected = ["alpha"];
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
     }
 
-    [Fact]
-    public async Task ConfigChange_OnlyTheDisabledFlag_KeepsTrust()
+    [Test]
+    public async Task ConfigChange_OnlyTheDisabledFlag_KeepsTrust(CancellationToken cancellationToken)
     {
         // Arrange
-        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, TestContext.Current.CancellationToken);
+        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, cancellationToken);
         _ = _sut.Statuses();
 
         // Act
-        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "disabled": true}, "beta": {"command": "b"}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"alpha": {"command": "a", "disabled": true}, "beta": {"command": "b"}}}""", cancellationToken);
         await _sut.ReconcileAsync();
 
         // Assert
-        _permissions.TrustedMcpServers.Should().Equal("alpha");
+        string[] expected = ["alpha"];
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
     }
 
-    [Fact]
-    public async Task ConfigChange_HandEditBreaksTheFile_KeepsTheConnectionAndTrust()
+    [Test]
+    public async Task ConfigChange_HandEditBreaksTheFile_KeepsTheConnectionAndTrust(CancellationToken cancellationToken)
     {
         // Arrange
-        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, TestContext.Current.CancellationToken);
+        await _permissions.SetMcpServerTrustedAsync("alpha", trusted: true, cancellationToken);
         var alpha = Connection(Tool("a"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        await File.WriteAllTextAsync(_file.FilePath, "{ \"mcpServers\": {", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_file.FilePath, "{ \"mcpServers\": {", cancellationToken);
         _file.OnExternalChange();
         await _sut.ReconcileAsync();
 
         // Assert
-        await alpha.DidNotReceive().DisposeAsync();
-        _permissions.TrustedMcpServers.Should().Equal("alpha");
-        _sut.Statuses().Select(s => s.Config.Name).Should().Equal("alpha", "beta");
+        string[] expected = ["alpha"];
+        string[] names = ["alpha", "beta"];
+        alpha.DisposeAsync().WasNeverCalled();
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
+        await Assert.That(_sut.Statuses().Select(s => s.Config.Name)).IsEquivalentTo(names, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ConfigChange_ServerRemoved_StopsIt()
+    [Test]
+    public async Task ConfigChange_ServerRemoved_StopsIt(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("a"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        await _file.SaveAsync("""{"mcpServers": {"beta": {"command": "b"}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"beta": {"command": "b"}}}""", cancellationToken);
         await _sut.ReconcileAsync();
 
         // Assert
-        await alpha.Received(1).DisposeAsync();
-        _sut.Statuses().Select(s => s.Config.Name).Should().Equal("beta");
+        alpha.DisposeAsync().WasCalled(Times.Once);
+        string[] expected = ["beta"];
+        await Assert.That(_sut.Statuses().Select(s => s.Config.Name)).IsEquivalentTo(expected);
     }
 
-    [Fact]
-    public async Task ConfigChange_ServerRemovedWhileConnecting_ClosesTheLateConnection()
+    [Test]
+    public async Task ConfigChange_ServerRemovedWhileConnecting_ClosesTheLateConnection(CancellationToken cancellationToken)
     {
         // Arrange
         var late = Connection(Tool("a"));
         var connecting = new TaskCompletionSource<IMcpConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(connecting.Task);
-        var pending = _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+#pragma warning disable VSTHRD003 // The test completes the connection through its TaskCompletionSource; that is the scenario under test.
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => connecting.Task);
+#pragma warning restore VSTHRD003
+        var pending = _sut.ToolsAsync(["alpha"], cancellationToken);
         await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting);
-        await _file.SaveAsync("""{"mcpServers": {"beta": {"command": "b"}}}""", TestContext.Current.CancellationToken);
+        await _file.SaveAsync("""{"mcpServers": {"beta": {"command": "b"}}}""", cancellationToken);
         var reconciling = _sut.ReconcileAsync();
 
         // Act
-        connecting.SetResult(late);
-        var tools = await pending.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
-        await reconciling.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        connecting.SetResult(late.Object);
+        var tools = await pending.WaitAsync(TestTimeouts.Default, cancellationToken);
+        await reconciling.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        tools.Should().BeEmpty();
-        await late.Received(1).DisposeAsync();
+        await Assert.That(tools).IsEmpty();
+        late.DisposeAsync().WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task DisposeAsync_WhileAServerIsConnecting_ClosesTheLateConnection()
+    [Test]
+    public async Task DisposeAsync_WhileAServerIsConnecting_ClosesTheLateConnection(CancellationToken cancellationToken)
     {
         // Arrange
         var late = Connection(Tool("a"));
         var connecting = new TaskCompletionSource<IMcpConnection>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(connecting.Task);
-        var pending = _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+#pragma warning disable VSTHRD003 // The test completes the connection through its TaskCompletionSource; that is the scenario under test.
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => connecting.Task);
+#pragma warning restore VSTHRD003
+        var pending = _sut.ToolsAsync(["alpha"], cancellationToken);
         await WaitUntilAsync(() => _sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Connecting);
         await _sut.DisposeAsync();
 
         // Act
-        connecting.SetResult(late);
-        var tools = await pending.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        connecting.SetResult(late.Object);
+        var tools = await pending.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        tools.Should().BeEmpty();
-        await late.Received(1).DisposeAsync();
+        await Assert.That(tools).IsEmpty();
+        late.DisposeAsync().WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task ConfigChange_OnlyTheDisabledFlag_KeepsTheConnection()
+    [Test]
+    public async Task ConfigChange_OnlyTheDisabledFlag_KeepsTheConnection(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("a"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        await _file.SetDisabledAsync("alpha", disabled: true, TestContext.Current.CancellationToken);
+        await _file.SetDisabledAsync("alpha", disabled: true, cancellationToken);
         await _sut.ReconcileAsync();
 
         // Assert
-        await alpha.DidNotReceive().DisposeAsync();
+        alpha.DisposeAsync().WasNeverCalled();
     }
 
-    [Fact]
-    public async Task ConnectionClosedByTheServer_MarksItFailedSoItStartsAgain()
+    [Test]
+    public async Task ConnectionClosedByTheServer_MarksItFailedSoItStartsAgain(CancellationToken cancellationToken)
     {
         // Arrange
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var alpha = Connection(closed.Task, Tool("a"));
         var again = Connection(Tool("a"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha, again);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).ReturnsSequentially(alpha.Object, again.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
         _sut.Changed += (_, _) =>
         {
             if (_sut.Statuses().Single(s => s.Config.Name == "alpha").State == McpServerState.Failed)
@@ -491,68 +506,69 @@ public sealed class McpManagerTests : IAsyncLifetime
 
         // Act
         closed.SetResult();
-        await changed.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await changed.Task.WaitAsync(TestTimeouts.Default, cancellationToken);
         _time.Advance(McpManager.RetryAfterFailure + TimeSpan.FromSeconds(1));
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Assert
-        _sut.Statuses().Single(s => s.Config.Name == "alpha").State.Should().Be(McpServerState.Connected);
-        await _connector.Received(2).ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>());
+        await Assert.That(_sut.Statuses().Single(s => s.Config.Name == "alpha").State).IsEqualTo(McpServerState.Connected);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).WasCalled(Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task Statuses_ListsEveryServerInFileOrder_WithThePromptCostOfConnectedOnes()
+    [Test]
+    public async Task Statuses_ListsEveryServerInFileOrder_WithThePromptCostOfConnectedOnes(CancellationToken cancellationToken)
     {
         // Arrange
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(_ => Connection(Tool("read")));
-        await _sut.ToolsAsync(["beta"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns((McpServerConfig _, CancellationToken _) => Connection(Tool("read")).Object);
+        await _sut.ToolsAsync(["beta"], cancellationToken);
 
         // Act
         var statuses = _sut.Statuses();
 
         // Assert
-        statuses.Select(s => s.Config.Name).Should().Equal("alpha", "beta");
-        statuses[0].PromptCharacters.Should().Be(0);
-        statuses[1].PromptCharacters.Should().BeGreaterThan(0);
+        string[] expected = ["alpha", "beta"];
+        await Assert.That(statuses.Select(s => s.Config.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(statuses[0].PromptCharacters).IsEqualTo(0);
+        await Assert.That(statuses[1].PromptCharacters).IsGreaterThan(0);
     }
 
-    [Fact]
-    public async Task DisposeAsync_ClosesEveryConnection()
+    [Test]
+    public async Task DisposeAsync_ClosesEveryConnection(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("a"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
-        await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
+        await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
         await _sut.DisposeAsync();
 
         // Assert
-        await alpha.Received(1).DisposeAsync();
+        alpha.DisposeAsync().WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task ToolsAsync_CallThroughATool_ReachesTheConnectionWithTheServersOwnName()
+    [Test]
+    public async Task ToolsAsync_CallThroughATool_ReachesTheConnectionWithTheServersOwnName(CancellationToken cancellationToken)
     {
         // Arrange
         var alpha = Connection(Tool("read"));
-        alpha.CallToolAsync("read", Arg.Any<string>(), Arg.Any<CancellationToken>()).Returns(ToolResult.Ok("done"));
-        _connector.ConnectAsync(Arg.Any<McpServerConfig>(), Arg.Any<CancellationToken>()).Returns(alpha);
-        var tools = await _sut.ToolsAsync(["alpha"], TestContext.Current.CancellationToken);
+        alpha.CallToolAsync("read", Any<string>(), Any<CancellationToken>()).Returns(ToolResult.Ok("done"));
+        _connector.ConnectAsync(Any<McpServerConfig>(), Any<CancellationToken>()).Returns(alpha.Object);
+        var tools = await _sut.ToolsAsync(["alpha"], cancellationToken);
 
         // Act
-        var result = await tools.Single().ExecuteAsync(ToolArguments.Parse("{}"), new ToolContext(_temp.Root), TestContext.Current.CancellationToken);
+        var result = await tools.Single().ExecuteAsync(ToolArguments.Parse("{}"), new ToolContext(_temp.Root), cancellationToken);
 
         // Assert
-        result.Output.Should().Be("done");
+        await Assert.That(result.Output).IsEqualTo("done");
     }
 
-    [Theory]
-    [InlineData(false, null, true)]
-    [InlineData(true, null, false)]
-    [InlineData(false, false, false)]
-    [InlineData(true, true, true)]
-    public void IsEnabled_ChatChoiceWinsOverTheGlobalState(bool disabled, bool? chosen, bool expected)
+    [Test]
+    [Arguments(false, null, true)]
+    [Arguments(true, null, false)]
+    [Arguments(false, false, false)]
+    [Arguments(true, true, true)]
+    public async Task IsEnabled_ChatChoiceWinsOverTheGlobalState(bool disabled, bool? chosen, bool expected)
     {
         // Arrange
         var server = new McpServerConfig("s", McpTransport.Stdio, "x", [], new Dictionary<string, string>(), null, null, new Dictionary<string, string>(), disabled);
@@ -562,13 +578,13 @@ public sealed class McpManagerTests : IAsyncLifetime
         var enabled = McpManager.IsEnabled(server, overrides);
 
         // Assert
-        enabled.Should().Be(expected);
+        await Assert.That(enabled).IsEqualTo(expected);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         // A state change is raised from the manager's own work, so yield to it instead of sleeping.
-        using var bound = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var bound = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
         bound.CancelAfter(TestTimeouts.Default);
         while (!condition())
         {
@@ -589,16 +605,16 @@ public sealed class McpManagerTests : IAsyncLifetime
         return new(name, "Does " + name, """{"type":"object","properties":{}}""");
     }
 
-    private static IMcpConnection Connection(params McpToolInfo[] tools)
+    private static Mock<IMcpConnection> Connection(params McpToolInfo[] tools)
     {
         return Connection(new TaskCompletionSource().Task, tools);
     }
 
-    private static IMcpConnection Connection(Task closed, params McpToolInfo[] tools)
+    private static Mock<IMcpConnection> Connection(Task closed, params McpToolInfo[] tools)
     {
-        var connection = Substitute.For<IMcpConnection>();
+        var connection = IMcpConnection.Mock();
         connection.Closed.Returns(closed);
-        connection.ListToolsAsync(Arg.Any<CancellationToken>()).Returns(tools);
+        connection.ListToolsAsync(Any<CancellationToken>()).Returns(tools);
         return connection;
     }
 

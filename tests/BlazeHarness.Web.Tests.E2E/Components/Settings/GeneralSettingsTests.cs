@@ -2,9 +2,9 @@ using System.Globalization;
 
 namespace BlazeHarness.Web.Tests.E2E.Components.Settings;
 
-public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class GeneralSettingsTests : TestBase
 {
-    [Fact]
+    [Test]
     public async Task LanguagePicker_Default_ListsEnglishFirstThenTranslatedLanguages()
     {
         // Arrange
@@ -19,13 +19,13 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         await Expect(language).ToHaveValueAsync("en-US");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("lang", "en-US");
         var cultures = await language.Locator("option").EvaluateAllAsync<string[]>("options => options.map(option => option.value)");
-        cultures.Should().Equal("en-US", "ru", "zh-Hans");
+        await Assert.That(cultures).IsEquivalentTo(["en-US", "ru", "zh-Hans"], CollectionOrdering.Matching);
         await Expect(language.Locator("option")).ToHaveTextAsync(["English", "Русский", CultureInfo.GetCultureInfo("zh-Hans").NativeName]);
     }
 
-    [Theory]
-    [InlineData("ru", "Настройки", "Язык интерфейса")]
-    [InlineData("zh-Hans", "设置", "显示语言")]
+    [Test]
+    [Arguments("ru", "Настройки", "Язык интерфейса")]
+    [Arguments("zh-Hans", "设置", "显示语言")]
     public async Task LanguagePicker_LanguageChanged_StoresTheCultureAndKeepsSettingsOpen(
         string culture, string settingsTitle, string languageLabel)
     {
@@ -43,8 +43,8 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         await Expect(Page.GetByLabel(languageLabel)).ToHaveValueAsync(culture);
         var cultureCookie = (await Page.Context.CookiesAsync())
             .SingleOrDefault(cookie => cookie.Name == ".AspNetCore.Culture");
-        cultureCookie.Should().NotBeNull();
-        Uri.UnescapeDataString(cultureCookie.Value).Should().Be($"c={culture}|uic={culture}");
+        await Assert.That(cultureCookie).IsNotNull();
+        await Assert.That(Uri.UnescapeDataString(cultureCookie!.Value)).IsEqualTo($"c={culture}|uic={culture}");
 
         await Page.GetByLabel(languageLabel).SelectOptionAsync("en-US");
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("lang", "en-US");
@@ -55,7 +55,7 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         await Expect(Page.GetByRole(AriaRole.Dialog)).Not.ToBeVisibleAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task Toggle_TurnedOn_StaysOnWhenTheSectionIsOpenedAgain()
     {
         // Arrange
@@ -74,7 +74,7 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         await Expect(toggle).ToBeCheckedAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task ChatWidth_Toggled_ExpandsTheChatAndPersistsAcrossReloads()
     {
         // Arrange
@@ -96,10 +96,10 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         var defaultComposerWidth = (await composer.BoundingBoxAsync())!.Width;
         var defaultTodo = (await todo.BoundingBoxAsync())!;
         var defaultComposerBox = (await composerBox.BoundingBoxAsync())!;
-        defaultThreadWidth.Should().BeLessThan(chatWidth - 100);
-        defaultComposerWidth.Should().BeApproximately(defaultThreadWidth, 1);
-        defaultTodo.Width.Should().BeApproximately(defaultComposerBox.Width, 1);
-        defaultTodo.X.Should().BeApproximately(defaultComposerBox.X, 1);
+        await Assert.That(defaultThreadWidth).IsLessThan(chatWidth - 100);
+        await Assert.That(defaultComposerWidth).IsEqualTo(defaultThreadWidth).Within(1);
+        await Assert.That(defaultTodo.Width).IsEqualTo(defaultComposerBox.Width).Within(1);
+        await Assert.That(defaultTodo.X).IsEqualTo(defaultComposerBox.X).Within(1);
 
         // Act
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Settings", Exact = true }).ClickAsync();
@@ -113,25 +113,25 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         var fullComposerWidth = (await composer.BoundingBoxAsync())!.Width;
         var fullTodo = (await todo.BoundingBoxAsync())!;
         var fullComposerBox = (await composerBox.BoundingBoxAsync())!;
-        fullThreadWidth.Should().BeApproximately(chatWidth, 1);
-        fullComposerWidth.Should().BeApproximately(chatWidth, 1);
-        fullTodo.Width.Should().BeGreaterThan(defaultTodo.Width + 100);
-        fullTodo.Width.Should().BeApproximately(fullComposerBox.Width, 1);
-        fullTodo.X.Should().BeApproximately(fullComposerBox.X, 1);
+        await Assert.That(fullThreadWidth).IsEqualTo(chatWidth).Within(1);
+        await Assert.That(fullComposerWidth).IsEqualTo(chatWidth).Within(1);
+        await Assert.That(fullTodo.Width).IsGreaterThan(defaultTodo.Width + 100);
+        await Assert.That(fullTodo.Width).IsEqualTo(fullComposerBox.Width).Within(1);
+        await Assert.That(fullTodo.X).IsEqualTo(fullComposerBox.X).Within(1);
 
         await ReloadAsync();
         await Expect(todo).ToBeVisibleAsync();
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("data-chat-full-width", string.Empty);
-        (await thread.BoundingBoxAsync())!.Width.Should().BeApproximately(chatWidth, 1);
-        (await composer.BoundingBoxAsync())!.Width.Should().BeApproximately(chatWidth, 1);
+        await Assert.That((await thread.BoundingBoxAsync())!.Width).IsEqualTo(chatWidth).Within(1);
+        await Assert.That((await composer.BoundingBoxAsync())!.Width).IsEqualTo(chatWidth).Within(1);
 
         await Page.GetByRole(AriaRole.Button, new PageGetByRoleOptions { Name = "Settings", Exact = true }).ClickAsync();
         await Expect(toggle).ToBeCheckedAsync();
         await toggle.UncheckAsync();
         await Expect(Page.Locator("html")).Not.ToHaveAttributeAsync("data-chat-full-width", string.Empty);
-        (await thread.BoundingBoxAsync())!.Width.Should().BeApproximately(defaultThreadWidth, 1);
-        (await composer.BoundingBoxAsync())!.Width.Should().BeApproximately(defaultComposerWidth, 1);
-        (await todo.BoundingBoxAsync())!.Width.Should().BeApproximately(defaultTodo.Width, 1);
+        await Assert.That((await thread.BoundingBoxAsync())!.Width).IsEqualTo(defaultThreadWidth).Within(1);
+        await Assert.That((await composer.BoundingBoxAsync())!.Width).IsEqualTo(defaultComposerWidth).Within(1);
+        await Assert.That((await todo.BoundingBoxAsync())!.Width).IsEqualTo(defaultTodo.Width).Within(1);
 
         await ReloadAsync();
         await Expect(Page.Locator("html")).Not.ToHaveAttributeAsync("data-chat-full-width", string.Empty);
@@ -139,7 +139,7 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         await Expect(toggle).Not.ToBeCheckedAsync();
     }
 
-    [Fact]
+    [Test]
     public async Task ChatWidth_OnNarrowScreen_FitsTheAvailableSpace()
     {
         // Arrange
@@ -157,9 +157,9 @@ public sealed class GeneralSettingsTests(BrowserFixture browser) : TestBase(brow
         // Assert
         var chat = Page.GetByRole(AriaRole.Region, new PageGetByRoleOptions { Name = "Conversation" });
         var chatWidth = (await chat.BoundingBoxAsync())!.Width;
-        (await chat.Locator(".chat-thread").BoundingBoxAsync())!.Width.Should().BeApproximately(chatWidth, 1);
-        (await chat.Locator(".composer").BoundingBoxAsync())!.Width.Should().BeApproximately(chatWidth, 1);
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(390);
+        await Assert.That((await chat.Locator(".chat-thread").BoundingBoxAsync())!.Width).IsEqualTo(chatWidth).Within(1);
+        await Assert.That((await chat.Locator(".composer").BoundingBoxAsync())!.Width).IsEqualTo(chatWidth).Within(1);
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(390);
     }
 
     protected override string[]? ChunksFor(string body)

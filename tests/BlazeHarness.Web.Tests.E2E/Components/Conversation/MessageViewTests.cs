@@ -1,10 +1,10 @@
 namespace BlazeHarness.Web.Tests.E2E.Components.Conversation;
 
-public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
+internal sealed class MessageViewTests : TestBase
 {
-    [Theory]
-    [InlineData("ru")]
-    [InlineData("zh-Hans")]
+    [Test]
+    [Arguments("ru")]
+    [Arguments("zh-Hans")]
     public async Task MessageTimes_SelectedLanguage_UsesAppLocaleAndBrowserTimeZone(string culture)
     {
         // Arrange
@@ -27,7 +27,8 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(Page.Locator("html")).ToHaveAttributeAsync("lang", culture);
         var timestamp = Page.Locator("[data-role=user] .msg-time");
         var created = (await timestamp.GetAttributeAsync("datetime"))!;
-        foreach (var instant in new[] { created, "2000-01-01T12:34:56Z" })
+        string[] instants = [created, "2000-01-01T12:34:56Z"];
+        foreach (var instant in instants)
         {
             await timestamp.EvaluateAsync("(element, instant) => element.setAttribute('datetime', instant)", instant);
             var expected = await Page.EvaluateAsync<string[]>(
@@ -51,11 +52,11 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         }
     }
 
-    [Theory]
-    [InlineData(1280, ColorScheme.Light)]
-    [InlineData(390, ColorScheme.Light)]
-    [InlineData(1280, ColorScheme.Dark)]
-    [InlineData(390, ColorScheme.Dark)]
+    [Test]
+    [Arguments(1280, ColorScheme.Light)]
+    [Arguments(390, ColorScheme.Light)]
+    [Arguments(1280, ColorScheme.Dark)]
+    [Arguments(390, ColorScheme.Dark)]
     public async Task UserMessage_HoverAndKeyboardFocus_ActionsStayLeftOfAlignedTimestamp(int width, ColorScheme colorScheme)
     {
         // Arrange
@@ -92,24 +93,24 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(copy).ToHaveCSSAsync("opacity", "1");
         await Expect(edit).ToHaveCSSAsync("opacity", "1");
         await Expect(message).ToHaveCSSAsync("background-color", "rgba(0, 0, 0, 0)");
-        footerBox.Y.Should().BeGreaterThanOrEqualTo(bubbleBox.Y + bubbleBox.Height);
-        bubbleBox.Height.Should().BeApproximately(bodyBox.Height + padding, 1);
-        bubbleBox.Width.Should().BeLessThan(footerBox.Width);
-        (timestampBox.X + timestampBox.Width).Should().BeApproximately(bubbleBox.X + bubbleBox.Width, 1);
-        (await timestamp.BoundingBoxAsync()).Should().BeEquivalentTo(timestampBox);
+        await Assert.That(footerBox.Y).IsGreaterThanOrEqualTo(bubbleBox.Y + bubbleBox.Height);
+        await Assert.That(bubbleBox.Height).IsEqualTo(bodyBox.Height + padding).Within(1);
+        await Assert.That(bubbleBox.Width).IsLessThan(footerBox.Width);
+        await Assert.That(timestampBox.X + timestampBox.Width).IsEqualTo(bubbleBox.X + bubbleBox.Width).Within(1);
+        await Assert.That(Box((await timestamp.BoundingBoxAsync())!)).IsEqualTo(Box(timestampBox));
         var copyBox = (await copy.BoundingBoxAsync())!;
         var editBox = (await edit.BoundingBoxAsync())!;
-        (copyBox.X + copyBox.Width).Should().BeLessThanOrEqualTo(editBox.X);
-        (editBox.X + editBox.Width).Should().BeLessThanOrEqualTo(timestampBox.X);
-        (await message.BoundingBoxAsync()).Should().BeEquivalentTo(messageBox);
-        (await reply.BoundingBoxAsync()).Should().BeEquivalentTo(replyBox);
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+        await Assert.That(copyBox.X + copyBox.Width).IsLessThanOrEqualTo(editBox.X);
+        await Assert.That(editBox.X + editBox.Width).IsLessThanOrEqualTo(timestampBox.X);
+        await Assert.That(Box((await message.BoundingBoxAsync())!)).IsEqualTo(Box(messageBox));
+        await Assert.That(Box((await reply.BoundingBoxAsync())!)).IsEqualTo(Box(replyBox));
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
 
         await Page.GetByPlaceholder("Message the model").HoverAsync();
         await Expect(copy).ToHaveCSSAsync("opacity", "0");
         await copy.FocusAsync();
         await Expect(copy).ToHaveCSSAsync("opacity", "1");
-        (await timestamp.BoundingBoxAsync()).Should().BeEquivalentTo(timestampBox);
+        await Assert.That(Box((await timestamp.BoundingBoxAsync())!)).IsEqualTo(Box(timestampBox));
         await Page.Keyboard.PressAsync("Tab");
         await Expect(edit).ToBeFocusedAsync();
         await Page.Keyboard.PressAsync("Enter");
@@ -118,8 +119,8 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(bubble).ToHaveCSSAsync("outline-style", "solid");
         await Expect(bubble).ToHaveCSSAsync("outline-offset", "-2px");
         var editingBox = (await bubble.BoundingBoxAsync())!;
-        editingBox.Width.Should().Be(bubbleBox.Width);
-        editingBox.Height.Should().Be(bubbleBox.Height);
+        await Assert.That(editingBox.Width).IsEqualTo(bubbleBox.Width);
+        await Assert.That(editingBox.Height).IsEqualTo(bubbleBox.Height);
 
         var editor = Page.Locator(".composer-box");
         var notice = editor.GetByRole(AriaRole.Status);
@@ -133,17 +134,17 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         var noticeBox = (await notice.BoundingBoxAsync())!;
         var cancelBox = (await cancel.BoundingBoxAsync())!;
         var inputBox = (await editor.Locator("textarea").BoundingBoxAsync())!;
-        noticeBox.Y.Should().BeGreaterThanOrEqualTo(editorBox.Y);
-        (noticeBox.Y + noticeBox.Height).Should().BeLessThanOrEqualTo(inputBox.Y);
-        cancelBox.X.Should().BeGreaterThanOrEqualTo(noticeBox.X);
-        (cancelBox.X + cancelBox.Width).Should().BeLessThanOrEqualTo(noticeBox.X + noticeBox.Width);
-        cancelBox.Height.Should().BeGreaterThanOrEqualTo(32);
+        await Assert.That(noticeBox.Y).IsGreaterThanOrEqualTo(editorBox.Y);
+        await Assert.That(noticeBox.Y + noticeBox.Height).IsLessThanOrEqualTo(inputBox.Y);
+        await Assert.That(cancelBox.X).IsGreaterThanOrEqualTo(noticeBox.X);
+        await Assert.That(cancelBox.X + cancelBox.Width).IsLessThanOrEqualTo(noticeBox.X + noticeBox.Width);
+        await Assert.That(cancelBox.Height).IsGreaterThanOrEqualTo(32);
         if (width == 1280)
         {
-            noticeBox.Height.Should().BeLessThanOrEqualTo(40);
+            await Assert.That(noticeBox.Height).IsLessThanOrEqualTo(40);
         }
 
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
 
         await cancel.FocusAsync();
         await Page.Keyboard.PressAsync("Enter");
@@ -151,9 +152,9 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         await Expect(bubble).ToHaveCSSAsync("outline-style", "none");
     }
 
-    [Theory]
-    [InlineData(1280)]
-    [InlineData(390)]
+    [Test]
+    [Arguments(1280)]
+    [Arguments(390)]
     public async Task UserMessage_LongUnbrokenText_WrapsInsideTheBubble(int width)
     {
         // Arrange
@@ -168,15 +169,15 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
         // Assert
         var body = Page.Locator("[data-role=user] .msg-body");
         var overflow = await body.EvaluateAsync<int>("element => element.scrollWidth - element.clientWidth");
-        overflow.Should().BeLessThanOrEqualTo(1);
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+        await Assert.That(overflow).IsLessThanOrEqualTo(1);
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
     }
 
-    [Theory]
-    [InlineData(1280, true)]
-    [InlineData(390, true)]
-    [InlineData(1280, false)]
-    [InlineData(390, false)]
+    [Test]
+    [Arguments(1280, true)]
+    [Arguments(390, true)]
+    [Arguments(1280, false)]
+    [Arguments(390, false)]
     public async Task AssistantMessage_StatisticsOpened_ShowsDetailsWithoutMovingTheMessage(int width, bool hasSpeed)
     {
         // Arrange
@@ -223,11 +224,11 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
             await Expect(panel).ToContainTextAsync("Output streamed in");
         }
 
-        (await message.BoundingBoxAsync()).Should().BeEquivalentTo(messageBox);
+        await Assert.That(Box((await message.BoundingBoxAsync())!)).IsEqualTo(Box(messageBox));
         var panelBox = (await panel.BoundingBoxAsync())!;
-        panelBox.X.Should().BeGreaterThanOrEqualTo(0);
-        (panelBox.X + panelBox.Width).Should().BeLessThanOrEqualTo(width);
-        (await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).Should().BeLessThanOrEqualTo(width);
+        await Assert.That(panelBox.X).IsGreaterThanOrEqualTo(0);
+        await Assert.That(panelBox.X + panelBox.Width).IsLessThanOrEqualTo(width);
+        await Assert.That(await Page.EvaluateAsync<int>("() => document.documentElement.scrollWidth")).IsLessThanOrEqualTo(width);
 
         await Page.Keyboard.PressAsync("Escape");
         await Expect(panel).Not.ToBeVisibleAsync();
@@ -257,5 +258,10 @@ public sealed class MessageViewTests(BrowserFixture browser) : TestBase(browser)
             Chunk("{}", "stop"),
             $$"""{"id":"1","object":"chat.completion.chunk","model":"fake-model","choices":[],"usage":{"prompt_tokens":10,"completion_tokens":{{completionTokens}},"total_tokens":{{10 + completionTokens}},"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":{{reasoningTokens}} } } }""",
         ];
+    }
+
+    private static (float X, float Y, float Width, float Height) Box(LocatorBoundingBoxResult box)
+    {
+        return (box.X, box.Y, box.Width, box.Height);
     }
 }

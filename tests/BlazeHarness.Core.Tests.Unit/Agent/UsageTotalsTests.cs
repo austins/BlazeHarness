@@ -3,10 +3,10 @@ using BlazeHarness.Core.Agent.Events;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class UsageTotalsTests
+internal sealed class UsageTotalsTests
 {
-    [Fact]
-    public void Of_TimedResponses_AddsTokensAndComputesSpeeds()
+    [Test]
+    public async Task Of_TimedResponses_AddsTokensAndComputesSpeeds()
     {
         // Arrange
         var usages = new[]
@@ -19,17 +19,17 @@ public sealed class UsageTotalsTests
         var totals = UsageTotals.Of(usages);
 
         // Assert
-        totals.Responses.Should().Be(2);
-        totals.PromptTokens.Should().Be(1500);
-        totals.CacheHitRate.Should().BeApproximately(400d / 1500, 1e-9);
-        totals.DecodeTokensPerSecond.Should().BeApproximately(10, 1e-9);
-        totals.PrefillTokensPerSecond.Should().BeApproximately(1100d / 3, 1e-9);
-        totals.TimeToFirstToken.Should().Be(TimeSpan.FromSeconds(1.5));
-        totals.GenerationTime.Should().Be(TimeSpan.FromSeconds(15));
+        await Assert.That(totals.Responses).IsEqualTo(2);
+        await Assert.That(totals.PromptTokens).IsEqualTo(1500);
+        await Assert.That(totals.CacheHitRate!.Value).IsEqualTo(400d / 1500).Within(1e-9);
+        await Assert.That(totals.DecodeTokensPerSecond!.Value).IsEqualTo(10d).Within(1e-9);
+        await Assert.That(totals.PrefillTokensPerSecond!.Value).IsEqualTo(1100d / 3).Within(1e-9);
+        await Assert.That(totals.TimeToFirstToken).IsEqualTo(TimeSpan.FromSeconds(1.5));
+        await Assert.That(totals.GenerationTime).IsEqualTo(TimeSpan.FromSeconds(15));
     }
 
-    [Fact]
-    public void Of_UntimedResponses_LeavesSpeedsNull()
+    [Test]
+    public async Task Of_UntimedResponses_LeavesSpeedsNull()
     {
         // Arrange
         var usages = new[] { new UsageReported(10, 4, 2) };
@@ -38,8 +38,8 @@ public sealed class UsageTotalsTests
         var totals = UsageTotals.Of(usages);
 
         // Assert
-        totals.DecodeTokensPerSecond.Should().BeNull();
-        totals.PrefillTokensPerSecond.Should().BeNull();
-        totals.TimeToFirstToken.Should().BeNull();
+        await Assert.That(totals.DecodeTokensPerSecond).IsNull();
+        await Assert.That(totals.PrefillTokensPerSecond).IsNull();
+        await Assert.That(totals.TimeToFirstToken).IsNull();
     }
 }

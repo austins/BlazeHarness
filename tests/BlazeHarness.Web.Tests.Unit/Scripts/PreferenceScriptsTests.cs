@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 
 namespace BlazeHarness.Web.Tests.Unit.Scripts;
 
-public sealed class PreferenceScriptsTests
+internal sealed class PreferenceScriptsTests
 {
     private readonly RecordingJsRuntime _js = new();
     private readonly PreferenceScripts _sut;
@@ -13,29 +13,33 @@ public sealed class PreferenceScriptsTests
         _sut = new PreferenceScripts(_js);
     }
 
-    [Theory]
-    [InlineData(true, "ui")]
-    [InlineData(false, "chat")]
+    [Test]
+    [Arguments(true, "ui")]
+    [Arguments(false, "chat")]
     public async Task SetTextSizeAsync_Kind_PassesItsScriptName(bool ui, string name)
     {
         // Act
         await _sut.SetTextSizeAsync(ui ? TextSizeKind.Ui : TextSizeKind.Chat, "large");
 
         // Assert
-        _js.Calls.Should().ContainSingle().Which.Should().BeEquivalentTo(("bhSize.set", new object?[] { name, "large" }));
+        var call = await Assert.That(_js.Calls).HasSingleItem();
+        await Assert.That(call.Identifier).IsEqualTo("bhSize.set");
+        await Assert.That(call.Args).IsEquivalentTo(new object?[] { name, "large" }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SetDarkAsync_Dark_PassesTheThemeName()
     {
         // Act
         await _sut.SetDarkAsync(dark: true);
 
         // Assert
-        _js.Calls.Should().ContainSingle().Which.Should().BeEquivalentTo(("bhTheme.set", new object?[] { "dark" }));
+        var call = await Assert.That(_js.Calls).HasSingleItem();
+        await Assert.That(call.Identifier).IsEqualTo("bhTheme.set");
+        await Assert.That(call.Args).IsEquivalentTo(new object?[] { "dark" }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task GetTextSizeAsync_ScriptReturnsAStep_ReturnsIt()
     {
         // Arrange
@@ -45,10 +49,10 @@ public sealed class PreferenceScriptsTests
         var step = await _sut.GetTextSizeAsync(TextSizeKind.Chat);
 
         // Assert
-        step.Should().Be("large");
+        await Assert.That(step).IsEqualTo("large");
     }
 
-    [Fact]
+    [Test]
     public async Task GetTextSizeAsync_CircuitIsGone_ReturnsTheDefault()
     {
         // Arrange
@@ -58,10 +62,10 @@ public sealed class PreferenceScriptsTests
         var step = await _sut.GetTextSizeAsync(TextSizeKind.Ui);
 
         // Assert
-        step.Should().Be("default");
+        await Assert.That(step).IsEqualTo("default");
     }
 
-    [Fact]
+    [Test]
     public async Task SetFullChatWidthAsync_CircuitIsGone_DoesNotThrow()
     {
         // Arrange
@@ -71,10 +75,10 @@ public sealed class PreferenceScriptsTests
         var act = async () => await _sut.SetFullChatWidthAsync(full: true);
 
         // Assert
-        await act.Should().NotThrowAsync();
+        await Assert.That(act).ThrowsNothing();
     }
 
-    [Fact]
+    [Test]
     public async Task SetFullChatWidthAsync_OtherFailure_Throws()
     {
         // Arrange
@@ -84,6 +88,6 @@ public sealed class PreferenceScriptsTests
         var act = async () => await _sut.SetFullChatWidthAsync(full: true);
 
         // Assert
-        await act.Should().ThrowAsync<JSException>();
+        await Assert.That(act).Throws<JSException>();
     }
 }

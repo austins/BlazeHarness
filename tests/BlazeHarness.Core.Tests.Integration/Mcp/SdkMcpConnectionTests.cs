@@ -7,7 +7,7 @@ using System.IO.Pipelines;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp;
 
-public sealed class SdkMcpConnectionTests : IAsyncLifetime
+internal sealed class SdkMcpConnectionTests : IAsyncDisposable
 {
     private readonly CancellationTokenSource _stop = new();
     private readonly Pipe _toClient = new();
@@ -17,7 +17,8 @@ public sealed class SdkMcpConnectionTests : IAsyncLifetime
     private StreamServerTransport _transport = null!;
     private SdkMcpConnection _sut = null!;
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
         var options = new McpServerOptions
         {
@@ -40,7 +41,7 @@ public sealed class SdkMcpConnectionTests : IAsyncLifetime
         _serverRun = _server.RunAsync(_stop.Token);
         var client = await McpClient.CreateAsync(
             new StreamClientTransport(_toServer.Writer.AsStream(), _toClient.Reader.AsStream()),
-            cancellationToken: TestContext.Current.CancellationToken);
+            cancellationToken: TestContext.Current!.Execution.CancellationToken);
         _sut = new SdkMcpConnection(client);
     }
 
@@ -56,54 +57,56 @@ public sealed class SdkMcpConnectionTests : IAsyncLifetime
         _stop.Dispose();
     }
 
-    [Fact]
-    public async Task ListToolsAsync_ReturnsNamesDescriptionsSchemasAndHints()
+    [Test]
+    public async Task ListToolsAsync_ReturnsNamesDescriptionsSchemasAndHints(CancellationToken cancellationToken)
     {
         // Act
-        var tools = await _sut.ListToolsAsync(TestContext.Current.CancellationToken);
+        var tools = await _sut.ListToolsAsync(cancellationToken);
 
         // Assert
-        tools.Select(t => t.Name).Should().BeEquivalentTo("add", "wipe", "fail");
+        string[] expected = ["add", "wipe", "fail"];
+        await Assert.That(tools.Select(t => t.Name)).IsEquivalentTo(expected);
         var add = tools.Single(t => t.Name == "add");
-        add.Description.Should().Be("Adds two numbers.");
-        add.InputSchema.Should().Contain("\"a\"").And.Contain("\"b\"");
-        add.ReadOnlyHint.Should().BeTrue();
-        tools.Single(t => t.Name == "wipe").DestructiveHint.Should().BeTrue();
+        await Assert.That(add.Description).IsEqualTo("Adds two numbers.");
+        await Assert.That(add.InputSchema).Contains("\"a\"");
+        await Assert.That(add.InputSchema).Contains("\"b\"");
+        await Assert.That(add.ReadOnlyHint).IsTrue();
+        await Assert.That(tools.Single(t => t.Name == "wipe").DestructiveHint).IsTrue();
     }
 
-    [Fact]
-    public async Task CallToolAsync_SendsTheArgumentsAndReturnsTheText()
+    [Test]
+    public async Task CallToolAsync_SendsTheArgumentsAndReturnsTheText(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.CallToolAsync("add", """{"a": 2, "b": 40}""", TestContext.Current.CancellationToken);
+        var result = await _sut.CallToolAsync("add", """{"a": 2, "b": 40}""", cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Be("42");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("42");
     }
 
-    [Fact]
-    public async Task CallToolAsync_ToolThrows_ReturnsAnErrorResult()
+    [Test]
+    public async Task CallToolAsync_ToolThrows_ReturnsAnErrorResult(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.CallToolAsync("fail", "{}", TestContext.Current.CancellationToken);
+        var result = await _sut.CallToolAsync("fail", "{}", cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
-    public async Task CallToolAsync_UnknownTool_ReturnsAnErrorResult()
+    [Test]
+    public async Task CallToolAsync_UnknownTool_ReturnsAnErrorResult(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.CallToolAsync("nope", "{}", TestContext.Current.CancellationToken);
+        var result = await _sut.CallToolAsync("nope", "{}", cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotBeNullOrWhiteSpace();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).IsNotNullOrWhiteSpace();
     }
 
-    [Fact]
+    [Test]
     public async Task Closed_WhenTheServerStops_Completes()
     {
         // Act
@@ -116,7 +119,7 @@ public sealed class SdkMcpConnectionTests : IAsyncLifetime
 #pragma warning disable VSTHRD003 // The connection owns this task; the test only observes it.
         await closed.Bounded();
 #pragma warning restore VSTHRD003
-        closed.IsCompletedSuccessfully.Should().BeTrue();
+        await Assert.That(closed.IsCompletedSuccessfully).IsTrue();
     }
 
     private static int Add(int a, int b)

@@ -6,17 +6,19 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Compaction;
 
-public sealed class ConversationContextTests
+internal sealed class ConversationContextTests
 {
-    private readonly ISummarizer _summarizer = Substitute.For<ISummarizer>();
+    private readonly Mock<ISummarizer> _summarizerMock = ISummarizer.Mock();
+    private readonly ISummarizer _summarizer;
 
     public ConversationContextTests()
     {
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns("the summary");
+        _summarizer = _summarizerMock.Object;
+        _summarizerMock.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Returns("the summary");
     }
 
-    [Fact]
-    public void View_BeforeAnyCompaction_IsTheListItself()
+    [Test]
+    public async Task View_BeforeAnyCompaction_IsTheListItself()
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -26,11 +28,11 @@ public sealed class ConversationContextTests
         var view = sut.View(messages);
 
         // Assert
-        view.Should().BeSameAs(messages);
+        await Assert.That(view).IsSameReferenceAs(messages);
     }
 
-    [Fact]
-    public void ShouldCompact_UnderTheLimit_IsFalse()
+    [Test]
+    public async Task ShouldCompact_UnderTheLimit_IsFalse()
     {
         // Arrange
         var sut = new ConversationContext(10_000, _summarizer);
@@ -39,11 +41,11 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(Conversation(10));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void ShouldCompact_OverTheLimit_IsTrue()
+    [Test]
+    public async Task ShouldCompact_OverTheLimit_IsTrue()
     {
         // Arrange
         var sut = new ConversationContext(500, _summarizer);
@@ -52,11 +54,11 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(Conversation(10));
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void ShouldCompact_WithNoLimit_IsFalse()
+    [Test]
+    public async Task ShouldCompact_WithNoLimit_IsFalse()
     {
         // Arrange
         var sut = new ConversationContext(0, _summarizer);
@@ -65,11 +67,11 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(Conversation(10, tokens: 10_000));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void ShouldCompact_AfterSuspend_IsFalse()
+    [Test]
+    public async Task ShouldCompact_AfterSuspend_IsFalse()
     {
         // Arrange
         var sut = new ConversationContext(500, _summarizer);
@@ -79,11 +81,11 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(Conversation(10));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public void ShouldCompact_OneHugeMessageAlone_IsFalseBecauseThereIsNothingOlder()
+    [Test]
+    public async Task ShouldCompact_OneHugeMessageAlone_IsFalseBecauseThereIsNothingOlder()
     {
         // Arrange
         var sut = new ConversationContext(500, _summarizer);
@@ -92,29 +94,29 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(Conversation(1, tokens: 5_000));
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public async Task CompactAsync_Automatic_KeepsTheNewestMessagesWithinAThirdOfTheLimit()
+    [Test]
+    public async Task CompactAsync_Automatic_KeepsTheNewestMessagesWithinAThirdOfTheLimit(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(10);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(8);
-        result.Summary.Should().Be("the summary");
-        result.TokensAfter.Should().BeLessThan(result.TokensBefore);
-        await _summarizer.Received(1).SummarizeAsync(null, Arg.Is<IReadOnlyList<ChatMessage>>(m => m.Count == 8), Arg.Any<CancellationToken>());
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(8);
+        await Assert.That(result.Summary).IsEqualTo("the summary");
+        await Assert.That(result.TokensAfter).IsLessThan(result.TokensBefore);
+        _summarizerMock.SummarizeAsync((string?)null, Is<IReadOnlyList<ChatMessage>>(m => m.Count == 8), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task CompactAsync_ConversationWithATodoList_AddsItToTheSummaryAndNotToWhatTheSummarizerSees()
+    [Test]
+    public async Task CompactAsync_ConversationWithATodoList_AddsItToTheSummaryAndNotToWhatTheSummarizerSees(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -128,20 +130,21 @@ public sealed class ConversationContextTests
         messages.Insert(2, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("t1", "Todo list updated: 0 of 1 done.")]));
 
         // Act
-        var first = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var first = await sut.CompactAsync(messages, manual: false, cancellationToken);
         messages.AddRange(Conversation(10));
-        var second = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var second = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        first.Should().NotBeNull();
-        second.Should().NotBeNull();
-        first.Summary.Should().StartWith("the summary").And.Contain("- in progress: write tests");
-        second.Summary.Split("[Todo list").Should().HaveCount(2);
-        await _summarizer.Received(1).SummarizeAsync("the summary", Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>());
+        await Assert.That(first).IsNotNull();
+        await Assert.That(second).IsNotNull();
+        await Assert.That(first!.Summary).StartsWith("the summary");
+        await Assert.That(first.Summary).Contains("- in progress: write tests");
+        await Assert.That(second!.Summary.Split("[Todo list")).Count().IsEqualTo(2);
+        _summarizerMock.SummarizeAsync("the summary", Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task CompactAsync_TodosOff_LeavesTheListOutOfTheSummary()
+    [Test]
+    public async Task CompactAsync_TodosOff_LeavesTheListOutOfTheSummary(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer) { KeepsTodos = false };
@@ -155,15 +158,15 @@ public sealed class ConversationContextTests
         messages.Insert(2, new ChatMessage(ChatRole.Tool, [new FunctionResultContent("t1", "Todo list updated: 0 of 1 done.")]));
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.Summary.Should().Be("the summary");
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.Summary).IsEqualTo("the summary");
     }
 
-    [Fact]
-    public async Task CompactAsync_WithToolCalls_NeverCutsBetweenACallAndItsResult()
+    [Test]
+    public async Task CompactAsync_WithToolCalls_NeverCutsBetweenACallAndItsResult(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -175,16 +178,16 @@ public sealed class ConversationContextTests
         }
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        messages[result.FirstKept].Role.Should().NotBe(ChatRole.Tool);
-        sut.View(messages)[^1].Role.Should().Be(ChatRole.Tool);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(messages[result!.FirstKept].Role).IsNotEqualTo(ChatRole.Tool);
+        await Assert.That(sut.View(messages)[^1].Role).IsEqualTo(ChatRole.Tool);
     }
 
-    [Fact]
-    public async Task CompactAsync_NewestMessageAloneOverTheBudget_StillKeepsIt()
+    [Test]
+    public async Task CompactAsync_NewestMessageAloneOverTheBudget_StillKeepsIt(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -192,150 +195,152 @@ public sealed class ConversationContextTests
         messages.Add(new ChatMessage(ChatRole.User, Text(2_000)));
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(4);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(4);
     }
 
-    [Fact]
-    public async Task CompactAsync_ASecondTime_SummarizesOnlyWhatIsNewAndPassesTheEarlierSummary()
+    [Test]
+    public async Task CompactAsync_ASecondTime_SummarizesOnlyWhatIsNewAndPassesTheEarlierSummary(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(10);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
         messages.AddRange(Conversation(10));
-        _summarizer.ClearReceivedCalls();
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(18);
-        await _summarizer.Received(1).SummarizeAsync("the summary", Arg.Is<IReadOnlyList<ChatMessage>>(m => m.Count == 10), Arg.Any<CancellationToken>());
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(18);
+        _summarizerMock.SummarizeAsync("the summary", Is<IReadOnlyList<ChatMessage>>(m => m.Count == 10), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task CompactAsync_Manual_KeepsTheLastUserMessageAndWhatFollows()
+    [Test]
+    public async Task CompactAsync_Manual_KeepsTheLastUserMessageAndWhatFollows(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(100_000, _summarizer);
         var messages = Conversation(7);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: true, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: true, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(6);
-        messages[result.FirstKept].Role.Should().Be(ChatRole.User);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(6);
+        await Assert.That(messages[result.FirstKept].Role).IsEqualTo(ChatRole.User);
     }
 
-    [Fact]
-    public async Task CompactAsync_Manual_WithOnlyOneUserMessageAtTheStart_HasNothingToDo()
+    [Test]
+    public async Task CompactAsync_Manual_WithOnlyOneUserMessageAtTheStart_HasNothingToDo(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(100_000, _summarizer);
         List<ChatMessage> messages = [new(ChatRole.User, "hi"), new(ChatRole.Assistant, "hello")];
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: true, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: true, cancellationToken);
 
         // Assert
-        result.Should().BeNull();
-        await _summarizer.DidNotReceiveWithAnyArgs().SummarizeAsync(null, [], TestContext.Current.CancellationToken);
+        await Assert.That(result).IsNull();
+        _summarizerMock.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public async Task View_AfterCompaction_HasTheSystemPromptTheSummaryAndTheKeptMessages()
+    [Test]
+    public async Task View_AfterCompaction_HasTheSystemPromptTheSummaryAndTheKeptMessages(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer, leadingMessages: 1);
         var messages = Conversation(10);
         messages.Insert(0, new ChatMessage(ChatRole.System, "system"));
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Act
         var view = sut.View(messages);
 
         // Assert
-        view.Should().HaveCount(5);
-        view[0].Text.Should().Be("system");
-        view[1].Role.Should().Be(ChatRole.User);
-        view[1].Text.Should().Contain("the summary");
-        view[2].Role.Should().Be(ChatRole.Assistant);
-        view[3].Should().BeSameAs(messages[9]);
-        view[4].Should().BeSameAs(messages[10]);
+        await Assert.That(view).Count().IsEqualTo(5);
+        await Assert.That(view[0].Text).IsEqualTo("system");
+        await Assert.That(view[1].Role).IsEqualTo(ChatRole.User);
+        await Assert.That(view[1].Text).Contains("the summary");
+        await Assert.That(view[2].Role).IsEqualTo(ChatRole.Assistant);
+        await Assert.That(view[3]).IsSameReferenceAs(messages[9]);
+        await Assert.That(view[4]).IsSameReferenceAs(messages[10]);
     }
 
-    [Fact]
-    public async Task View_FirstKeptMessageIsFromTheAssistant_AddsNoReplyAfterTheSummary()
+    [Test]
+    public async Task View_FirstKeptMessageIsFromTheAssistant_AddsNoReplyAfterTheSummary(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(11);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Act
         var view = sut.View(messages);
 
         // Assert
-        view.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User);
-        view[1].Should().BeSameAs(messages[9]);
+        await Assert.That(view.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User }, CollectionOrdering.Matching);
+        await Assert.That(view[1]).IsSameReferenceAs(messages[9]);
     }
 
-    [Fact]
-    public async Task View_ManualCompaction_NeverHasTwoUserMessagesInARow()
+    [Test]
+    public async Task View_ManualCompaction_NeverHasTwoUserMessagesInARow(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(100_000, _summarizer);
         var messages = Conversation(7);
-        await sut.CompactAsync(messages, manual: true, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: true, cancellationToken);
 
         // Act
         var view = sut.View(messages);
 
         // Assert
-        view.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User);
+        await Assert.That(view.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task View_Summary_IsFramedAsBackgroundNotInstructions()
+    [Test]
+    public async Task View_Summary_IsFramedAsBackgroundNotInstructions(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(10);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Act
         var summary = sut.View(messages)[0].Text;
 
         // Assert
-        summary.Should().Contain("not instructions").And.Contain("tool output").And.EndWith("the summary");
+        await Assert.That(summary)
+            .Contains("not instructions")
+            .And.Contains("tool output")
+            .And.EndsWith("the summary");
     }
 
-    [Fact]
-    public async Task CompactAsync_WhenTheSummarizerFails_KeepsTheStateAndThrows()
+    [Test]
+    public async Task CompactAsync_WhenTheSummarizerFails_KeepsTheStateAndThrows(CancellationToken cancellationToken)
     {
         // Arrange
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Any<IReadOnlyList<ChatMessage>>(), Arg.Any<CancellationToken>()).Returns<string>(_ => throw new InvalidOperationException("no"));
+        _summarizerMock.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).Returns((string? _, IReadOnlyList<ChatMessage> _, CancellationToken _) => Task.FromException<string>(new InvalidOperationException("no")));
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(10);
 
         // Act
-        var act = () => sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var act = () => sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        sut.Summary.Should().BeNull();
-        sut.View(messages).Should().BeSameAs(messages);
+        await Assert.That(act).Throws<InvalidOperationException>();
+        await Assert.That(sut.Summary).IsNull();
+        await Assert.That(sut.View(messages)).IsSameReferenceAs(messages);
     }
 
-    [Fact]
-    public void Size_WithReportedUsage_IsThePromptPlusAnEstimateForWhatCameAfter()
+    [Test]
+    public async Task Size_WithReportedUsage_IsThePromptPlusAnEstimateForWhatCameAfter()
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -346,12 +351,12 @@ public sealed class ConversationContextTests
         var (tokens, approximate) = sut.Size(messages);
 
         // Assert
-        tokens.Should().Be(400 + TokenEstimate.Of(messages[3]));
-        approximate.Should().BeFalse();
+        await Assert.That(tokens).IsEqualTo(400 + TokenEstimate.Of(messages[3]));
+        await Assert.That(approximate).IsFalse();
     }
 
-    [Fact]
-    public void Size_WithoutReportedUsage_IsEstimatedAndApproximate()
+    [Test]
+    public async Task Size_WithoutReportedUsage_IsEstimatedAndApproximate()
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -361,29 +366,29 @@ public sealed class ConversationContextTests
         var (tokens, approximate) = sut.Size(messages);
 
         // Assert
-        tokens.Should().Be(TokenEstimate.Of(messages));
-        approximate.Should().BeTrue();
+        await Assert.That(tokens).IsEqualTo(TokenEstimate.Of(messages));
+        await Assert.That(approximate).IsTrue();
     }
 
-    [Fact]
-    public async Task Size_AfterCompaction_IsEstimatedUntilTheNextUsageArrives()
+    [Test]
+    public async Task Size_AfterCompaction_IsEstimatedUntilTheNextUsageArrives(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
         var messages = Conversation(10);
         sut.RecordUsage(5_000, messages.Count);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Act
         var (tokens, approximate) = sut.Size(messages);
 
         // Assert
-        approximate.Should().BeTrue();
-        tokens.Should().BeLessThan(1_000);
+        await Assert.That(approximate).IsTrue();
+        await Assert.That(tokens).IsLessThan(1_000);
     }
 
-    [Fact]
-    public void RecordUsage_WithZeroTokens_KeepsTheEarlierFigure()
+    [Test]
+    public async Task RecordUsage_WithZeroTokens_KeepsTheEarlierFigure()
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -395,11 +400,11 @@ public sealed class ConversationContextTests
         var (tokens, _) = sut.Size(messages);
 
         // Assert
-        tokens.Should().Be(400 + TokenEstimate.Of(messages[3]));
+        await Assert.That(tokens).IsEqualTo(400 + TokenEstimate.Of(messages[3]));
     }
 
-    [Fact]
-    public void Size_WithOverhead_AddsItToTheEstimate()
+    [Test]
+    public async Task Size_WithOverhead_AddsItToTheEstimate()
     {
         // Arrange
         var sut = new ConversationContext(10_000, _summarizer, overheadTokens: 700);
@@ -409,28 +414,28 @@ public sealed class ConversationContextTests
         var (tokens, approximate) = sut.Size(messages);
 
         // Assert
-        approximate.Should().BeTrue();
-        tokens.Should().Be(700 + TokenEstimate.Of(messages));
+        await Assert.That(approximate).IsTrue();
+        await Assert.That(tokens).IsEqualTo(700 + TokenEstimate.Of(messages));
     }
 
-    [Fact]
-    public async Task CompactAsync_WithOverhead_CountsItInTheSizeAfter()
+    [Test]
+    public async Task CompactAsync_WithOverhead_CountsItInTheSizeAfter(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(2_000, _summarizer, overheadTokens: 700);
         var messages = Conversation(10);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.TokensAfter.Should().BeGreaterThanOrEqualTo(700);
-        sut.Size(messages).Tokens.Should().Be(result.TokensAfter);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.TokensAfter).IsGreaterThanOrEqualTo(700);
+        await Assert.That(sut.Size(messages).Tokens).IsEqualTo(result.TokensAfter);
     }
 
-    [Fact]
-    public async Task CompactAsync_Automatic_TurnFitsInTheTail_KeepsTheWholeTurnWithItsRequest()
+    [Test]
+    public async Task CompactAsync_Automatic_TurnFitsInTheTail_KeepsTheWholeTurnWithItsRequest(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -438,15 +443,15 @@ public sealed class ConversationContextTests
         AddToolRounds(messages, 2, resultTokens: 100);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(4);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(4);
     }
 
-    [Fact]
-    public async Task CompactAsync_Automatic_TurnTooBigToKeep_CutsInsideIt()
+    [Test]
+    public async Task CompactAsync_Automatic_TurnTooBigToKeep_CutsInsideIt(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -454,16 +459,16 @@ public sealed class ConversationContextTests
         AddToolRounds(messages, 2, resultTokens: 300);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(7);
-        messages[result.FirstKept].Role.Should().Be(ChatRole.Assistant);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(7);
+        await Assert.That(messages[result.FirstKept].Role).IsEqualTo(ChatRole.Assistant);
     }
 
-    [Fact]
-    public async Task CompactAsync_AfterAStepMessage_NeverCutsAtIt()
+    [Test]
+    public async Task CompactAsync_AfterAStepMessage_NeverCutsAtIt(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer);
@@ -478,15 +483,15 @@ public sealed class ConversationContextTests
         ];
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().Be(5);
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsEqualTo(5);
     }
 
-    [Fact]
-    public async Task CompactAsync_OverheadLeavesLittleRoom_KeepsASmallerTail()
+    [Test]
+    public async Task CompactAsync_OverheadLeavesLittleRoom_KeepsASmallerTail(CancellationToken cancellationToken)
     {
         // Arrange
         var withoutOverhead = new ConversationContext(1_000, _summarizer);
@@ -494,22 +499,22 @@ public sealed class ConversationContextTests
         var messages = Conversation(10);
 
         // Act
-        var plain = await withoutOverhead.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
-        var crowded = await withOverhead.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var plain = await withoutOverhead.CompactAsync(messages, manual: false, cancellationToken);
+        var crowded = await withOverhead.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        plain.Should().NotBeNull();
-        crowded.Should().NotBeNull();
-        crowded.FirstKept.Should().BeGreaterThan(plain.FirstKept);
+        await Assert.That(plain).IsNotNull();
+        await Assert.That(crowded).IsNotNull();
+        await Assert.That(crowded!.FirstKept).IsGreaterThan(plain!.FirstKept);
     }
 
-    [Fact]
-    public async Task ShouldCompact_JustAfterCompactingStillOverTheLimit_WaitsForSomeGrowth()
+    [Test]
+    public async Task ShouldCompact_JustAfterCompactingStillOverTheLimit_WaitsForSomeGrowth(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer, overheadTokens: 950);
         var messages = Conversation(10);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
         messages.Add(new ChatMessage(ChatRole.User, Text(10)));
         messages.Add(new ChatMessage(ChatRole.Assistant, Text(10)));
 
@@ -517,16 +522,16 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(messages);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public async Task ShouldCompact_AfterCompactingAndGrowingEnough_IsTrue()
+    [Test]
+    public async Task ShouldCompact_AfterCompactingAndGrowingEnough_IsTrue(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ConversationContext(1_000, _summarizer, overheadTokens: 950);
         var messages = Conversation(10);
-        await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        await sut.CompactAsync(messages, manual: false, cancellationToken);
         messages.Add(new ChatMessage(ChatRole.User, Text(100)));
         messages.Add(new ChatMessage(ChatRole.Assistant, Text(100)));
 
@@ -534,11 +539,11 @@ public sealed class ConversationContextTests
         var result = sut.ShouldCompact(messages);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
-    public void View_WithAStubBoundary_ReplacesLargeResultsBeforeItAndKeepsTheCallIds()
+    [Test]
+    public async Task View_WithAStubBoundary_ReplacesLargeResultsBeforeItAndKeepsTheCallIds()
     {
         // Arrange
         var messages = Conversation(1);
@@ -549,18 +554,22 @@ public sealed class ConversationContextTests
         var view = sut.View(messages);
 
         // Assert
-        view.Should().HaveCount(messages.Count);
-        view.Select(m => m.Role).Should().Equal(messages.Select(m => m.Role));
-        view.SelectMany(m => m.Contents.OfType<FunctionCallContent>()).Select(c => c.CallId).Should().Equal("c0", "c1", "c2", "c3");
-        view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, r.Result)).Should().Equal(
-            ("c0", OutputStub.Text("c0")),
-            ("c1", OutputStub.Text("c1")),
-            ("c2", Text(1_000)),
-            ("c3", Text(1_000)));
+        await Assert.That(view).Count().IsEqualTo(messages.Count);
+        await Assert.That(view.Select(m => m.Role)).IsEquivalentTo(messages.Select(m => m.Role), CollectionOrdering.Matching);
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<FunctionCallContent>()).Select(c => c.CallId)).IsEquivalentTo(["c0", "c1", "c2", "c3"], CollectionOrdering.Matching);
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, r.Result))).IsEquivalentTo(
+            new (string, object?)[]
+            {
+                ("c0", OutputStub.Text("c0")),
+                ("c1", OutputStub.Text("c1")),
+                ("c2", Text(1_000)),
+                ("c3", Text(1_000)),
+            },
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void View_WithAStubBoundary_NeverChangesTheMessagesOfTheList()
+    [Test]
+    public async Task View_WithAStubBoundary_NeverChangesTheMessagesOfTheList()
     {
         // Arrange
         var messages = Conversation(1);
@@ -572,14 +581,14 @@ public sealed class ConversationContextTests
         var view = sut.View(messages);
 
         // Assert
-        messages.Should().Equal(before);
-        messages.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == Text(1_000));
-        view[2].Should().NotBeSameAs(messages[2]);
-        view[1].Should().BeSameAs(messages[1]);
+        await Assert.That(messages).IsEquivalentTo(before, CollectionOrdering.Matching);
+        await Assert.That(messages.SelectMany(m => m.Contents.OfType<FunctionResultContent>())).All(r => (string?)r.Result == Text(1_000));
+        await Assert.That(view[2]).IsNotSameReferenceAs(messages[2]);
+        await Assert.That(view[1]).IsSameReferenceAs(messages[1]);
     }
 
-    [Fact]
-    public void View_CalledTwice_GivesTheSameRequest()
+    [Test]
+    public async Task View_CalledTwice_GivesTheSameRequest()
     {
         // Arrange
         var messages = Conversation(1);
@@ -591,11 +600,11 @@ public sealed class ConversationContextTests
         var second = sut.View(messages);
 
         // Assert
-        TextOf(second).Should().Equal(TextOf(first));
+        await Assert.That(TextOf(second)).IsEquivalentTo(TextOf(first), CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void View_ResultsOfTheTodoSkillAndQuestionTools_AreNeverStubbed()
+    [Test]
+    public async Task View_ResultsOfTheTodoSkillAndQuestionTools_AreNeverStubbed()
     {
         // Arrange
         List<ChatMessage> messages = [new ChatMessage(ChatRole.User, "go")];
@@ -610,15 +619,19 @@ public sealed class ConversationContextTests
         var view = sut.View(messages);
 
         // Assert
-        view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, Stubbed: OutputStub.IsStub((string?)r.Result))).Should().Equal(
-            ("id-update_todos", false),
-            ("id-load_skill", false),
-            ("id-ask_user", false),
-            ("id-shell", true));
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, Stubbed: OutputStub.IsStub((string?)r.Result)))).IsEquivalentTo(
+            new (string, bool)[]
+            {
+                ("id-update_todos", false),
+                ("id-load_skill", false),
+                ("id-ask_user", false),
+                ("id-shell", true),
+            },
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void View_SmallResultsAndFailedOnes_KeepWhatTheModelNeeds()
+    [Test]
+    public async Task View_SmallResultsAndFailedOnes_KeepWhatTheModelNeeds()
     {
         // Arrange
         List<ChatMessage> messages = [new ChatMessage(ChatRole.User, "go")];
@@ -631,13 +644,13 @@ public sealed class ConversationContextTests
 
         // Assert
         var results = view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).ToDictionary(r => r.CallId, r => (string?)r.Result);
-        results["small"].Should().Be("ok");
-        results["failed"].Should().Be("Error: exit code 1\n" + OutputStub.Text("failed"));
-        view[1].Should().BeSameAs(messages[1]);
+        await Assert.That(results["small"]).IsEqualTo("ok");
+        await Assert.That(results["failed"]).IsEqualTo("Error: exit code 1\n" + OutputStub.Text("failed"));
+        await Assert.That(view[1]).IsSameReferenceAs(messages[1]);
     }
 
-    [Fact]
-    public void View_AfterASummary_StubsOnlyTheMessagesBetweenTheKeptStartAndTheBoundary()
+    [Test]
+    public async Task View_AfterASummary_StubsOnlyTheMessagesBetweenTheKeptStartAndTheBoundary()
     {
         // Arrange
         List<ChatMessage> messages = [new ChatMessage(ChatRole.System, "system"), new ChatMessage(ChatRole.User, "go")];
@@ -652,17 +665,21 @@ public sealed class ConversationContextTests
         var view = sut.View(messages);
 
         // Assert
-        view[0].Should().BeSameAs(messages[0]);
-        view[1].Text.Should().Contain("the notes");
-        view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, Stubbed: OutputStub.IsStub((string?)r.Result))).Should().Equal(
-            ("c2", true),
-            ("c3", true),
-            ("c4", false),
-            ("c5", false));
+        await Assert.That(view[0]).IsSameReferenceAs(messages[0]);
+        await Assert.That(view[1].Text).Contains("the notes");
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (r.CallId, Stubbed: OutputStub.IsStub((string?)r.Result)))).IsEquivalentTo(
+            new (string, bool)[]
+            {
+                ("c2", true),
+                ("c3", true),
+                ("c4", false),
+                ("c5", false),
+            },
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void TrimOutput_OldResultsAreEnoughToReachTheTarget_StubsThemAndNeverAsksTheSummarizer()
+    [Test]
+    public async Task TrimOutput_OldResultsAreEnoughToReachTheTarget_StubsThemAndNeverAsksTheSummarizer()
     {
         // Arrange
         var messages = Conversation(1);
@@ -673,17 +690,17 @@ public sealed class ConversationContextTests
         var trimmed = sut.TrimOutput(messages);
 
         // Assert
-        trimmed.Should().NotBeNull();
-        trimmed.TrimmedBefore.Should().Be(11);
-        trimmed.TokensAfter.Should().BeLessThan(trimmed.TokensBefore / 2);
-        sut.View(messages).SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Count(r => OutputStub.IsStub((string?)r.Result)).Should().Be(5);
-        sut.Summary.Should().BeNull();
-        sut.ShouldCompact(messages).Should().BeFalse();
-        _summarizer.ReceivedCalls().Should().BeEmpty();
+        await Assert.That(trimmed).IsNotNull();
+        await Assert.That(trimmed!.TrimmedBefore).IsEqualTo(11);
+        await Assert.That(trimmed.TokensAfter).IsLessThan(trimmed.TokensBefore / 2);
+        await Assert.That(sut.View(messages).SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Count(r => OutputStub.IsStub((string?)r.Result))).IsEqualTo(5);
+        await Assert.That(sut.Summary).IsNull();
+        await Assert.That(sut.ShouldCompact(messages)).IsFalse();
+        _summarizerMock.SummarizeAsync(Any<string?>(), Any<IReadOnlyList<ChatMessage>>(), Any<CancellationToken>()).WasNeverCalled();
     }
 
-    [Fact]
-    public void TrimOutput_OldToolPicture_IsReplacedByANoteAndANewOneStays()
+    [Test]
+    public async Task TrimOutput_OldToolPicture_IsReplacedByANoteAndANewOneStays()
     {
         // Arrange
         var messages = Conversation(1);
@@ -696,17 +713,17 @@ public sealed class ConversationContextTests
         var trimmed = sut.TrimOutput(messages);
 
         // Assert
-        trimmed.Should().NotBeNull();
+        await Assert.That(trimmed).IsNotNull();
         var view = sut.View(messages);
-        view.SelectMany(m => m.Contents.OfType<DataContent>()).Should().ContainSingle();
-        string.Concat(TextOf(view)).Should()
-            .Contain("[Picture from browser_screenshot call s0, attachment 0000aaaa was removed to save context. Read it with read_attachment and the id 0000aaaa if you need it.]")
-            .And.Contain("[Picture from browser_screenshot call s1, attachment 0000bbbb:]");
-        messages.SelectMany(m => m.Contents.OfType<DataContent>()).Should().HaveCount(2);
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<DataContent>())).HasSingleItem();
+        var concatenated = string.Concat(TextOf(view));
+        await Assert.That(concatenated).Contains("[Picture from browser_screenshot call s0, attachment 0000aaaa was removed to save context. Read it with read_attachment and the id 0000aaaa if you need it.]");
+        await Assert.That(concatenated).Contains("[Picture from browser_screenshot call s1, attachment 0000bbbb:]");
+        await Assert.That(messages.SelectMany(m => m.Contents.OfType<DataContent>())).Count().IsEqualTo(2);
     }
 
-    [Fact]
-    public void TrimOutput_StubbingIsNotEnough_ChangesNothing()
+    [Test]
+    public async Task TrimOutput_StubbingIsNotEnough_ChangesNothing()
     {
         // Arrange
         var messages = Conversation(1);
@@ -718,12 +735,12 @@ public sealed class ConversationContextTests
         var trimmed = sut.TrimOutput(messages);
 
         // Assert
-        trimmed.Should().BeNull();
-        TextOf(sut.View(messages)).Should().Equal(before);
+        await Assert.That(trimmed).IsNull();
+        await Assert.That(TextOf(sut.View(messages))).IsEquivalentTo(before, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void TrimOutput_NoResultIsLargeEnough_ReturnsNull()
+    [Test]
+    public async Task TrimOutput_NoResultIsLargeEnough_ReturnsNull()
     {
         // Arrange
         var messages = Conversation(1);
@@ -734,11 +751,11 @@ public sealed class ConversationContextTests
         var trimmed = sut.TrimOutput(messages);
 
         // Assert
-        trimmed.Should().BeNull();
+        await Assert.That(trimmed).IsNull();
     }
 
-    [Fact]
-    public void TrimOutput_WithNoLimit_ReturnsNull()
+    [Test]
+    public async Task TrimOutput_WithNoLimit_ReturnsNull()
     {
         // Arrange
         var messages = Conversation(1);
@@ -749,11 +766,11 @@ public sealed class ConversationContextTests
         var trimmed = sut.TrimOutput(messages);
 
         // Assert
-        trimmed.Should().BeNull();
+        await Assert.That(trimmed).IsNull();
     }
 
-    [Fact]
-    public void TrimOutput_CalledAgainAfterTheConversationGrew_MovesTheBoundaryForwardOnly()
+    [Test]
+    public async Task TrimOutput_CalledAgainAfterTheConversationGrew_MovesTheBoundaryForwardOnly()
     {
         // Arrange
         var messages = Conversation(1);
@@ -768,14 +785,14 @@ public sealed class ConversationContextTests
         var second = sut.TrimOutput(messages);
 
         // Assert
-        again.Should().BeNull();
-        TextOf(sut.View(messages)).Take(first.TrimmedBefore).Should().Equal(viewAfterFirst.Take(first.TrimmedBefore));
-        second.Should().NotBeNull();
-        second.TrimmedBefore.Should().BeGreaterThan(first.TrimmedBefore);
+        await Assert.That(again).IsNull();
+        await Assert.That(TextOf(sut.View(messages)).Take(first.TrimmedBefore)).IsEquivalentTo(viewAfterFirst.Take(first.TrimmedBefore), CollectionOrdering.Matching);
+        await Assert.That(second).IsNotNull();
+        await Assert.That(second!.TrimmedBefore).IsGreaterThan(first.TrimmedBefore);
     }
 
-    [Fact]
-    public async Task CompactAsync_AfterATrimThenGrowth_SummarizesTheFullResultsAndCoversTheStubs()
+    [Test]
+    public async Task CompactAsync_AfterATrimThenGrowth_SummarizesTheFullResultsAndCoversTheStubs(CancellationToken cancellationToken)
     {
         // Arrange
         var messages = Conversation(1);
@@ -783,24 +800,24 @@ public sealed class ConversationContextTests
         var sut = new ConversationContext(5_000, _summarizer);
         var trimmed = sut.TrimOutput(messages)!;
         messages.AddRange(Enumerable.Range(10, 6).SelectMany(i => ToolRound("c" + i, "read_file", Text(1_000))));
-        IReadOnlyList<ChatMessage>? seen = null;
-        _summarizer.SummarizeAsync(Arg.Any<string?>(), Arg.Do<IReadOnlyList<ChatMessage>>(m => seen = m), Arg.Any<CancellationToken>()).Returns("later summary");
+        var captured = Any<IReadOnlyList<ChatMessage>>();
+        _summarizerMock.SummarizeAsync(Any<string?>(), captured, Any<CancellationToken>()).Returns("later summary");
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: false, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: false, cancellationToken);
 
         // Assert
-        result.Should().NotBeNull();
-        result.FirstKept.Should().BeGreaterThan(trimmed.TrimmedBefore);
-        seen.Should().NotBeNull();
-        seen.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == Text(1_000));
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.FirstKept).IsGreaterThan(trimmed.TrimmedBefore);
+        var seen = captured.Values[^1]!;
+        await Assert.That(seen.SelectMany(m => m.Contents.OfType<FunctionResultContent>())).All(r => (string?)r.Result == Text(1_000));
         var view = sut.View(messages);
-        view[0].Text.Should().Contain("later summary");
-        view.SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == Text(1_000));
+        await Assert.That(view[0].Text).Contains("later summary");
+        await Assert.That(view.SelectMany(m => m.Contents.OfType<FunctionResultContent>())).All(r => (string?)r.Result == Text(1_000));
     }
 
-    [Fact]
-    public async Task CompactAsync_Manual_KeepsTheStubsThatAlreadyAppliedToTheKeptMessages()
+    [Test]
+    public async Task CompactAsync_Manual_KeepsTheStubsThatAlreadyAppliedToTheKeptMessages(CancellationToken cancellationToken)
     {
         // Arrange
         var messages = Conversation(1);
@@ -809,15 +826,15 @@ public sealed class ConversationContextTests
         var sut = new ConversationContext(5_000, _summarizer, stubbedBefore: 11);
 
         // Act
-        var result = await sut.CompactAsync(messages, manual: true, TestContext.Current.CancellationToken);
+        var result = await sut.CompactAsync(messages, manual: true, cancellationToken);
 
         // Assert
-        result!.FirstKept.Should().Be(13);
-        await _summarizer.Received(1).SummarizeAsync(null, Arg.Is<IReadOnlyList<ChatMessage>>(m => m.SelectMany(x => x.Contents.OfType<FunctionResultContent>()).All(r => (string?)r.Result == Text(1_000))), Arg.Any<CancellationToken>());
+        await Assert.That(result!.FirstKept).IsEqualTo(13);
+        _summarizerMock.SummarizeAsync((string?)null, Is<IReadOnlyList<ChatMessage>>(m => m.SelectMany(x => x.Contents.OfType<FunctionResultContent>()).All(r => (string?)r.Result == Text(1_000))), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
-    [Fact]
-    public void Size_WithAStubBoundary_CountsTheStubsNotTheOutput()
+    [Test]
+    public async Task Size_WithAStubBoundary_CountsTheStubsNotTheOutput()
     {
         // Arrange
         var messages = Conversation(1);
@@ -829,8 +846,8 @@ public sealed class ConversationContextTests
         var size = sut.Size(messages);
 
         // Assert
-        size.Approximate.Should().BeTrue();
-        size.Tokens.Should().BeLessThan(full - 2_000);
+        await Assert.That(size.Approximate).IsTrue();
+        await Assert.That(size.Tokens).IsLessThan(full - 2_000);
     }
 
     private static List<string> TextOf(IList<ChatMessage> messages)

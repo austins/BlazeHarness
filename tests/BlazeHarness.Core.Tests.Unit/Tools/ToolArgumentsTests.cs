@@ -2,10 +2,10 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class ToolArgumentsTests
+internal sealed class ToolArgumentsTests
 {
-    [Fact]
-    public void RequiredString_Present_ReturnsIt()
+    [Test]
+    public async Task RequiredString_Present_ReturnsIt()
     {
         // Arrange
         var sut = ToolArguments.Parse("""{"path":"a.txt"}""");
@@ -14,11 +14,11 @@ public sealed class ToolArgumentsTests
         var result = sut.RequiredString("path");
 
         // Assert
-        result.Should().Be("a.txt");
+        await Assert.That(result).IsEqualTo("a.txt");
     }
 
-    [Fact]
-    public void RequiredString_Missing_Throws()
+    [Test]
+    public async Task RequiredString_Missing_Throws()
     {
         // Arrange
         var sut = ToolArguments.Parse("{}");
@@ -27,11 +27,11 @@ public sealed class ToolArgumentsTests
         var act = () => sut.RequiredString("path");
 
         // Assert
-        act.Should().Throw<ToolArgumentException>().WithMessage("*'path'*required*");
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching("*'path'*required*");
     }
 
-    [Fact]
-    public void RequiredString_WrongType_Throws()
+    [Test]
+    public async Task RequiredString_WrongType_Throws()
     {
         // Arrange
         var sut = ToolArguments.Parse("""{"path":5}""");
@@ -40,11 +40,11 @@ public sealed class ToolArgumentsTests
         var act = () => sut.RequiredString("path");
 
         // Assert
-        act.Should().Throw<ToolArgumentException>().WithMessage("*must be a string*");
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching("*must be a string*");
     }
 
-    [Fact]
-    public void OptionalString_Null_ReturnsNull()
+    [Test]
+    public async Task OptionalString_Null_ReturnsNull()
     {
         // Arrange
         var sut = ToolArguments.Parse("""{"path":null}""");
@@ -53,13 +53,13 @@ public sealed class ToolArgumentsTests
         var result = sut.OptionalString("path");
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Theory]
-    [InlineData("""{"n":3}""", 3)]
-    [InlineData("{}", null)]
-    public void OptionalInt_ValidOrAbsent_ReturnsIt(string json, int? expected)
+    [Test]
+    [Arguments("""{"n":3}""", 3)]
+    [Arguments("{}", null)]
+    public async Task OptionalInt_ValidOrAbsent_ReturnsIt(string json, int? expected)
     {
         // Arrange
         var sut = ToolArguments.Parse(json);
@@ -68,15 +68,15 @@ public sealed class ToolArgumentsTests
         var result = sut.OptionalInt("n", 1, 10);
 
         // Assert
-        result.Should().Be(expected);
+        await Assert.That(result).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("""{"n":0}""")]
-    [InlineData("""{"n":11}""")]
-    [InlineData("""{"n":1.5}""")]
-    [InlineData("""{"n":"3"}""")]
-    public void OptionalInt_OutOfRangeOrWrongType_Throws(string json)
+    [Test]
+    [Arguments("""{"n":0}""")]
+    [Arguments("""{"n":11}""")]
+    [Arguments("""{"n":1.5}""")]
+    [Arguments("""{"n":"3"}""")]
+    public async Task OptionalInt_OutOfRangeOrWrongType_Throws(string json)
     {
         // Arrange
         var sut = ToolArguments.Parse(json);
@@ -85,11 +85,11 @@ public sealed class ToolArgumentsTests
         var act = () => sut.OptionalInt("n", 1, 10);
 
         // Assert
-        act.Should().Throw<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void OptionalBool_AbsentOrWrongType_UsesDefaultOrThrows()
+    [Test]
+    public async Task OptionalBool_AbsentOrWrongType_UsesDefaultOrThrows()
     {
         // Arrange
         var absent = ToolArguments.Parse("{}");
@@ -100,27 +100,27 @@ public sealed class ToolArgumentsTests
         var act = () => wrong.OptionalBool("all");
 
         // Assert
-        result.Should().BeTrue();
-        act.Should().Throw<ToolArgumentException>();
+        await Assert.That(result).IsTrue();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void Parse_InvalidJson_Throws()
+    [Test]
+    public async Task Parse_InvalidJson_Throws()
     {
         // Act
         var act = () => ToolArguments.Parse("{oops");
 
         // Assert
-        act.Should().Throw<ToolArgumentException>().WithMessage("*not valid JSON*");
+        await Assert.That(act).Throws<ToolArgumentException>().WithMessageMatching("*not valid JSON*");
     }
 
-    [Fact]
-    public void Parse_BlankText_MeansNoArguments()
+    [Test]
+    public async Task Parse_BlankText_MeansNoArguments()
     {
         // Act
         var result = ToolArguments.Parse("  ").OptionalString("path");
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 }

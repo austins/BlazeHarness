@@ -10,14 +10,14 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatToolTests
+internal sealed class ChatToolTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly RecordingChatLog _log = new();
     private readonly FakeTimeProvider _time = new(Start);
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ReadOnlyCall_AddsAnEntryPerResponseAndSavesTheCall()
     {
         // Arrange
@@ -29,16 +29,16 @@ public sealed class ChatToolTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        sut.Entries.Select(e => (e.Role.Value, e.Text)).Should().Equal(("user", "go"), ("assistant", "Looking"), ("assistant", "Found it"));
-        var call = sut.Entries[1].ToolCalls.Should().ContainSingle().Subject;
-        (call.Name, call.Status, call.Output, call.Summary).Should().Be(("read", ToolCallStatus.Succeeded, "read done", "fake read"));
-        sut.Entries[1].Status.Should().Be(EntryStatus.Done);
-        _log.Events.OfType<ToolCallEvent>().Single().ArgumentsJson.Should().Be("""{"a":1}""");
-        _log.Events.OfType<ToolResultEvent>().Single().Status.Should().Be(ToolCallStatus.Succeeded);
-        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant);
+        await Assert.That(sut.Entries.Select(e => (e.Role.Value, e.Text))).IsEquivalentTo(new[] { ("user", "go"), ("assistant", "Looking"), ("assistant", "Found it") }, CollectionOrdering.Matching);
+        var call = await Assert.That(sut.Entries[1].ToolCalls).HasSingleItem();
+        await Assert.That((call.Name, call.Status, call.Output, call.Summary)).IsEqualTo(("read", ToolCallStatus.Succeeded, "read done", "fake read"));
+        await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Done);
+        await Assert.That(_log.Events.OfType<ToolCallEvent>().Single().ArgumentsJson).IsEqualTo("""{"a":1}""");
+        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Status).IsEqualTo(ToolCallStatus.Succeeded);
+        await Assert.That(sut.GetHistory().Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.Assistant }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WriteCall_WaitsForApprovalThenRuns()
     {
         // Arrange
@@ -48,19 +48,19 @@ public sealed class ChatToolTests
         using var sut = Create(client, write);
         var turn = sut.SendAsync("go", TestTargets.Create());
         await WaitForStatus(sut, ToolCallStatus.AwaitingApproval);
-        write.Started.Should().Be(0);
+        await Assert.That(write.Started).IsEqualTo(0);
 
         // Act
         var answered = sut.Approve("c1", ApprovalChoice.AllowOnce);
         await turn.Bounded();
 
         // Assert
-        answered.Should().BeTrue();
-        write.Started.Should().Be(1);
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Succeeded);
+        await Assert.That(answered).IsTrue();
+        await Assert.That(write.Started).IsEqualTo(1);
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.Succeeded);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WriteCallDenied_RecordsTheDenial()
     {
         // Arrange
@@ -76,12 +76,12 @@ public sealed class ChatToolTests
         await turn.Bounded();
 
         // Assert
-        write.Started.Should().Be(0);
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Denied);
-        _log.Events.OfType<ToolResultEvent>().Single().Status.Should().Be(ToolCallStatus.Denied);
+        await Assert.That(write.Started).IsEqualTo(0);
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.Denied);
+        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Status).IsEqualTo(ToolCallStatus.Denied);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ApprovalNeverAnswered_DeniesTheCallAfterTheTimeout()
     {
         // Arrange
@@ -97,12 +97,12 @@ public sealed class ChatToolTests
         await turn.Bounded();
 
         // Assert
-        write.Started.Should().Be(0);
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Denied);
-        sut.IsRunning.Should().BeFalse();
+        await Assert.That(write.Started).IsEqualTo(0);
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.Denied);
+        await Assert.That(sut.IsRunning).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task Stop_WhileAwaitingApproval_CancelsTheCallAndTheReply()
     {
         // Arrange
@@ -116,14 +116,14 @@ public sealed class ChatToolTests
         await turn.Bounded();
 
         // Assert
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Cancelled);
-        sut.Entries[1].Status.Should().Be(EntryStatus.Cancelled);
-        sut.GetHistory()[^1].Role.Should().Be(ChatRole.Tool);
-        sut.Approve("c1", ApprovalChoice.AllowOnce).Should().BeFalse();
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.Cancelled);
+        await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Cancelled);
+        await Assert.That(sut.GetHistory()[^1].Role).IsEqualTo(ChatRole.Tool);
+        await Assert.That(sut.Approve("c1", ApprovalChoice.AllowOnce)).IsFalse();
     }
 
-    [Fact]
-    public void Approve_NoCallWaiting_ReturnsFalse()
+    [Test]
+    public async Task Approve_NoCallWaiting_ReturnsFalse()
     {
         // Arrange
         using var client = new ScriptedChatClient();
@@ -133,11 +133,11 @@ public sealed class ChatToolTests
         var answered = sut.Approve("nope", ApprovalChoice.AllowOnce);
 
         // Assert
-        answered.Should().BeFalse();
+        await Assert.That(answered).IsFalse();
     }
 
-    [Fact]
-    public async Task Restore_ReplyWithToolCalls_RebuildsEntriesAndHistory()
+    [Test]
+    public async Task Restore_ReplyWithToolCalls_RebuildsEntriesAndHistory(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Looking"), ScriptedChatClient.Call("c1", "read", """{"a":1}""")])
@@ -147,18 +147,31 @@ public sealed class ChatToolTests
         using var sut = new Chat((_, _) => throw new InvalidOperationException(), TimeProvider.System);
 
         // Act
-        sut.Restore(await _log.ReadAsync(TestContext.Current.CancellationToken));
+        sut.Restore(await _log.ReadAsync(cancellationToken));
 
         // Assert
-        sut.Entries.Select(e => (e.Text, e.Status)).Should().Equal(original.Entries.Select(e => (e.Text, e.Status)));
-        sut.Entries[1].ToolCalls.Single().Should().BeEquivalentTo(original.Entries[1].ToolCalls.Single(), o => o.Excluding(c => c.StartedAt));
-        sut.GetHistory().Select(m => m.Role).Should().Equal(original.GetHistory().Select(m => m.Role));
-        sut.GetHistory()[1].Contents.OfType<FunctionCallContent>().Single().CallId.Should().Be("c1");
-        sut.GetHistory()[2].Contents.OfType<FunctionResultContent>().Single().Result.Should().Be("read done");
+        await Assert.That(sut.Entries.Select(e => (e.Text, e.Status))).IsEquivalentTo(original.Entries.Select(e => (e.Text, e.Status)), CollectionOrdering.Matching);
+        var restoredCall = sut.Entries[1].ToolCalls.Single();
+        var originalCall = original.Entries[1].ToolCalls.Single();
+        await Assert.That(restoredCall.CallId).IsEqualTo(originalCall.CallId);
+        await Assert.That(restoredCall.Name).IsEqualTo(originalCall.Name);
+        await Assert.That(restoredCall.ArgumentsJson).IsEqualTo(originalCall.ArgumentsJson);
+        await Assert.That(restoredCall.Summary).IsEqualTo(originalCall.Summary);
+        await Assert.That(restoredCall.Status).IsEqualTo(originalCall.Status);
+        await Assert.That(restoredCall.Output).IsEqualTo(originalCall.Output);
+        await Assert.That(restoredCall.LiveOutput).IsEqualTo(originalCall.LiveOutput);
+        await Assert.That(restoredCall.ApprovalReason).IsEqualTo(originalCall.ApprovalReason);
+        await Assert.That(restoredCall.CanRemember).IsEqualTo(originalCall.CanRemember);
+        await Assert.That(restoredCall.Images).IsEquivalentTo(originalCall.Images, CollectionOrdering.Matching);
+        await Assert.That(restoredCall.PendingHosts).IsEquivalentTo(originalCall.PendingHosts);
+        await Assert.That(restoredCall.ChangePreview).IsEqualTo(originalCall.ChangePreview);
+        await Assert.That(sut.GetHistory().Select(m => m.Role)).IsEquivalentTo(original.GetHistory().Select(m => m.Role), CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory()[1].Contents.OfType<FunctionCallContent>().Single().CallId).IsEqualTo("c1");
+        await Assert.That(sut.GetHistory()[2].Contents.OfType<FunctionResultContent>().Single().Result).IsEqualTo("read done");
     }
 
-    [Fact]
-    public void Restore_CallWithoutResult_MarksCallAndReplyInterrupted()
+    [Test]
+    public async Task Restore_CallWithoutResult_MarksCallAndReplyInterrupted()
     {
         // Arrange
         var user = Guid.NewGuid();
@@ -175,14 +188,14 @@ public sealed class ChatToolTests
         ]);
 
         // Assert
-        sut.Entries[1].Status.Should().Be(EntryStatus.Interrupted);
-        sut.Entries[1].ToolCalls.Single().Status.Should().Be(ToolCallStatus.Interrupted);
-        sut.CanRetry.Should().BeTrue();
-        sut.GetHistory()[^1].Role.Should().Be(ChatRole.Tool);
-        sut.GetHistory()[^1].Contents.OfType<FunctionResultContent>().Single().CallId.Should().Be("c1");
+        await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Interrupted);
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Status).IsEqualTo(ToolCallStatus.Interrupted);
+        await Assert.That(sut.CanRetry).IsTrue();
+        await Assert.That(sut.GetHistory()[^1].Role).IsEqualTo(ChatRole.Tool);
+        await Assert.That(sut.GetHistory()[^1].Contents.OfType<FunctionResultContent>().Single().CallId).IsEqualTo("c1");
     }
 
-    [Fact]
+    [Test]
     public async Task RetryAsync_InterruptedReplyWithCalls_KeepsItAndContinuesFromItsResults()
     {
         // Arrange
@@ -201,12 +214,12 @@ public sealed class ChatToolTests
         await sut.RetryAsync(TestTargets.Create());
 
         // Assert
-        _log.Events.OfType<RewindEvent>().Should().BeEmpty();
-        sut.Entries.Select(e => e.Role.Value).Should().Equal("user", "assistant", "assistant");
-        client.Requests.Single()[^1].Role.Should().Be(ChatRole.Tool);
+        await Assert.That(_log.Events.OfType<RewindEvent>()).IsEmpty();
+        await Assert.That(sut.Entries.Select(e => e.Role.Value)).IsEquivalentTo(["user", "assistant", "assistant"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests.Single()[^1].Role).IsEqualTo(ChatRole.Tool);
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_AfterAToolChain_DropsEveryEntryAndMessageAfterTheEditedOne()
     {
         // Arrange
@@ -220,11 +233,11 @@ public sealed class ChatToolTests
         await sut.EditAsync(sut.Entries[0].Id, "go again", TestTargets.Create());
 
         // Assert
-        sut.Entries.Select(e => e.Text).Should().Equal("go again", "second answer");
-        sut.GetHistory().Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant);
+        await Assert.That(sut.Entries.Select(e => e.Text)).IsEquivalentTo(["go again", "second answer"], CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory().Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ExtraTools_AreOfferedAndCalledForTheReply()
     {
         // Arrange
@@ -239,11 +252,11 @@ public sealed class ChatToolTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        client.Options[0]!.Tools!.Select(t => t.Name).Should().Equal("read", "server__lookup");
-        extra.Started.Should().Be(1);
+        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).IsEquivalentTo(["read", "server__lookup"]);
+        await Assert.That(extra.Started).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ToolDefinitionsAloneExceedTheContext_FailsWithAHintInsteadOfSending()
     {
         // Arrange
@@ -255,12 +268,13 @@ public sealed class ChatToolTests
         await sut.SendAsync("go", TestTargets.Create(contextWindow: 1000));
 
         // Assert
-        client.Requests.Should().BeEmpty();
-        sut.Entries[^1].Status.Should().Be(EntryStatus.Failed);
-        sut.Entries[^1].Error.Should().Contain("tool definitions").And.Contain("Always load");
+        await Assert.That(client.Requests).IsEmpty();
+        await Assert.That(sut.Entries[^1].Status).IsEqualTo(EntryStatus.Failed);
+        await Assert.That(sut.Entries[^1].Error).Contains("tool definitions");
+        await Assert.That(sut.Entries[^1].Error).Contains("Always load");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ExtraToolsAreAskedOncePerReply_NotOncePerRound()
     {
         // Arrange
@@ -280,10 +294,10 @@ public sealed class ChatToolTests
         await sut.SendAsync("again", TestTargets.Create());
 
         // Assert
-        asked.Should().Be(2);
+        await Assert.That(asked).IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ExtraToolsWithoutBaseTools_AreNotOffered()
     {
         // Arrange
@@ -296,7 +310,7 @@ public sealed class ChatToolTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        client.Options[0]!.Tools.Should().BeNullOrEmpty();
+        await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 
     private static async Task WaitForStatus(Chat chat, ToolCallStatus status)
@@ -314,7 +328,7 @@ public sealed class ChatToolTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
         }
         finally
         {

@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatFromChatTests
+internal sealed class ChatFromChatTests
 {
     private const string Choice = """{"question":"Which one?","options":[{"label":"A"},{"label":"B"}]}""";
 
@@ -19,7 +19,7 @@ public sealed class ChatFromChatTests
     private readonly RecordingChatLog _log = new();
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_NoReplyRunning_ReturnsFalse()
     {
         // Arrange
@@ -31,11 +31,11 @@ public sealed class ChatFromChatTests
         var accepted = sut.QueueFromChat("late", Sender);
 
         // Assert
-        accepted.Should().BeFalse();
-        sut.Entries.Should().HaveCount(2);
+        await Assert.That(accepted).IsFalse();
+        await Assert.That(sut.Entries).Count().IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task StartFromChat_ReplyRunning_DoesNotStart()
     {
         // Arrange
@@ -52,11 +52,11 @@ public sealed class ChatFromChatTests
         await turn.Bounded();
 
         // Assert
-        begun.Should().BeFalse();
-        sut.Entries.Count(e => e.Role == ChatRole.User).Should().Be(1);
+        await Assert.That(begun).IsFalse();
+        await Assert.That(sut.Entries.Count(e => e.Role == ChatRole.User)).IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_WhileAToolRuns_AddsItAfterTheReplyAsItsOwnMessageWithItsSource()
     {
         // Arrange
@@ -76,16 +76,16 @@ public sealed class ChatFromChatTests
         await turn.Bounded();
 
         // Assert
-        accepted.Should().BeTrue();
-        queuedForTheUser.Should().BeEmpty();
+        await Assert.That(accepted).IsTrue();
+        await Assert.That(queuedForTheUser).IsEmpty();
         var users = sut.Entries.Where(e => e.Role == ChatRole.User).ToList();
-        users.Select(e => (e.Text, e.Origin, e.Source)).Should().Equal(("hi", null, null), ("passed along", UserMessageOrigin.FromChat, Sender));
-        sut.Entries[^1].Text.Should().Be("after");
-        client.Requests[^1].Select(m => m.Text).Should().Contain("passed along");
-        _log.Events.OfType<UserMessageEvent>().Select(e => (e.Origin, e.Source)).Should().Equal((null, null), (UserMessageOrigin.FromChat, Sender));
+        await Assert.That(users.Select(e => (e.Text, e.Origin, e.Source))).IsEquivalentTo(new (string, UserMessageOrigin?, ChatSource?)[] { ("hi", null, null), ("passed along", UserMessageOrigin.FromChat, Sender) }, CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[^1].Text).IsEqualTo("after");
+        await Assert.That(client.Requests[^1].Select(m => m.Text)).Contains("passed along");
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Select(e => (e.Origin, e.Source))).IsEquivalentTo(new (UserMessageOrigin?, ChatSource?)[] { (null, null), (UserMessageOrigin.FromChat, Sender) }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_WithAUserMessageQueued_KeepsThemAsSeparateMessages()
     {
         // Arrange
@@ -107,12 +107,12 @@ public sealed class ChatFromChatTests
 
         // Assert
         var users = sut.Entries.Where(e => e.Role == ChatRole.User).ToList();
-        users.Select(e => (e.Text, e.Source)).Should().Equal(("hi", null), ("my own note", null), ("passed along", Sender));
-        users[1].Origin.Should().NotBe(UserMessageOrigin.FromChat);
-        users[2].Origin.Should().Be(UserMessageOrigin.FromChat);
+        await Assert.That(users.Select(e => (e.Text, e.Source))).IsEquivalentTo(new (string, ChatSource?)[] { ("hi", null), ("my own note", null), ("passed along", Sender) }, CollectionOrdering.Matching);
+        await Assert.That(users[1].Origin).IsNotEqualTo(UserMessageOrigin.FromChat);
+        await Assert.That(users[2].Origin).IsEqualTo(UserMessageOrigin.FromChat);
     }
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_ReplyStopped_AddsTheMessageWithoutAReplyAndNeverHandsItBack()
     {
         // Arrange
@@ -130,15 +130,15 @@ public sealed class ChatFromChatTests
         var handedBack = sut.TakeQueued();
 
         // Assert
-        handedBack.Should().BeEmpty();
-        sut.IsRunning.Should().BeFalse();
-        client.Requests.Should().ContainSingle();
-        sut.Entries[^1].Should().Match<ChatEntry>(e => e.Role == ChatRole.User && e.Origin == UserMessageOrigin.FromChat && e.Source == Sender && e.Text == "passed along");
-        sut.CanRetry.Should().BeTrue();
-        _log.Events.OfType<UserMessageEvent>().Last().Source.Should().Be(Sender);
+        await Assert.That(handedBack).IsEmpty();
+        await Assert.That(sut.IsRunning).IsFalse();
+        await Assert.That(client.Requests).HasSingleItem();
+        await Assert.That(sut.Entries[^1].Role == ChatRole.User && sut.Entries[^1].Origin == UserMessageOrigin.FromChat && sut.Entries[^1].Source == Sender && sut.Entries[^1].Text == "passed along").IsTrue();
+        await Assert.That(sut.CanRetry).IsTrue();
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Source).IsEqualTo(Sender);
     }
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_ReplyStopped_RetryAnswersTheMessage()
     {
         // Arrange
@@ -156,11 +156,11 @@ public sealed class ChatFromChatTests
         await sut.RetryAsync(TestTargets.Create());
 
         // Assert
-        client.Requests[^1].Select(m => m.Text).Should().Contain("passed along");
-        sut.Entries[^1].Text.Should().Be("ok");
+        await Assert.That(client.Requests[^1].Select(m => m.Text)).Contains("passed along");
+        await Assert.That(sut.Entries[^1].Text).IsEqualTo("ok");
     }
 
-    [Fact]
+    [Test]
     public async Task QueueFromChat_WhileAQuestionWaits_DoesNotAnswerIt()
     {
         // Arrange
@@ -178,11 +178,11 @@ public sealed class ChatFromChatTests
         await turn.Bounded();
 
         // Assert
-        accepted.Should().BeTrue();
-        stillWaiting.Should().BeTrue();
-        sut.Entries[1].ToolCalls.Single().Output.Should().Be("The user chose: \"A\".");
-        sut.Entries.Where(e => e.Role == ChatRole.User).Select(e => e.Source).Should().Equal(null, Sender);
-        sut.Entries[^1].Text.Should().Be("got it");
+        await Assert.That(accepted).IsTrue();
+        await Assert.That(stillWaiting).IsTrue();
+        await Assert.That(sut.Entries[1].ToolCalls.Single().Output).IsEqualTo("The user chose: \"A\".");
+        await Assert.That(sut.Entries.Where(e => e.Role == ChatRole.User).Select(e => e.Source)).IsEquivalentTo(new ChatSource?[] { null, Sender }, CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[^1].Text).IsEqualTo("got it");
     }
 
     private static ToolSet HoldingTools(TaskCompletionSource started, TaskCompletionSource release)
@@ -211,7 +211,7 @@ public sealed class ChatFromChatTests
         try
         {
             Check(chat, EventArgs.Empty);
-            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+            await reached.Task.WaitAsync(TestTimeouts.Default, TestContext.Current!.Execution.CancellationToken);
         }
         finally
         {

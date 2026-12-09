@@ -2,63 +2,63 @@ using BlazeHarness.Core.Web.Content;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Content;
 
-public sealed class OfficeMediaTypesTests
+internal sealed class OfficeMediaTypesTests
 {
-    [Theory]
-    [InlineData("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-    [InlineData("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
-    [InlineData("application/vnd.openxmlformats-officedocument.presentationml.presentation")]
-    [InlineData("APPLICATION/VND.OPENXMLFORMATS-OFFICEDOCUMENT.WORDPROCESSINGML.DOCUMENT")]
-    public void IsOffice_OfficeType_ReturnsTrue(string mediaType)
+    [Test]
+    [Arguments("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    [Arguments("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [Arguments("application/vnd.openxmlformats-officedocument.presentationml.presentation")]
+    [Arguments("APPLICATION/VND.OPENXMLFORMATS-OFFICEDOCUMENT.WORDPROCESSINGML.DOCUMENT")]
+    public async Task IsOffice_OfficeType_ReturnsTrue(string mediaType)
     {
         // Act
         var result = OfficeMediaTypes.IsOffice(mediaType);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("application/pdf")]
-    [InlineData("application/msword")]
-    [InlineData("application/zip")]
-    public void IsOffice_OtherType_ReturnsFalse(string? mediaType)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("application/pdf")]
+    [Arguments("application/msword")]
+    [Arguments("application/zip")]
+    public async Task IsOffice_OtherType_ReturnsFalse(string? mediaType)
     {
         // Act
         var result = OfficeMediaTypes.IsOffice(mediaType);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("application/octet-stream")]
-    [InlineData("application/zip")]
-    [InlineData("application/x-zip-compressed")]
-    [InlineData("Application/Octet-Stream")]
-    public void IsGenericBinary_GenericType_ReturnsTrue(string? mediaType)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments("application/octet-stream")]
+    [Arguments("application/zip")]
+    [Arguments("application/x-zip-compressed")]
+    [Arguments("Application/Octet-Stream")]
+    public async Task IsGenericBinary_GenericType_ReturnsTrue(string? mediaType)
     {
         // Act
         var result = OfficeMediaTypes.IsGenericBinary(mediaType);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Theory]
-    [InlineData("text/html")]
-    [InlineData("application/pdf")]
-    [InlineData("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
-    public void IsGenericBinary_SpecificType_ReturnsFalse(string mediaType)
+    [Test]
+    [Arguments("text/html")]
+    [Arguments("application/pdf")]
+    [Arguments("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    public async Task IsGenericBinary_SpecificType_ReturnsFalse(string mediaType)
     {
         // Act
         var result = OfficeMediaTypes.IsGenericBinary(mediaType);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 }

@@ -5,7 +5,7 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class SearchChatToolTests
+internal sealed class SearchChatToolTests
 {
     private readonly ToolContext _context = new(Path.GetTempPath());
     private readonly List<ChatEntry> _entries = [];
@@ -17,7 +17,7 @@ public sealed class SearchChatToolTests
         _sut = new SearchChatTool(() => _entries, _ => Task.FromResult<IReadOnlyList<(string, IReadOnlyList<ChatEntry>)>>(_others));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_WordsInAMessage_ReturnsNewestFirstWithNumbersAndRefs()
     {
         // Arrange
@@ -29,14 +29,17 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"cs0246"}""");
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Split('\n').Should().Equal(
-            "2 matches, best first.",
-            $"#3 assistant [{SearchChatTool.RefOf(third)}]: CS0246 means a type is missing",
-            $"#1 user [{SearchChatTool.RefOf(first)}]: the build fails with CS0246");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output.Split('\n')).IsEquivalentTo(
+            [
+                "2 matches, best first.",
+                $"#3 assistant [{SearchChatTool.RefOf(third)}]: CS0246 means a type is missing",
+                $"#1 user [{SearchChatTool.RefOf(first)}]: the build fails with CS0246",
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_AnyWord_PutsMessagesWithMoreOfTheWordsFirst()
     {
         // Arrange
@@ -47,10 +50,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"build CS0246"}""");
 
         // Assert
-        result.Output.Split('\n')[1].Should().StartWith("#1 user");
+        await Assert.That(result.Output.Split('\n')[1]).StartsWith("#1 user");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_AnyWord_PutsTheRarerWordFirst()
     {
         // Arrange
@@ -63,14 +66,14 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"file zebra"}""");
 
         // Assert
-        result.Output.Split('\n')[1].Should().StartWith("#1 user");
+        await Assert.That(result.Output.Split('\n')[1]).StartsWith("#1 user");
     }
 
-    [Theory]
-    [InlineData("cafe", "Café au lait")]
-    [InlineData("config", "the configuration file")]
-    [InlineData("entry", "two entries")]
-    [InlineData("Files", "one file")]
+    [Test]
+    [Arguments("cafe", "Café au lait")]
+    [Arguments("config", "the configuration file")]
+    [Arguments("entry", "two entries")]
+    [Arguments("Files", "one file")]
     public async Task ExecuteAsync_OtherFormsOfAWord_AreFound(string query, string text)
     {
         // Arrange
@@ -80,10 +83,11 @@ public sealed class SearchChatToolTests
         var result = await RunAsync($$"""{"query":"{{query}}"}""");
 
         // Assert
-        result.Output.Should().StartWith("1 matches").And.Contain(text);
+        await Assert.That(result.Output).StartsWith("1 matches");
+        await Assert.That(result.Output).Contains(text);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_AllWords_ReturnsOnlyMessagesWithEveryWordNewestFirst()
     {
         // Arrange
@@ -95,11 +99,11 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"red apple","match":"all"}""");
 
         // Assert
-        result.Output.Split('\n').Select(l => l.Split(' ')[0]).Should().Equal("2", "#3", "#1");
-        result.Output.Should().StartWith("2 matches, newest first.");
+        await Assert.That(result.Output.Split('\n').Select(l => l.Split(' ')[0])).IsEquivalentTo(["2", "#3", "#1"], CollectionOrdering.Matching);
+        await Assert.That(result.Output).StartsWith("2 matches, newest first.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OnlyFillerWords_MatchesThemAsWritten()
     {
         // Arrange
@@ -109,10 +113,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"to"}""");
 
         // Assert
-        result.Output.Should().StartWith("1 matches, newest first.");
+        await Assert.That(result.Output).StartsWith("1 matches, newest first.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ToolCallAndOutput_AreSearched()
     {
         // Arrange
@@ -124,10 +128,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"failed tests"}""");
 
         // Assert
-        result.Output.Should().Contain("#1 shell output [c1]: Failed: 3 tests");
+        await Assert.That(result.Output).Contains("#1 shell output [c1]: Failed: 3 tests");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ReasoningAndSummaryMarkers_AreNotSearched()
     {
         // Arrange
@@ -140,10 +144,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"secret plan"}""");
 
         // Assert
-        result.Output.Should().Be("No matches.");
+        await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OutputThatWasTrimmedFromTheRequest_IsStillFound()
     {
         // Arrange
@@ -156,11 +160,11 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"zebras"}""");
 
         // Assert
-        result.Output.Should().Contain("#1 read_file output [c1]: the long file about zebras");
-        result.Output.Should().StartWith("1 match");
+        await Assert.That(result.Output).Contains("#1 read_file output [c1]: the long file about zebras");
+        await Assert.That(result.Output).StartsWith("1 match");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_MoreMatchesThanTheLimit_SaysHowManyWereLeftOut()
     {
         // Arrange
@@ -170,11 +174,11 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"note","max_results":2}""");
 
         // Assert
-        result.Output.Split('\n').Select(l => l.Split(' ')[0]).Should().Equal("Showing", "#5", "#4");
-        result.Output.Should().StartWith("Showing 2 of 5 matches, best first.");
+        await Assert.That(result.Output.Split('\n').Select(l => l.Split(' ')[0])).IsEquivalentTo(["Showing", "#5", "#4"], CollectionOrdering.Matching);
+        await Assert.That(result.Output).StartsWith("Showing 2 of 5 matches, best first.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_EarlierSearchCalls_AreNotSearched()
     {
         // Arrange
@@ -186,10 +190,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"needle"}""");
 
         // Assert
-        result.Output.Should().Be("No matches.");
+        await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ChatScope_IgnoresOtherChats()
     {
         // Arrange
@@ -199,10 +203,10 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"needle"}""");
 
         // Assert
-        result.Output.Should().Be("No matches.");
+        await Assert.That(result.Output).IsEqualTo("No matches.");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_FolderScope_AlsoSearchesOtherChatsAndNamesThem()
     {
         // Arrange
@@ -214,13 +218,16 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"needle","scope":"folder"}""");
 
         // Assert
-        result.Output.Split('\n').Should().Equal(
-            "2 matches, best first.",
-            $"#1 user [{SearchChatTool.RefOf(here)}]: needle here",
-            $"[Old chat] #1 user [{SearchChatTool.RefOf(old)}]: another needle");
+        await Assert.That(result.Output.Split('\n')).IsEquivalentTo(
+            [
+                "2 matches, best first.",
+                $"#1 user [{SearchChatTool.RefOf(here)}]: needle here",
+                $"[Old chat] #1 user [{SearchChatTool.RefOf(old)}]: another needle",
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_LongMessage_ReturnsAShortenedSnippet()
     {
         // Arrange
@@ -230,11 +237,12 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"query":"needle"}""");
 
         // Assert
-        result.Output.Should().Contain("…").And.Contain("needle");
-        result.Output.Length.Should().BeLessThan(500);
+        await Assert.That(result.Output).Contains("…");
+        await Assert.That(result.Output).Contains("needle");
+        await Assert.That(result.Output.Length).IsLessThan(500);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_MessageRef_ReturnsTheWholeMessage()
     {
         // Arrange
@@ -244,11 +252,14 @@ public sealed class SearchChatToolTests
         var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry).ToUpperInvariant()}}"}""");
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith($"#1 assistant [{SearchChatTool.RefOf(entry)}]").And.Contain(new string('x', 1000)).And.Contain("needle");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output)
+            .StartsWith($"#1 assistant [{SearchChatTool.RefOf(entry)}]")
+            .And.Contains(new string('x', 1000))
+            .And.Contains("needle");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_CallRef_ReturnsTheArgumentsAndOutput()
     {
         // Arrange
@@ -260,10 +271,13 @@ public sealed class SearchChatToolTests
         var result = await RunAsync("""{"ref":"call_7"}""");
 
         // Assert
-        result.Output.Should().Contain("#1 shell call [call_7]").And.Contain("""Arguments: {"command":"make"}""").And.Contain("Output:\nall done");
+        await Assert.That(result.Output)
+            .Contains("#1 shell call [call_7]")
+            .And.Contains("""Arguments: {"command":"make"}""")
+            .And.Contains("Output:\nall done");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_CallIdUsedTwice_SearchGivesQualifiedRefsThatReadTheRightCall()
     {
         // Arrange
@@ -280,12 +294,14 @@ public sealed class SearchChatToolTests
         var bare = await RunAsync("""{"ref":"call_0"}""");
 
         // Assert
-        search.Output.Should().Contain($"[{olderRef}]");
-        read.Output.Should().Contain("needle from the older call").And.NotContain("the newer call");
-        bare.Output.Should().StartWith($"[2 calls in this chat have the ID call_0; this is the newest. The others: {olderRef}.]").And.Contain("the newer call");
+        await Assert.That(search.Output).Contains($"[{olderRef}]");
+        await Assert.That(read.Output).Contains("needle from the older call");
+        await Assert.That(read.Output).DoesNotContain("the newer call");
+        await Assert.That(bare.Output).StartsWith($"[2 calls in this chat have the ID call_0; this is the newest. The others: {olderRef}.]");
+        await Assert.That(bare.Output).Contains("the newer call");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_LongOutput_IsReadInPages()
     {
         // Arrange
@@ -296,16 +312,18 @@ public sealed class SearchChatToolTests
 
         // Act
         var first = await RunAsync("""{"ref":"c1"}""");
-        var next = int.Parse(System.Text.RegularExpressions.Regex.Match(first.Output, "offset (\\d+) to read the rest").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var next = int.Parse(System.Text.RegularExpressions.Regex.Match(first.Output, "offset (\\d+) to read the rest", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10)).Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var second = await RunAsync($$"""{"ref":"c1","offset":{{next}}}""");
 
         // Assert
-        first.Output.Length.Should().BeLessThanOrEqualTo(ToolSet.MaxOutputCharacters);
-        second.Output.Should().StartWith($"#1 read_file call [c1], from line {next}");
-        second.Output.Should().Contain($"\nline {next - 3} ").And.NotContain($"\nline {next - 4} ");
+        await Assert.That(first.Output.Length).IsLessThanOrEqualTo(ToolSet.MaxOutputCharacters);
+        await Assert.That(second.Output)
+            .StartsWith($"#1 read_file call [c1], from line {next}")
+            .And.Contains($"\nline {next - 3} ")
+            .And.DoesNotContain($"\nline {next - 4} ");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_RefInAnotherChat_NeedsTheFolderScope()
     {
         // Arrange
@@ -318,12 +336,13 @@ public sealed class SearchChatToolTests
         var inFolder = await RunAsync(json.Replace("}", ""","scope":"folder"}""", StringComparison.Ordinal));
 
         // Assert
-        inChat.IsError.Should().BeTrue();
-        inChat.Output.Should().Contain("scope 'folder'");
-        inFolder.Output.Should().StartWith("[Old] #1 user").And.Contain("old words");
+        await Assert.That(inChat.IsError).IsTrue();
+        await Assert.That(inChat.Output).Contains("scope 'folder'");
+        await Assert.That(inFolder.Output).StartsWith("[Old] #1 user");
+        await Assert.That(inFolder.Output).Contains("old words");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError()
     {
         // Arrange
@@ -333,21 +352,21 @@ public sealed class SearchChatToolTests
         var result = await RunAsync($$"""{"ref":"{{SearchChatTool.RefOf(entry)}}","offset":5}""");
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Theory]
-    [InlineData("""{"query":"  "}""")]
-    [InlineData("""{}""")]
-    [InlineData("""{"query":"x","scope":"everything"}""")]
-    [InlineData("""{"query":"x","match":"some"}""")]
+    [Test]
+    [Arguments("""{"query":"  "}""")]
+    [Arguments("""{}""")]
+    [Arguments("""{"query":"x","scope":"everything"}""")]
+    [Arguments("""{"query":"x","match":"some"}""")]
     public async Task ExecuteAsync_BadArguments_IsAnError(string json)
     {
         // Act
         var result = await RunAsync(json);
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
     private ChatEntry Add(ChatRole role, string text)
@@ -359,6 +378,6 @@ public sealed class SearchChatToolTests
 
     private Task<ToolResult> RunAsync(string json)
     {
-        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current!.Execution.CancellationToken);
     }
 }

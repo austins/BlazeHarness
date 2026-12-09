@@ -7,7 +7,7 @@ using System.Text;
 
 namespace BlazeHarness.Core.Tests.Integration.Config;
 
-public sealed class AtomicFileTests : IDisposable
+internal sealed class AtomicFileTests : IDisposable
 {
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
@@ -20,23 +20,23 @@ public sealed class AtomicFileTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Write_ExistingFile_ReplacesItAndLeavesNoTempFile()
+    [Test]
+    public async Task Write_ExistingFile_ReplacesItAndLeavesNoTempFile(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("data.bin");
-        File.WriteAllBytes(path, [9, 9, 9, 9]);
+        await File.WriteAllBytesAsync(path, [9, 9, 9, 9], cancellationToken);
 
         // Act
         AtomicFile.Write(path, [1, 2]);
 
         // Assert
-        File.ReadAllBytes(path).Should().Equal(1, 2);
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().Equal("data.bin");
+        await Assert.That(await File.ReadAllBytesAsync(path, cancellationToken)).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["data.bin"]);
     }
 
-    [Fact]
-    public void Write_MissingFolder_CreatesIt()
+    [Test]
+    public async Task Write_MissingFolder_CreatesIt(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("a", "b", "data.bin");
@@ -45,34 +45,36 @@ public sealed class AtomicFileTests : IDisposable
         AtomicFile.Write(path, [1]);
 
         // Assert
-        File.ReadAllBytes(path).Should().Equal(1);
+        await Assert.That(await File.ReadAllBytesAsync(path, cancellationToken)).IsEquivalentTo(new byte[] { 1 }, CollectionOrdering.Matching);
     }
 
-    [Theory(Skip = "Unix file modes don't exist on Windows.", SkipWhen = nameof(IsWindows))]
-    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
-    [InlineData(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead)]
+    [Test]
+    [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
+    [Arguments(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
+    [Arguments(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead)]
     [UnsupportedOSPlatform("windows")]
-    public void Write_ExistingFile_KeepsItsUnixMode(UnixFileMode mode)
+    public async Task Write_ExistingFile_KeepsItsUnixMode(UnixFileMode mode, CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("secret.bin");
-        File.WriteAllBytes(path, [0]);
+        await File.WriteAllBytesAsync(path, [0], cancellationToken);
         File.SetUnixFileMode(path, mode);
 
         // Act
         AtomicFile.Write(path, [1]);
 
         // Assert
-        File.GetUnixFileMode(path).Should().Be(mode);
+        await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(mode);
     }
 
-    [Fact(Skip = "Unix file modes don't exist on Windows.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
-    public void CreateStagingFile_RestrictiveTarget_IsRestrictedBeforeContentIsWritten()
+    public async Task CreateStagingFile_RestrictiveTarget_IsRestrictedBeforeContentIsWritten(CancellationToken cancellationToken)
     {
         // Arrange
         var target = _temp.Combine("private.bin");
-        File.WriteAllBytes(target, [0]);
+        await File.WriteAllBytesAsync(target, [0], cancellationToken);
         File.SetUnixFileMode(target, OwnerOnly);
         var staging = _temp.Combine("staging.bin");
 
@@ -80,98 +82,102 @@ public sealed class AtomicFileTests : IDisposable
         using var stream = AtomicFile.CreateStagingFile(staging, target);
 
         // Assert
-        stream.Length.Should().Be(0);
-        File.GetUnixFileMode(staging).Should().Be(OwnerOnly);
+        await Assert.That(stream.Length).IsEqualTo(0);
+        await Assert.That(File.GetUnixFileMode(staging)).IsEqualTo(OwnerOnly);
     }
 
-    [Fact]
-    public async Task WriteAllOwnerOnlyTextAsync_Text_IsUtf8WithoutBomAndLeavesNoTempFile()
+    [Test]
+    public async Task WriteAllOwnerOnlyTextAsync_Text_IsUtf8WithoutBomAndLeavesNoTempFile(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("nested", "doc.json");
 
         // Act
-        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "caf\u00e9", TestContext.Current.CancellationToken);
+        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "caf\u00e9", cancellationToken);
 
         // Assert
-        (await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken)).Should().Equal(Encoding.UTF8.GetBytes("caf\u00e9"));
-        Directory.GetFiles(_temp.Combine("nested")).Select(Path.GetFileName).Should().Equal("doc.json");
+        await Assert.That(await File.ReadAllBytesAsync(path, cancellationToken)).IsEquivalentTo(Encoding.UTF8.GetBytes("caf\u00e9"), CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Combine("nested")).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.json"]);
     }
 
-    [Fact(Skip = "Unix file modes don't exist on Windows.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
-    public async Task WriteAllOwnerOnlyTextAsync_NewFile_IsReadableOnlyByTheOwner()
+    public async Task WriteAllOwnerOnlyTextAsync_NewFile_IsReadableOnlyByTheOwner(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("key.txt");
 
         // Act
-        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "secret", TestContext.Current.CancellationToken);
+        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "secret", cancellationToken);
 
         // Assert
-        File.GetUnixFileMode(path).Should().Be(OwnerOnly);
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be("secret");
+        await Assert.That(File.GetUnixFileMode(path)).IsEqualTo(OwnerOnly);
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("secret");
     }
 
-    [Fact]
-    public async Task WriteAllOwnerOnlyTextAsync_Replacement_RestrictsFileAndAllowsManualEditing()
+    [Test]
+    public async Task WriteAllOwnerOnlyTextAsync_Replacement_RestrictsFileAndAllowsManualEditing(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("config.json");
-        await File.WriteAllTextAsync(path, "before", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, "before", cancellationToken);
 
         // Act
-        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "saved", TestContext.Current.CancellationToken);
+        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "saved", cancellationToken);
 
         // Assert
-        new FileInfo(path).ShouldBeOwnerOnly();
-        await File.WriteAllTextAsync(path, "manually edited", TestContext.Current.CancellationToken);
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be("manually edited");
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().Equal("config.json");
+        await new FileInfo(path).ShouldBeOwnerOnly();
+        await File.WriteAllTextAsync(path, "manually edited", cancellationToken);
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("manually edited");
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["config.json"]);
     }
 
-    [Theory(Skip = "Windows ACLs only.", SkipUnless = nameof(IsWindows))]
-    [InlineData(false)]
-    [InlineData(true)]
+    [Test]
+    [SkipUnless("Windows ACLs only.", nameof(IsWindows))]
+    [Arguments(false)]
+    [Arguments(true)]
     [SupportedOSPlatform("windows")]
-    public async Task WriteAllOwnerOnlyTextAsync_OnWindows_OnlyGrantsTheCurrentUserAccess(bool replace)
+    public async Task WriteAllOwnerOnlyTextAsync_OnWindows_OnlyGrantsTheCurrentUserAccess(bool replace, CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("key.txt");
         if (replace)
         {
-            await File.WriteAllTextAsync(path, "before", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(path, "before", cancellationToken);
         }
 
         // Act
-        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "secret", TestContext.Current.CancellationToken);
+        await AtomicFile.WriteAllOwnerOnlyTextAsync(path, "secret", cancellationToken);
 
         // Assert
         using var identity = WindowsIdentity.GetCurrent();
         var security = new FileInfo(path).GetAccessControl(AccessControlSections.Access);
-        security.AreAccessRulesProtected.Should().BeTrue();
-        var rule = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
-            .Cast<FileSystemAccessRule>().Should().ContainSingle().Which;
-        rule.IdentityReference.Should().Be(identity.User);
-        rule.AccessControlType.Should().Be(AccessControlType.Allow);
-        rule.FileSystemRights.Should().Be(FileSystemRights.FullControl);
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be("secret");
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().Equal("key.txt");
+        await Assert.That(security.AreAccessRulesProtected).IsTrue();
+        var rules = security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>().ToList();
+        await Assert.That(rules).HasSingleItem();
+        var rule = rules[0];
+        await Assert.That(rule.IdentityReference).IsEqualTo(identity.User);
+        await Assert.That(rule.AccessControlType).IsEqualTo(AccessControlType.Allow);
+        await Assert.That(rule.FileSystemRights).IsEqualTo(FileSystemRights.FullControl);
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("secret");
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["key.txt"]);
     }
 
-    [Fact]
-    public async Task WriteAllOwnerOnlyTextAsync_Cancelled_LeavesTheOldContentAndNoTempFile()
+    [Test]
+    public async Task WriteAllOwnerOnlyTextAsync_Cancelled_LeavesTheOldContentAndNoTempFile(CancellationToken cancellationToken)
     {
         // Arrange
         var path = _temp.Combine("doc.txt");
-        await File.WriteAllTextAsync(path, "old", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(path, "old", cancellationToken);
 
         // Act
         var act = () => AtomicFile.WriteAllOwnerOnlyTextAsync(path, "new", new CancellationToken(canceled: true));
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
-        (await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken)).Should().Be("old");
-        Directory.GetFiles(_temp.Root).Select(Path.GetFileName).Should().Equal("doc.txt");
+        await Assert.That(act).Throws<OperationCanceledException>();
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("old");
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.txt"]);
     }
 }

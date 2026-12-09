@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Web.Tests.Integration.Hosting;
 
-public sealed class EditorLauncherTests : IDisposable
+internal sealed class EditorLauncherTests : IDisposable
 {
     private readonly TempFolder _temp = new();
     private readonly JsonFileStore<AppConfig> _config;
@@ -27,57 +27,58 @@ public sealed class EditorLauncherTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Resolve_FileInsideTheFolder_ReturnsItsFullPath()
+    [Test]
+    public async Task Resolve_FileInsideTheFolder_ReturnsItsFullPath()
     {
         // Act
         var path = EditorLauncher.Resolve(_temp.Combine("repo"), "src/a.cs");
 
         // Assert
-        path.Should().Be(_temp.Combine("repo", "src", "a.cs"));
+        await Assert.That(path).IsEqualTo(_temp.Combine("repo", "src", "a.cs"));
     }
 
-    [Theory]
-    [InlineData("../outside.cs")]
-    [InlineData("src/missing.cs")]
-    [InlineData("src")]
-    [InlineData("")]
-    public void Resolve_OutsideMissingOrNotAFile_ReturnsNull(string relativePath)
+    [Test]
+    [Arguments("../outside.cs")]
+    [Arguments("src/missing.cs")]
+    [Arguments("src")]
+    [Arguments("")]
+    public async Task Resolve_OutsideMissingOrNotAFile_ReturnsNull(string relativePath)
     {
         // Act
         var path = EditorLauncher.Resolve(_temp.Combine("repo"), relativePath);
 
         // Assert
-        path.Should().BeNull();
+        await Assert.That(path).IsNull();
     }
 
-    [Fact]
-    public void Resolve_RootedPath_ReturnsNull()
+    [Test]
+    public async Task Resolve_RootedPath_ReturnsNull()
     {
         // Act
         var path = EditorLauncher.Resolve(_temp.Combine("repo"), _temp.Combine("outside.cs"));
 
         // Assert
-        path.Should().BeNull();
+        await Assert.That(path).IsNull();
     }
 
-    [Fact]
-    public void Resolve_ProtectedFile_ReturnsNull()
+    [Test]
+    public async Task Resolve_ProtectedFile_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
         var sensitive = new SensitivePaths([_temp.Combine("repo", "secret")]);
         _temp.CreateDirectory("repo", "secret");
-        File.WriteAllText(_temp.Combine("repo", "secret", "key.txt"), "secret");
+        await File.WriteAllTextAsync(_temp.Combine("repo", "secret", "key.txt"), "secret", cancellationToken);
 
         // Act
         var resolved = EditorLauncher.Resolve(_temp.Combine("repo"), "secret/key.txt", sensitive);
 
         // Assert
-        resolved.Should().BeNull();
+        await Assert.That(resolved).IsNull();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Resolve_SymlinkOutsideTheFolder_ReturnsNull()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Resolve_SymlinkOutsideTheFolder_ReturnsNull()
     {
         // Arrange
         var link = _temp.Combine("repo", "escape.cs");
@@ -87,29 +88,29 @@ public sealed class EditorLauncherTests : IDisposable
         var resolved = EditorLauncher.Resolve(_temp.Combine("repo"), "escape.cs");
 
         // Assert
-        resolved.Should().BeNull();
+        await Assert.That(resolved).IsNull();
     }
 
-    [Fact]
-    public async Task OpenAsync_MissingFile_ReturnsNotFound()
+    [Test]
+    public async Task OpenAsync_MissingFile_ReturnsNotFound(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.OpenAsync(_temp.Combine("repo"), "src/missing.cs", TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(_temp.Combine("repo"), "src/missing.cs", cancellationToken);
 
         // Assert
-        result.Should().Be(EditorOpenResult.NotFound);
+        await Assert.That(result).IsEqualTo(EditorOpenResult.NotFound);
     }
 
-    [Fact]
-    public async Task OpenAsync_ConfiguredEditorMissing_ReturnsFailed()
+    [Test]
+    public async Task OpenAsync_ConfiguredEditorMissing_ReturnsFailed(CancellationToken cancellationToken)
     {
         // Arrange
-        await _config.UpdateAsync(config => config with { EditorCommand = "bh-no-such-editor-" + Guid.NewGuid().ToString("N") + " -x" }, TestContext.Current.CancellationToken);
+        await _config.UpdateAsync(config => config with { EditorCommand = "bh-no-such-editor-" + Guid.NewGuid().ToString("N") + " -x" }, cancellationToken);
 
         // Act
-        var result = await _sut.OpenAsync(_temp.Combine("repo"), "src/a.cs", TestContext.Current.CancellationToken);
+        var result = await _sut.OpenAsync(_temp.Combine("repo"), "src/a.cs", cancellationToken);
 
         // Assert
-        result.Should().Be(EditorOpenResult.Failed);
+        await Assert.That(result).IsEqualTo(EditorOpenResult.Failed);
     }
 }

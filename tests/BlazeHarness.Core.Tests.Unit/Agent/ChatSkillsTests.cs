@@ -6,11 +6,11 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatSkillsTests
+internal sealed class ChatSkillsTests
 {
     private static readonly SkillSet OneSkill = new([new SkillInfo("report", "Write reports.", "/skills/report", SkillSource.App)]);
 
-    [Fact]
+    [Test]
     public async Task SendAsync_SkillsAndTools_ListsThemInThePromptAndOffersTheLoadTool()
     {
         // Arrange
@@ -22,11 +22,11 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        client.Requests[0][0].Text.Should().Contain("- report: Write reports.");
-        client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain("load_skill");
+        await Assert.That(client.Requests[0][0].Text).Contains("- report: Write reports.");
+        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).Contains("load_skill");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_SkillsWithoutTools_AreLeftOut()
     {
         // Arrange
@@ -38,11 +38,11 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        client.Requests[0].Select(m => m.Role).Should().Equal(ChatRole.User);
-        client.Options[0]!.Tools.Should().BeNullOrEmpty();
+        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User });
+        await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_EmptySkillSet_AddsNeitherPromptNorTool()
     {
         // Arrange
@@ -54,11 +54,11 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        client.Requests[0].Select(m => m.Role).Should().Equal(ChatRole.User);
-        client.Options[0]!.Tools.Should().BeNullOrEmpty();
+        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User });
+        await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_SameSkillsTwice_SendsTheSamePromptBothTimes()
     {
         // Arrange
@@ -71,10 +71,10 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("two", TestTargets.Create());
 
         // Assert
-        client.Requests[1][0].Text.Should().Be(client.Requests[0][0].Text);
+        await Assert.That(client.Requests[1][0].Text).IsEqualTo(client.Requests[0][0].Text);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_OnlyHiddenSkills_OffersTheLoadToolButNeverListsThem()
     {
         // Arrange
@@ -86,11 +86,12 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("/secret go", TestTargets.Create());
 
         // Assert
-        client.Requests[0][0].Text.Should().Contain("/skill-name").And.NotContain("- secret");
-        client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain("load_skill");
+        await Assert.That(client.Requests[0][0].Text).Contains("/skill-name");
+        await Assert.That(client.Requests[0][0].Text).DoesNotContain("- secret");
+        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).Contains("load_skill");
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_MessageNamesASkill_StartsTheReplyWithItsLoadCall()
     {
         // Arrange
@@ -103,15 +104,19 @@ public sealed class ChatSkillsTests
 
         // Assert
         var sent = client.Requests.Single();
-        sent[^3].Text.Should().Be("hello, use /report for this");
-        var call = sent[^2].Contents.Should().ContainSingle().Which.Should().BeOfType<FunctionCallContent>().Subject;
-        call.Name.Should().Be("load_skill");
-        call.Arguments!["name"].Should().Be("report");
-        sent[^1].Contents.Should().ContainSingle().Which.Should().BeOfType<FunctionResultContent>().Which.CallId.Should().Be(call.CallId);
-        sut.Entries.Where(e => e.Role == ChatRole.Assistant).SelectMany(e => e.ToolCalls).Should().ContainSingle(c => c.Name == "load_skill");
+        await Assert.That(sent[^3].Text).IsEqualTo("hello, use /report for this");
+        var callContent = await Assert.That(sent[^2].Contents).HasSingleItem();
+        await Assert.That(callContent).IsTypeOf<FunctionCallContent>();
+        var call = (FunctionCallContent)callContent;
+        await Assert.That(call.Name).IsEqualTo("load_skill");
+        await Assert.That(call.Arguments!["name"]).IsEqualTo("report");
+        var resultContent = await Assert.That(sent[^1].Contents).HasSingleItem();
+        await Assert.That(resultContent).IsTypeOf<FunctionResultContent>();
+        await Assert.That(((FunctionResultContent)resultContent).CallId).IsEqualTo(call.CallId);
+        await Assert.That(sut.Entries.Where(e => e.Role == ChatRole.Assistant).SelectMany(e => e.ToolCalls).Where(c => c.Name == "load_skill")).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_MessageWithoutASkillName_MakesNoLoadCall()
     {
         // Arrange
@@ -123,7 +128,7 @@ public sealed class ChatSkillsTests
         await sut.SendAsync("write a report", TestTargets.Create());
 
         // Assert
-        client.Requests.Single()[^1].Text.Should().Be("write a report");
+        await Assert.That(client.Requests.Single()[^1].Text).IsEqualTo("write a report");
     }
 
     private static Chat Create(ScriptedChatClient client, bool tools)

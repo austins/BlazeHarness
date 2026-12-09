@@ -2,19 +2,11 @@ using BlazeHarness.Core.Agent;
 using BlazeHarness.Tests.Shared.Agent;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
-
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatServiceTodosTests : IDisposable
+internal sealed class ChatServiceTodosTests : IDisposable
 {
     private readonly ChatServiceRig _rig = new("bh-svc-todos-", "ok");
-    private bool _todosEnabled = true;
-
-    public ChatServiceTodosTests()
-    {
-        _rig.Build(todosEnabled: () => _todosEnabled);
-    }
 
     private ChatService Sut => _rig.Service;
 
@@ -23,32 +15,37 @@ public sealed class ChatServiceTodosTests : IDisposable
         _rig.Dispose();
     }
 
-    [Fact]
-    public async Task SendAsync_TodosOn_OffersTheTodoTool()
+    [Test]
+    public async Task SendAsync_TodosOn_OffersTheTodoTool(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
+        _rig.Build(todosEnabled: () => true);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
 
         // Act
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Options[0]!.Tools!.Select(t => t.Name).Should().Contain(TodoList.ToolName);
+        await Assert.That(_rig.Client.Options[0]!.Tools!.Select(t => t.Name)).Contains(TodoList.ToolName);
     }
 
-    [Fact]
-    public async Task SendAsync_TodosTurnedOffBetweenTurns_DropsTheTodoTool()
+    [Test]
+    public async Task SendAsync_TodosTurnedOffBetweenTurns_DropsTheTodoTool(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await Sut.CreateAsync(_rig.Work, TestContext.Current.CancellationToken);
-        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        var todosEnabled = true;
+        _rig.Build(todosEnabled: () => todosEnabled);
+        var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+        await Sut.SendAsync(info.Id, "hi", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
         _rig.Client.Enqueue([ScriptedChatClient.Text("ok")]);
-        _todosEnabled = false;
+        todosEnabled = false;
 
         // Act
-        await Sut.SendAsync(info.Id, "again", TestTargets.Create("p", "m"), cancellationToken: TestContext.Current.CancellationToken);
+        await Sut.SendAsync(info.Id, "again", TestTargets.Create("p", "m"), cancellationToken: cancellationToken);
 
         // Assert
-        _rig.Client.Options[^1]!.Tools!.Select(t => t.Name).Should().NotContain(TodoList.ToolName).And.Contain("read_file");
+        var toolNames = _rig.Client.Options[^1]!.Tools!.Select(t => t.Name);
+        await Assert.That(toolNames).DoesNotContain(TodoList.ToolName);
+        await Assert.That(toolNames).Contains("read_file");
     }
 }

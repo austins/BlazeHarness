@@ -2,26 +2,26 @@ using BlazeHarness.Core.Git;
 
 namespace BlazeHarness.Core.Tests.Unit.Git;
 
-public sealed class GitNumstatParserTests
+internal sealed class GitNumstatParserTests
 {
-    [Fact]
-    public void Parse_TextAndBinaryFiles_ReadsCounts()
+    [Test]
+    public async Task Parse_TextAndBinaryFiles_ReadsCounts()
     {
         // Act
         var result = GitNumstatParser.Parse("3\t1\tsrc/a.cs\0-\t-\timg.png\0");
 
         // Assert
-        result["src/a.cs"].Should().Be((3, 1));
-        result["img.png"].Should().Be((null, null));
+        await Assert.That(result["src/a.cs"]).IsEqualTo((3, 1));
+        await Assert.That(result["img.png"]).IsEqualTo((null, null));
     }
 
-    [Fact]
-    public void Parse_Empty_ReturnsNothing()
+    [Test]
+    public async Task Parse_Empty_ReturnsNothing()
     {
         // Act
         var result = GitNumstatParser.Parse(string.Empty);
 
         // Assert
-        result.Should().BeEmpty();
+        await Assert.That(result).IsEmpty();
     }
 }

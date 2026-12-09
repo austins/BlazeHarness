@@ -5,20 +5,25 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Web;
 
-public sealed class BrowserTypeToolTests
+internal sealed class BrowserTypeToolTests : IDisposable
 {
     private const string Chat = "chat1";
 
-    private readonly IBrowserEngine _engine = Substitute.For<IBrowserEngine>();
+    private readonly Mock<IBrowserEngine> _engine = IBrowserEngine.Mock();
     private readonly BrowserTypeTool _sut;
 
     public BrowserTypeToolTests()
     {
-        _sut = new BrowserTypeTool(_engine, Chat);
+        _sut = new BrowserTypeTool(_engine.Object, Chat);
     }
 
-    [Fact]
-    public void Describe_Always_NeedsNoApprovalOfItsOwn()
+    public void Dispose()
+    {
+        _engine.Object.Dispose();
+    }
+
+    [Test]
+    public async Task Describe_Always_NeedsNoApprovalOfItsOwn()
     {
         // Arrange
         using var arguments = JsonDocument.Parse("""{"ref":"e1","text":"x"}""");
@@ -27,36 +32,36 @@ public sealed class BrowserTypeToolTests
         var result = _sut.Describe(arguments.RootElement);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Theory]
-    [InlineData("""{"ref":"e7","text":"Ada"}""", false)]
-    [InlineData("""{"ref":"e7","text":"Ada","submit":true}""", true)]
-    public async Task ExecuteAsync_Arguments_PassTextAndSubmitToTheEngine(string json, bool submit)
+    [Test]
+    [Arguments("""{"ref":"e7","text":"Ada"}""", false)]
+    [Arguments("""{"ref":"e7","text":"Ada","submit":true}""", true)]
+    public async Task ExecuteAsync_Arguments_PassTextAndSubmitToTheEngine(string json, bool submit, CancellationToken cancellationToken)
     {
         // Arrange
         var view = new BrowserPageView(new Uri("http://localhost:3000/x"), string.Empty, null, "- text: \"Hi Ada\"", false, []);
-        _engine.TypeAsync(Chat, "e7", "Ada", submit, Arg.Any<CancellationToken>()).Returns(view);
+        _engine.TypeAsync(Chat, "e7", "Ada", submit, Any<CancellationToken>()).Returns(view);
 
         // Act
-        var result = await _sut.ExecuteAsync(ToolArguments.Parse(json), new ToolContext(Path.GetTempPath()), TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(ToolArguments.Parse(json), new ToolContext(Path.GetTempPath()), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("Hi Ada");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("Hi Ada");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_FieldRefused_ReturnsError()
+    [Test]
+    public async Task ExecuteAsync_FieldRefused_ReturnsError(CancellationToken cancellationToken)
     {
         // Arrange
-        _engine.TypeAsync(Chat, "e7", "x", false, Arg.Any<CancellationToken>()).Returns<BrowserPageView>(_ => throw new BrowserException("not a field"));
+        _engine.TypeAsync(Chat, "e7", "x", false, Any<CancellationToken>()).Throws(new BrowserException("not a field"));
 
         // Act
-        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e7","text":"x"}"""), new ToolContext(Path.GetTempPath()), TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"ref":"e7","text":"x"}"""), new ToolContext(Path.GetTempPath()), cancellationToken);
 
         // Assert
-        result.Should().Be(ToolResult.Error("not a field"));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("not a field"));
     }
 }

@@ -7,30 +7,29 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Chats.Titles;
 
-public sealed class ModelTitleGeneratorTests
+internal sealed class ModelTitleGeneratorTests
 {
-    [Fact]
-    public async Task GenerateAsync_FirstExchange_AsksForAShortCappedTitle()
+    [Test]
+    public async Task GenerateAsync_FirstExchange_AsksForAShortCappedTitle(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Weather "), ScriptedChatClient.Text("forecast")]);
         var sut = Generator(client);
 
         // Act
-        var title = await sut.GenerateAsync(Target(), "What is the weather?", "Sunny.", ct);
+        var title = await sut.GenerateAsync(Target(), "What is the weather?", "Sunny.", cancellationToken);
 
         // Assert
-        title.Should().Be("Weather forecast");
-        client.Requests.Should().ContainSingle();
+        await Assert.That(title).IsEqualTo("Weather forecast");
+        await Assert.That(client.Requests).HasSingleItem();
         var request = client.Requests[0];
-        request[0].Role.Should().Be(ChatRole.System);
-        request[1].Text.Should().Be("User: What is the weather?\n\nAssistant: Sunny.");
-        client.Options[0]!.MaxOutputTokens.Should().Be(256);
+        await Assert.That(request[0].Role).IsEqualTo(ChatRole.System);
+        await Assert.That(request[1].Text).IsEqualTo("User: What is the weather?\n\nAssistant: Sunny.");
+        await Assert.That(client.Options[0]!.MaxOutputTokens).IsEqualTo(256);
     }
 
-    [Fact]
-    public async Task GenerateAsync_StoppedPartWay_ThrowsCancellationInsteadOfReturningHalfATitle()
+    [Test]
+    public async Task GenerateAsync_StoppedPartWay_ThrowsCancellationInsteadOfReturningHalfATitle(CancellationToken cancellationToken)
     {
         // Arrange
         using var stop = new CancellationTokenSource();
@@ -38,32 +37,30 @@ public sealed class ModelTitleGeneratorTests
         var sut = Generator(client);
 
         // Act
-        var act = async () => await sut.GenerateAsync(Target(), "What is the weather?", "Sunny.", stop.Token);
+        var act = async () => await sut.GenerateAsync(Target(), "What is the weather?", "Sunny.", stop.Token).WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>().WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await Assert.That(act).Throws<OperationCanceledException>();
     }
 
-    [Fact]
-    public async Task GenerateAsync_LongExchange_SendsOnlyAnExcerpt()
+    [Test]
+    public async Task GenerateAsync_LongExchange_SendsOnlyAnExcerpt(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Long")]);
         var sut = Generator(client);
 
         // Act
-        await sut.GenerateAsync(Target(), new string('a', 5000), new string('b', 5000), ct);
+        await sut.GenerateAsync(Target(), new string('a', 5000), new string('b', 5000), cancellationToken);
 
         // Assert
-        client.Requests[0][1].Text.Should().HaveLength("User: ".Length + 601 + "\n\nAssistant: ".Length + 601);
+        await Assert.That(client.Requests[0][1].Text).Length().IsEqualTo("User: ".Length + 601 + "\n\nAssistant: ".Length + 601);
     }
 
-    [Fact]
-    public async Task GenerateAsync_ModelThatCanThinkOff_TurnsThinkingOff()
+    [Test]
+    public async Task GenerateAsync_ModelThatCanThinkOff_TurnsThinkingOff(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("Title")]);
         var sut = Generator(client);
         var model = new ModelConfig
@@ -79,63 +76,61 @@ public sealed class ModelTitleGeneratorTests
         };
 
         // Act
-        await sut.GenerateAsync(Target(model, ThinkingLevel.High), "hi", "hello", ct);
+        await sut.GenerateAsync(Target(model, ThinkingLevel.High), "hi", "hello", cancellationToken);
 
         // Assert
-        client.Options[0]!.Temperature.Should().BeApproximately(0.1f, 0.001f);
+        await Assert.That(client.Options[0]!.Temperature!.Value).IsEqualTo(0.1f).Within(0.001f);
     }
 
-    [Fact]
-    public async Task GenerateAsync_ServerError_Throws()
+    [Test]
+    public async Task GenerateAsync_ServerError_Throws(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([], failure: new InvalidOperationException("down"));
         var sut = Generator(client);
 
         // Act
 #pragma warning disable IDISP013 // The client is disposed after the awaited assertion.
-        var act = () => sut.GenerateAsync(Target(), "hi", "hello", ct);
+        var act = () => sut.GenerateAsync(Target(), "hi", "hello", cancellationToken);
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("down");
+        await Assert.That(act).Throws<InvalidOperationException>().WithMessage("down", StringComparison.Ordinal);
 #pragma warning restore IDISP013
     }
 
-    [Fact]
-    public async Task GenerateAsync_EmptyAnswer_ReturnsNull()
+    [Test]
+    public async Task GenerateAsync_EmptyAnswer_ReturnsNull(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         using var client = new ScriptedChatClient([]);
         var sut = Generator(client);
 
         // Act
-        var title = await sut.GenerateAsync(Target(), "hi", "hello", ct);
+        var title = await sut.GenerateAsync(Target(), "hi", "hello", cancellationToken);
 
         // Assert
-        title.Should().BeNull();
+        await Assert.That(title).IsNull();
     }
 
-    [Theory]
-    [InlineData("\"Weather forecast\"", "Weather forecast")]
-    [InlineData("Title: Weather forecast.", "Weather forecast")]
-    [InlineData("**Weather   forecast**", "Weather forecast")]
-    [InlineData("“Weather forecast”\n\nThis title covers the forecast.", "Weather forecast")]
-    [InlineData("\n\n  Weather forecast  \n", "Weather forecast")]
-    [InlineData("\"\"", null)]
-    [InlineData("   ", null)]
-    public void Clean_ModelAnswer_ReturnsATidyTitle(string raw, string? expected)
+    [Test]
+    [Arguments("\"Weather forecast\"", "Weather forecast")]
+    [Arguments("Title: Weather forecast.", "Weather forecast")]
+    [Arguments("**Weather   forecast**", "Weather forecast")]
+    [Arguments("“Weather forecast”\n\nThis title covers the forecast.", "Weather forecast")]
+    [Arguments("\n\n  Weather forecast  \n", "Weather forecast")]
+    [Arguments("\"\"", null)]
+    [Arguments("   ", null)]
+    public async Task Clean_ModelAnswer_ReturnsATidyTitle(string raw, string? expected)
     {
         // Arrange / Act
         var title = ModelTitleGenerator.Clean(raw);
 
         // Assert
-        title.Should().Be(expected);
+        await Assert.That(title).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void Clean_VeryLongAnswer_IsCutShort()
+    [Test]
+    public async Task Clean_VeryLongAnswer_IsCutShort()
     {
         // Arrange
         var raw = new string('a', 200);
@@ -144,7 +139,8 @@ public sealed class ModelTitleGeneratorTests
         var title = ModelTitleGenerator.Clean(raw);
 
         // Assert
-        title.Should().HaveLength(ModelTitleGenerator.MaxTitleLength + 1).And.EndWith("…");
+        await Assert.That(title).Length().IsEqualTo(ModelTitleGenerator.MaxTitleLength + 1);
+        await Assert.That(title).EndsWith("…");
     }
 
     private static ModelTitleGenerator Generator(IChatClient client)

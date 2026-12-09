@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 
 namespace BlazeHarness.Core.Tests.Integration.Git;
 
-public sealed class GitChangeReverterTests : IDisposable
+internal sealed class GitChangeReverterTests : IDisposable
 {
     private const string Reason = "git is not installed.";
     private const string SymlinkReason = "git is not installed, or symbolic links can't be created here.";
@@ -22,8 +22,9 @@ public sealed class GitChangeReverterTests : IDisposable
         _folder.Dispose();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_UntrackedFile_DeletesIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_UntrackedFile_DeletesIt(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -31,15 +32,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("new.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        File.Exists(_folder.Combine("new.txt")).Should().BeFalse();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(File.Exists(_folder.Combine("new.txt"))).IsFalse();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_UntrackedFileAlreadyGone_ReturnsChanged()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_UntrackedFileAlreadyGone_ReturnsChanged(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -48,16 +50,17 @@ public sealed class GitChangeReverterTests : IDisposable
         File.Delete(_folder.Combine("new.txt"));
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Changed);
+        await Assert.That(result).IsEqualTo(GitRevertResult.Changed);
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    [InlineData(GitChangeScope.All)]
-    [InlineData(GitChangeScope.Unstaged)]
-    public async Task RevertFileAsync_ModifiedFile_RestoresIt(GitChangeScope scope)
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    [Arguments(GitChangeScope.All)]
+    [Arguments(GitChangeScope.Unstaged)]
+    public async Task RevertFileAsync_ModifiedFile_RestoresIt(GitChangeScope scope, CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -65,16 +68,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt", scope);
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, scope, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, scope, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
-        (await StatusAsync(GitChangeScope.All)).Files.Should().BeEmpty();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
+        await Assert.That((await StatusAsync(GitChangeScope.All)).Files).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_PartlyStagedFileInAllScope_EndsIdenticalToHead()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_PartlyStagedFileInAllScope_EndsIdenticalToHead(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -84,16 +88,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
-        (await StatusAsync(GitChangeScope.All)).Files.Should().BeEmpty();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
+        await Assert.That((await StatusAsync(GitChangeScope.All)).Files).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_UnstagedScopeOfPartlyStagedFile_KeepsTheStagedVersion()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_UnstagedScopeOfPartlyStagedFile_KeepsTheStagedVersion(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -103,17 +108,18 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt", GitChangeScope.Unstaged);
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.Unstaged, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.Unstaged, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\nTWO\nthree\n");
-        (await StatusAsync(GitChangeScope.Unstaged)).Files.Should().BeEmpty();
-        (await StatusAsync(GitChangeScope.Staged)).Files.Should().ContainSingle();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\nTWO\nthree\n");
+        await Assert.That((await StatusAsync(GitChangeScope.Unstaged)).Files).IsEmpty();
+        await Assert.That((await StatusAsync(GitChangeScope.Staged)).Files).HasSingleItem();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_DeletedFile_RestoresIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_DeletedFile_RestoresIt(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -121,15 +127,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_StagedNewFileInAllScope_RemovesIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_StagedNewFileInAllScope_RemovesIt(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -138,16 +145,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("new.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        File.Exists(_folder.Combine("new.txt")).Should().BeFalse();
-        (await StatusAsync(GitChangeScope.All)).Files.Should().BeEmpty();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(File.Exists(_folder.Combine("new.txt"))).IsFalse();
+        await Assert.That((await StatusAsync(GitChangeScope.All)).Files).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_StagedNewFileInRepositoryWithoutCommits_RemovesIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_StagedNewFileInRepositoryWithoutCommits_RemovesIt(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitEmptyAsync(_folder.Root);
@@ -156,15 +164,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("new.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        File.Exists(_folder.Combine("new.txt")).Should().BeFalse();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(File.Exists(_folder.Combine("new.txt"))).IsFalse();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_StagedScope_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_StagedScope_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -173,15 +182,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt", GitChangeScope.Staged);
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.Staged, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.Staged, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        (await ReadAsync("a.txt")).Should().Be("one\nTWO\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\nTWO\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_ConflictedFile_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_ConflictedFile_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -189,60 +199,63 @@ public sealed class GitChangeReverterTests : IDisposable
         var file = new GitChangedFile("a.txt", GitChangeKind.Conflicted, true, true, null, null, false, string.Empty);
 
         // Act
-        var result = await _sut.RevertFileAsync(_folder.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(_folder.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        (await ReadAsync("a.txt")).Should().Be("one\nTWO\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\nTWO\nthree\n");
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    [InlineData("../outside.txt")]
-    [InlineData("sub/../../outside.txt")]
-    [InlineData("")]
-    [InlineData("sub//x.txt")]
-    public async Task RevertFileAsync_PathEscapingTheRoot_IsNotAllowed(string path)
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    [Arguments("../outside.txt")]
+    [Arguments("sub/../../outside.txt")]
+    [Arguments("")]
+    [Arguments("sub//x.txt")]
+    public async Task RevertFileAsync_PathEscapingTheRoot_IsNotAllowed(string path, CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-git-outside-");
         var repo = _folder.CreateDirectory("repo");
         await TestGit.InitAsync(repo);
         var target = outside.Combine("outside.txt");
-        await File.WriteAllTextAsync(target, "keep\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(target, "keep\n", cancellationToken);
         var file = new GitChangedFile(path, GitChangeKind.Untracked, false, true, null, null, false, string.Empty);
         var absolute = new GitChangedFile(target, GitChangeKind.Untracked, false, true, null, null, false, string.Empty);
 
         // Act
-        var result = await _sut.RevertFileAsync(repo, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
-        var absoluteResult = await _sut.RevertFileAsync(repo, GitChangeScope.All, absolute, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(repo, GitChangeScope.All, file, cancellationToken).Bounded();
+        var absoluteResult = await _sut.RevertFileAsync(repo, GitChangeScope.All, absolute, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        absoluteResult.Should().Be(GitRevertResult.NotAllowed);
-        File.Exists(target).Should().BeTrue();
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(absoluteResult).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(File.Exists(target)).IsTrue();
     }
 
-    [Fact(Skip = SymlinkReason, SkipUnless = nameof(CanUseSymlinks))]
-    public async Task RevertFileAsync_FileBehindASymlinkedFolder_IsNotAllowed()
+    [Test]
+    [SkipUnless(SymlinkReason, nameof(CanUseSymlinks))]
+    public async Task RevertFileAsync_FileBehindASymlinkedFolder_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-git-outside-");
         var repo = _folder.CreateDirectory("repo");
         await TestGit.InitAsync(repo);
-        await File.WriteAllTextAsync(outside.Combine("victim.txt"), "keep\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(outside.Combine("victim.txt"), "keep\n", cancellationToken);
         Directory.CreateSymbolicLink(Path.Combine(repo, "link"), outside.Root);
         var file = new GitChangedFile("link/victim.txt", GitChangeKind.Untracked, false, true, null, null, false, string.Empty);
 
         // Act
-        var result = await _sut.RevertFileAsync(repo, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(repo, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        File.Exists(outside.Combine("victim.txt")).Should().BeTrue();
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(File.Exists(outside.Combine("victim.txt"))).IsTrue();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertFileAsync_ConfiguredSmudgeFilter_DoesNotExecuteHelpers()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertFileAsync_ConfiguredSmudgeFilter_DoesNotExecuteHelpers(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -253,16 +266,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file) = await StatusOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertFileAsync(status.Root, GitChangeScope.All, file, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
-        File.Exists(_folder.Combine("helper.txt")).Should().BeFalse();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
+        await Assert.That(File.Exists(_folder.Combine("helper.txt"))).IsFalse();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_TwoHunks_RestoresOnlyTheChosenOne()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_TwoHunks_RestoresOnlyTheChosenOne(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n");
@@ -270,16 +284,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], cancellationToken).Bounded();
 
         // Assert
-        diff.Hunks.Should().HaveCount(2);
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be(Edited("\n", [27]));
+        await Assert.That(diff.Hunks).Count().IsEqualTo(2);
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(Edited("\n", [27]));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_OneChangeOfAWholeFileHunk_RestoresOnlyThatChange()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_OneChangeOfAWholeFileHunk_RestoresOnlyThatChange(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n");
@@ -288,16 +303,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var changes = diff.Hunks.Single().SplitChanges();
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, changes[1].Change, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, changes[1].Change, cancellationToken).Bounded();
 
         // Assert
-        changes.Should().HaveCount(2);
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be(Edited("\n", [3]));
+        await Assert.That(changes).Count().IsEqualTo(2);
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(Edited("\n", [3]));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_UnstagedScope_RestoresTheChosenHunk()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_UnstagedScope_RestoresTheChosenHunk(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n");
@@ -305,15 +321,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt", GitChangeScope.Unstaged);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.Unstaged, file, diff.Hunks[1], TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.Unstaged, file, diff.Hunks[1], cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be(Edited("\n", [3]));
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(Edited("\n", [3]));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_FileWithCrLfLines_KeepsCrLf()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_FileWithCrLfLines_KeepsCrLf(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\r\n");
@@ -321,15 +338,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be(Edited("\r\n", [27]));
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(Edited("\r\n", [27]));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_FileWithoutFinalNewline_KeepsItWithout()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_FileWithoutFinalNewline_KeepsItWithout(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n", finalNewline: false);
@@ -337,21 +355,22 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt");
 
         // Act
-        var first = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], TestContext.Current.CancellationToken).Bounded();
+        var first = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], cancellationToken).Bounded();
         var afterFirst = await ReadAsync("a.txt");
         var (_, _, second) = await DiffOfAsync("a.txt");
-        var last = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, second.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var last = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, second.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        first.Should().Be(GitRevertResult.Reverted);
-        afterFirst.Should().Be(Edited("\n", [30], finalNewline: false));
-        last.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be(Lines("\n", finalNewline: false));
-        (await StatusAsync(GitChangeScope.All)).Files.Should().BeEmpty();
+        await Assert.That(first).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(afterFirst).IsEqualTo(Edited("\n", [30], finalNewline: false));
+        await Assert.That(last).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(Lines("\n", finalNewline: false));
+        await Assert.That((await StatusAsync(GitChangeScope.All)).Files).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_FileChangedSinceTheDiff_ReturnsChangedAndLeavesItAlone()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_FileChangedSinceTheDiff_ReturnsChangedAndLeavesItAlone(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n");
@@ -361,15 +380,16 @@ public sealed class GitChangeReverterTests : IDisposable
         await WriteAsync("a.txt", changedSince);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks[0], cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Changed);
-        (await ReadAsync("a.txt")).Should().Be(changedSince);
+        await Assert.That(result).IsEqualTo(GitRevertResult.Changed);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo(changedSince);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_FileShorterThanTheDiff_ReturnsChanged()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_FileShorterThanTheDiff_ReturnsChanged(CancellationToken cancellationToken)
     {
         // Arrange
         await CommitLinesAsync("\n");
@@ -378,15 +398,16 @@ public sealed class GitChangeReverterTests : IDisposable
         await WriteAsync("a.txt", "line1\n");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Changed);
-        (await ReadAsync("a.txt")).Should().Be("line1\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.Changed);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("line1\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_PureRemovalWithoutContext_PutsTheLinesBack()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_PureRemovalWithoutContext_PutsTheLinesBack(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -394,16 +415,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt", contextLines: 0);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        diff.Hunks.Single().Header.Should().StartWith("@@ -2 +1,0 @@");
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
+        await Assert.That(diff.Hunks.Single().Header).StartsWith("@@ -2 +1,0 @@");
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_PureRemovalAtTheStart_PutsTheLinesBack()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_PureRemovalAtTheStart_PutsTheLinesBack(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -411,15 +433,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt", contextLines: 0);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_PureAdditionWithoutContext_RemovesTheLines()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_PureAdditionWithoutContext_RemovesTheLines(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -427,15 +450,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt", contextLines: 0);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("a.txt")).Should().Be("one\ntwo\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\ntwo\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_AddedFileHunk_EmptiesTheFile()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_AddedFileHunk_EmptiesTheFile(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -444,17 +468,18 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("new.txt");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        file.Kind.Should().Be(GitChangeKind.Added);
-        result.Should().Be(GitRevertResult.Reverted);
-        (await ReadAsync("new.txt")).Should().BeEmpty();
+        await Assert.That(file.Kind).IsEqualTo(GitChangeKind.Added);
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(await ReadAsync("new.txt")).IsEmpty();
     }
 
     [UnsupportedOSPlatform("windows")]
-    [Fact(Skip = "Needs git and a file system with Unix file modes.", SkipUnless = nameof(CanUseUnixMode), SkipType = typeof(GitChangeReverterTests))]
-    public async Task RevertHunkAsync_ExecutableFile_KeepsItsMode()
+    [Test]
+    [SkipUnless("Needs git and a file system with Unix file modes.", nameof(CanUseUnixMode), typeof(GitChangeReverterTests))]
+    public async Task RevertHunkAsync_ExecutableFile_KeepsItsMode(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -463,16 +488,17 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.Reverted);
-        File.GetUnixFileMode(_folder.Combine("a.txt")).Should().HaveFlag(UnixFileMode.UserExecute);
-        Directory.GetFiles(_folder.Root, "*.tmp").Should().BeEmpty();
+        await Assert.That(result).IsEqualTo(GitRevertResult.Reverted);
+        await Assert.That(File.GetUnixFileMode(_folder.Combine("a.txt"))).HasFlag(UnixFileMode.UserExecute);
+        await Assert.That(Directory.GetFiles(_folder.Root, "*.tmp")).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_StagedScope_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_StagedScope_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -481,15 +507,16 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("a.txt", GitChangeScope.Staged);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.Staged, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.Staged, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        (await ReadAsync("a.txt")).Should().Be("one\nTWO\nthree\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(await ReadAsync("a.txt")).IsEqualTo("one\nTWO\nthree\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_UntrackedFile_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_UntrackedFile_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -497,34 +524,36 @@ public sealed class GitChangeReverterTests : IDisposable
         var (status, file, diff) = await DiffOfAsync("new.txt");
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, diff.Hunks.Single(), cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        (await ReadAsync("new.txt")).Should().Be("x\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(await ReadAsync("new.txt")).IsEqualTo("x\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_PathEscapingTheRoot_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_PathEscapingTheRoot_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-git-outside-");
         var repo = _folder.CreateDirectory("repo");
         await TestGit.InitAsync(repo);
-        await File.WriteAllTextAsync(outside.Combine("outside.txt"), "x\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(outside.Combine("outside.txt"), "x\n", cancellationToken);
         var file = new GitChangedFile("../" + Path.GetFileName(outside.Root) + "/outside.txt", GitChangeKind.Modified, false, true, 1, 1, false, string.Empty);
         var hunk = new GitDiffHunk("@@ -1 +1 @@", [new GitDiffLine(Core.Diff.DiffKind.Removed, 1, null, "y"), new GitDiffLine(Core.Diff.DiffKind.Added, null, 1, "x")]);
 
         // Act
-        var result = await _sut.RevertHunkAsync(repo, GitChangeScope.All, file, hunk, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(repo, GitChangeScope.All, file, hunk, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
-        (await File.ReadAllTextAsync(outside.Combine("outside.txt"), TestContext.Current.CancellationToken)).Should().Be("x\n");
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
+        await Assert.That(await File.ReadAllTextAsync(outside.Combine("outside.txt"), cancellationToken)).IsEqualTo("x\n");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RevertHunkAsync_HunkWhoseCountsDoNotMatchItsLines_IsNotAllowed()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RevertHunkAsync_HunkWhoseCountsDoNotMatchItsLines_IsNotAllowed(CancellationToken cancellationToken)
     {
         // Arrange
         await TestGit.InitAsync(_folder.Root);
@@ -533,10 +562,10 @@ public sealed class GitChangeReverterTests : IDisposable
         var hunk = new GitDiffHunk("@@ -1,9 +1,9 @@", [new GitDiffLine(Core.Diff.DiffKind.Same, 1, 1, "one")]);
 
         // Act
-        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, hunk, TestContext.Current.CancellationToken).Bounded();
+        var result = await _sut.RevertHunkAsync(status.Root, GitChangeScope.All, file, hunk, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitRevertResult.NotAllowed);
+        await Assert.That(result).IsEqualTo(GitRevertResult.NotAllowed);
     }
 
     private static string Lines(string ending, bool finalNewline = true)
@@ -561,17 +590,17 @@ public sealed class GitChangeReverterTests : IDisposable
 
     private Task WriteAsync(string path, string content)
     {
-        return File.WriteAllTextAsync(_folder.Combine(path), content, TestContext.Current.CancellationToken);
+        return File.WriteAllTextAsync(_folder.Combine(path), content, TestContext.Current!.Execution.CancellationToken);
     }
 
     private async Task<string> ReadAsync(string path)
     {
-        return await File.ReadAllTextAsync(_folder.Combine(path), TestContext.Current.CancellationToken);
+        return await File.ReadAllTextAsync(_folder.Combine(path), TestContext.Current!.Execution.CancellationToken);
     }
 
     private async Task<GitStatus> StatusAsync(GitChangeScope scope)
     {
-        return (await _reader.GetStatusAsync(_folder.Root, scope, TestContext.Current.CancellationToken).Bounded())!;
+        return (await _reader.GetStatusAsync(_folder.Root, scope, TestContext.Current!.Execution.CancellationToken).Bounded())!;
     }
 
     private async Task<(GitStatus Status, GitChangedFile File)> StatusOfAsync(string path, GitChangeScope scope = GitChangeScope.All)
@@ -583,7 +612,7 @@ public sealed class GitChangeReverterTests : IDisposable
     private async Task<(GitStatus Status, GitChangedFile File, GitFileDiff Diff)> DiffOfAsync(string path, GitChangeScope scope = GitChangeScope.All, int contextLines = 3)
     {
         var (status, file) = await StatusOfAsync(path, scope);
-        var diff = await _reader.GetDiffAsync(status.Root, scope, file, contextLines, TestContext.Current.CancellationToken).Bounded();
+        var diff = await _reader.GetDiffAsync(status.Root, scope, file, contextLines, TestContext.Current!.Execution.CancellationToken).Bounded();
         return (status, file, diff!);
     }
 }

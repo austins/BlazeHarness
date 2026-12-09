@@ -47,7 +47,7 @@ internal sealed class TempRoot : IDisposable
     {
         var path = Path.Combine(Root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var mkfifo = System.Diagnostics.Process.Start("mkfifo", path);
+        using var mkfifo = System.Diagnostics.Process.Start("/usr/bin/mkfifo", path);
         mkfifo.WaitForExit();
         return path;
     }

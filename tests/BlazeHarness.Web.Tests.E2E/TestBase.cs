@@ -13,21 +13,19 @@ namespace BlazeHarness.Web.Tests.E2E;
 /// The launch token works once, so a shared app could not serve parallel tests. The browser is shared and each test
 /// gets its own context, so cookies never leak between tests.
 /// </remarks>
-[Collection(nameof(BrowserCollection))]
-public abstract class TestBase : IAsyncLifetime
+#pragma warning disable CA1001, IDISP006, TUnit0023 // The fields are disposed by DisposeAsyncCore, which the [After(Test)] DisposeAsync calls; the analyzers do not follow that virtual call.
+internal abstract class TestBase
 {
     protected const string ProviderName = "Fake Provider";
     private const string ModelId = "fake-model";
 
-    private readonly BrowserFixture _browser;
     private readonly TempFolder _home = new("bh-e2e-");
     private readonly FakeOpenAiServer _provider;
     private AppFactory? _factory;
     private IBrowserContext? _context;
 
-    protected TestBase(BrowserFixture browser)
+    protected TestBase()
     {
-        _browser = browser;
         _provider = new FakeOpenAiServer(ChunksFor);
     }
 
@@ -37,7 +35,8 @@ public abstract class TestBase : IAsyncLifetime
 
     protected AppFactory Factory => _factory!;
 
-    public async ValueTask InitializeAsync()
+    [Before(Test)]
+    public async Task InitializeAsync()
     {
         var providers = new ProvidersDocument
         {
@@ -57,21 +56,21 @@ public abstract class TestBase : IAsyncLifetime
             DefaultProviderId = "fake",
             DefaultModelId = ModelId,
         };
-        await File.WriteAllTextAsync(_home.Combine("providers.json"), JsonSerializer.Serialize(providers, JsonDefaults.Options), TestContext.Current.CancellationToken);
-        await File.WriteAllTextAsync(_home.Combine("config.json"), JsonSerializer.Serialize(config, JsonDefaults.Options), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(_home.Combine("providers.json"), JsonSerializer.Serialize(providers, JsonDefaults.Options), TestContext.Current!.Execution.CancellationToken);
+        await File.WriteAllTextAsync(_home.Combine("config.json"), JsonSerializer.Serialize(config, JsonDefaults.Options), TestContext.Current.Execution.CancellationToken);
 
 #pragma warning disable IDISP003 // Set once per test.
         _factory = new AppFactory(_home.Root);
-        _context = await _browser.Browser!.NewContextAsync(new BrowserNewContextOptions { BaseURL = _factory.ClientOptions.BaseAddress.AbsoluteUri });
+        _context = await BrowserFixture.Browser!.NewContextAsync(new BrowserNewContextOptions { BaseURL = _factory.ClientOptions.BaseAddress.AbsoluteUri });
         _context.SetDefaultTimeout((float)TestTimeouts.Default.TotalMilliseconds);
         Page = await _context.NewPageAsync();
 #pragma warning restore IDISP003
     }
 
-    public async ValueTask DisposeAsync()
+    [After(Test)]
+    public async Task DisposeAsync()
     {
         await DisposeAsyncCore();
-        GC.SuppressFinalize(this);
     }
 
     protected static ILocatorAssertions Expect(ILocator locator)

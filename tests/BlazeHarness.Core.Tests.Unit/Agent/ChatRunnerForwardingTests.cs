@@ -9,10 +9,10 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerForwardingTests
+internal sealed class ChatRunnerForwardingTests
 {
-    [Fact]
-    public async Task RunAsync_ForwardedCall_RunsTheRealToolWithItsOwnArguments()
+    [Test]
+    public async Task RunAsync_ForwardedCall_RunsTheRealToolWithItsOwnArguments(CancellationToken cancellationToken)
     {
         // Arrange
         string? seen = null;
@@ -27,38 +27,38 @@ public sealed class ChatRunnerForwardingTests
         var history = NewHistory();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(forwarder));
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(forwarder));
 
         // Assert
-        seen.Should().Be("a.txt");
-        events.OfType<ToolCallRequested>().Single().Summary.Should().StartWith("srv__read");
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Succeeded);
-        history[1].Contents.OfType<FunctionCallContent>().Single().Name.Should().Be("use_tool");
-        history[2].Contents.OfType<FunctionResultContent>().Single().Result.Should().Be("contents");
+        await Assert.That(seen).IsEqualTo("a.txt");
+        await Assert.That(events.OfType<ToolCallRequested>().Single().Summary).StartsWith("srv__read");
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Succeeded);
+        await Assert.That(history[1].Contents.OfType<FunctionCallContent>().Single().Name).IsEqualTo("use_tool");
+        await Assert.That(history[2].Contents.OfType<FunctionResultContent>().Single().Result).IsEqualTo("contents");
     }
 
-    [Fact]
-    public async Task RunAsync_ForwardedCallToAWriteTool_AsksAboutTheRealTool()
+    [Test]
+    public async Task RunAsync_ForwardedCallToAWriteTool_AsksAboutTheRealTool(CancellationToken cancellationToken)
     {
         // Arrange
         var real = new FakeTool("srv__write", isReadOnly: false);
         var forwarder = new ForwardingTool(new ForwardedCall(real, "{}", "srv__write", null));
-        var approver = Substitute.For<IToolApprover>();
-        approver.RequestAsync(Arg.Any<ApprovalRequest>(), Arg.Any<CancellationToken>()).Returns(ApprovalChoice.Deny);
+        var approver = IToolApprover.Mock();
+        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns(ApprovalChoice.Deny);
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("c1", "use_tool", """{"name":"srv__write"}""")])
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(forwarder), approver: approver);
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(forwarder), approver: approver.Object);
 
         // Assert
-        await approver.Received(1).RequestAsync(Arg.Is<ApprovalRequest>(r => r.ToolName == "srv__write"), Arg.Any<CancellationToken>());
-        real.Started.Should().Be(0);
-        events.OfType<ToolCallFinished>().Single().Status.Should().Be(ToolCallStatus.Denied);
+        approver.RequestAsync(Is<ApprovalRequest>(r => r.ToolName == "srv__write"), Any<CancellationToken>()).WasCalled(Times.Once);
+        await Assert.That(real.Started).IsEqualTo(0);
+        await Assert.That(events.OfType<ToolCallFinished>().Single().Status).IsEqualTo(ToolCallStatus.Denied);
     }
 
-    [Fact]
-    public async Task RunAsync_ForwardedCallThatDoesNotResolve_FailsWithTheProblem()
+    [Test]
+    public async Task RunAsync_ForwardedCallThatDoesNotResolve_FailsWithTheProblem(CancellationToken cancellationToken)
     {
         // Arrange
         var forwarder = new ForwardingTool(new ForwardedCall(null, "{}", "srv__nope", "There is no tool named 'srv__nope'."));
@@ -66,12 +66,12 @@ public sealed class ChatRunnerForwardingTests
             .Enqueue([ScriptedChatClient.Text("fin")]);
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), TestContext.Current.CancellationToken, tools: Tools(forwarder));
+        var events = await ChatRunnerCollector.CollectAsync(client, NewHistory(), cancellationToken, tools: Tools(forwarder));
 
         // Assert
         var finished = events.OfType<ToolCallFinished>().Single();
-        finished.Status.Should().Be(ToolCallStatus.Failed);
-        finished.Output.Should().Contain("There is no tool named 'srv__nope'.");
+        await Assert.That(finished.Status).IsEqualTo(ToolCallStatus.Failed);
+        await Assert.That(finished.Output).Contains("There is no tool named 'srv__nope'.");
     }
 
     private static List<ChatMessage> NewHistory()

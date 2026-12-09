@@ -1,16 +1,16 @@
 using BlazeHarness.Tests.Shared;
-using Microsoft.Playwright.TestAdapter;
 
 namespace BlazeHarness.Web.Tests.E2E;
 
 /// <summary>
-/// Installs the Playwright browser and starts it once for the test collection.
+/// Installs the Playwright browser and starts it once for the whole test session.
 /// </summary>
-public sealed class BrowserFixture : IAsyncLifetime
+internal static class BrowserFixture
 {
-    private IPlaywright? _playwright;
+    private const string BrowserName = BrowserType.Chromium;
+    private static IPlaywright? _playwright;
 
-    public IBrowser? Browser { get; private set; }
+    public static IBrowser? Browser { get; private set; }
 
     /// <summary>
     /// Gets the extra Chrome arguments for Windows.
@@ -30,11 +30,12 @@ public sealed class BrowserFixture : IAsyncLifetime
           ]
         : [];
 
-    public async ValueTask InitializeAsync()
+    [Before(TestSession)]
+    public static async Task StartAsync()
     {
         Assertions.SetDefaultExpectTimeout((float)TestTimeouts.Default.TotalMilliseconds);
 
-        var exitCode = await Task.Run(() => Microsoft.Playwright.Program.Main(["install", PlaywrightSettingsProvider.BrowserName]));
+        var exitCode = await Task.Run(() => Microsoft.Playwright.Program.Main(["install", BrowserName]));
         if (exitCode != 0)
         {
             throw new InvalidOperationException($"Failed to install Playwright browser. Exit code: {exitCode}");
@@ -44,10 +45,11 @@ public sealed class BrowserFixture : IAsyncLifetime
         _playwright = await Playwright.CreateAsync();
 #pragma warning restore IDISP003
 
-        Browser = await _playwright[PlaywrightSettingsProvider.BrowserName].LaunchAsync(new() { Args = WindowsArgs });
+        Browser = await _playwright[BrowserName].LaunchAsync(new() { Args = WindowsArgs });
     }
 
-    public async ValueTask DisposeAsync()
+    [After(TestSession)]
+    public static async Task StopAsync()
     {
         if (Browser is not null)
         {
@@ -57,11 +59,3 @@ public sealed class BrowserFixture : IAsyncLifetime
         _playwright?.Dispose();
     }
 }
-
-/// <summary>
-/// Groups end-to-end tests that share a <see cref="BrowserFixture"/>.
-/// </summary>
-[CollectionDefinition(nameof(BrowserCollection))]
-#pragma warning disable CA1711 // xUnit collection definitions are named *Collection by convention.
-public sealed class BrowserCollection : ICollectionFixture<BrowserFixture>;
-#pragma warning restore CA1711

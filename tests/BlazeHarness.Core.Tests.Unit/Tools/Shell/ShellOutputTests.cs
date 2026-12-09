@@ -3,23 +3,23 @@ using BlazeHarness.Core.Tools.Shell;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Shell;
 
-public sealed class ShellOutputTests
+internal sealed class ShellOutputTests
 {
     private readonly ShellOutput _sut = new();
 
-    [Fact]
-    public void ToString_SmallOutput_ReturnsEveryLine()
+    [Test]
+    public async Task ToString_SmallOutput_ReturnsEveryLine()
     {
         // Act
         _sut.AppendLine("a");
         _sut.AppendLine("b");
 
         // Assert
-        _sut.ToString().Should().Be("a\nb\n");
+        await Assert.That(_sut.ToString()).IsEqualTo("a\nb\n");
     }
 
-    [Fact]
-    public void AppendLine_WithLineReceiver_PassesEachLineOn()
+    [Test]
+    public async Task AppendLine_WithLineReceiver_PassesEachLineOn()
     {
         // Arrange
         List<string> seen = [];
@@ -30,12 +30,12 @@ public sealed class ShellOutputTests
         sut.AppendLine("b");
 
         // Assert
-        seen.Should().Equal("a", "b");
-        sut.ToString().Should().Be("a\nb\n");
+        await Assert.That(seen).IsEquivalentTo(["a", "b"], CollectionOrdering.Matching);
+        await Assert.That(sut.ToString()).IsEqualTo("a\nb\n");
     }
 
-    [Fact]
-    public void ToString_OutputOverTheLimits_KeepsTheStartAndTheEndAndCountsWhatWasLeftOut()
+    [Test]
+    public async Task ToString_OutputOverTheLimits_KeepsTheStartAndTheEndAndCountsWhatWasLeftOut()
     {
         // Arrange
         var total = 0;
@@ -51,22 +51,25 @@ public sealed class ShellOutputTests
         // Assert
         var text = _sut.ToString();
         var omitted = total - ShellOutput.HeadLimit - ShellOutput.TailLimit;
-        text.Should().StartWith("0\n1\n2\n").And.EndWith("19999\n").And.Contain($"[{omitted} characters left out]");
-        text.Length.Should().BeLessThan(ToolSet.MaxOutputCharacters);
+        await Assert.That(text)
+            .StartsWith("0\n1\n2\n")
+            .And.EndsWith("19999\n")
+            .And.Contains($"[{omitted} characters left out]");
+        await Assert.That(text.Length).IsLessThan(ToolSet.MaxOutputCharacters);
     }
 
-    [Fact]
-    public void ToString_SingleLineLongerThanTheLimits_StillStaysBounded()
+    [Test]
+    public async Task ToString_SingleLineLongerThanTheLimits_StillStaysBounded()
     {
         // Act
         _sut.AppendLine(new string('x', 100_000));
 
         // Assert
-        _sut.ToString().Length.Should().BeLessThan(ToolSet.MaxOutputCharacters);
+        await Assert.That(_sut.ToString().Length).IsLessThan(ToolSet.MaxOutputCharacters);
     }
 
-    [Fact]
-    public void ToString_ManyShortLines_TailIsExactlyTheLastCharacters()
+    [Test]
+    public async Task ToString_ManyShortLines_TailIsExactlyTheLastCharacters()
     {
         // Arrange
         var everything = new System.Text.StringBuilder();
@@ -82,7 +85,8 @@ public sealed class ShellOutputTests
         // Assert
         var text = _sut.ToString();
         var all = everything.ToString();
-        text.Should().StartWith(all[..ShellOutput.HeadLimit]).And.EndWith(all[^ShellOutput.TailLimit..]);
-        text.Length.Should().BeLessThan(ShellOutput.HeadLimit + ShellOutput.TailLimit + 100);
+        await Assert.That(text).StartsWith(all[..ShellOutput.HeadLimit]);
+        await Assert.That(text).EndsWith(all[^ShellOutput.TailLimit..]);
+        await Assert.That(text.Length).IsLessThan(ShellOutput.HeadLimit + ShellOutput.TailLimit + 100);
     }
 }

@@ -1,193 +1,201 @@
 using BlazeHarness.Core.Providers;
 using System.Net;
+using TUnit.Mocks.Http;
 
 namespace BlazeHarness.Core.Tests.Unit.Providers;
 
-public sealed class ProviderConnectionTesterTests
+internal sealed class ProviderConnectionTesterTests
 {
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
     private static readonly ProviderConfig Provider = new() { Id = "p", DisplayName = "P", BaseUrl = new Uri("http://host/v1/") };
+#pragma warning restore S5332
 
-    [Fact]
-    public async Task TestAsync_ModelList_ReturnsSortedIds_AndSendsBearerKey()
+    [Test]
+    public async Task TestAsync_ModelList_ReturnsSortedIds_AndSendsBearerKey(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("""{"data":[{"id":"b"},{"id":"A"},{"object":"x"}]}"""));
+        using var handler = Stub(_ => Json("""{"data":[{"id":"b"},{"id":"A"},{"object":"x"}]}"""));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeTrue();
-        result.Models.Select(m => m.Id).Should().Equal("A", "b");
-        handler.Requests.Should().ContainSingle();
-        handler.Requests[0].RequestUri!.ToString().Should().Be("http://host/v1/models");
-        handler.Requests[0].Headers.Authorization!.ToString().Should().Be("Bearer k");
+        await Assert.That(result.Success).IsTrue();
+        await Assert.That(result.Models.Select(m => m.Id)).IsEquivalentTo(["A", "b"], CollectionOrdering.Matching);
+        await Assert.That(handler.Requests).HasSingleItem();
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
+        await Assert.That(handler.Requests[0].RequestUri!.ToString()).IsEqualTo("http://host/v1/models");
+#pragma warning restore S5332
+        await Assert.That(handler.Requests[0].Headers["Authorization"]).IsEquivalentTo(["Bearer k"]);
     }
 
-    [Fact]
-    public async Task TestAsync_NoKey_SendsNoAuthorization()
+    [Test]
+    public async Task TestAsync_NoKey_SendsNoAuthorization(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("""{"data":[]}"""));
+        using var handler = Stub(_ => Json("""{"data":[]}"""));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeTrue();
-        result.Code.Should().Be(ConnectionTestCode.ConnectedNoModels);
-        handler.Requests[0].Headers.Authorization.Should().BeNull();
+        await Assert.That(result.Success).IsTrue();
+        await Assert.That(result.Code).IsEqualTo(ConnectionTestCode.ConnectedNoModels);
+        await Assert.That(handler.Requests[0].Headers.ContainsKey("Authorization")).IsFalse();
     }
 
-    [Fact]
-    public async Task TestAsync_ExtraHeaders_AreSent()
+    [Test]
+    public async Task TestAsync_ExtraHeaders_AreSent(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("""{"data":[]}"""));
+        using var handler = Stub(_ => Json("""{"data":[]}"""));
         using var client = new HttpClient(handler);
         var provider = Provider with { Headers = new Dictionary<string, string> { ["X-Org"] = "acme" } };
 
         // Act
-        await ProviderConnectionTester.TestAsync(provider, null, client, TestContext.Current.CancellationToken);
+        await ProviderConnectionTester.TestAsync(provider, null, client, cancellationToken);
 
         // Assert
-        handler.Requests[0].Headers.GetValues("X-Org").Should().Equal("acme");
+        await Assert.That(handler.Requests[0].Headers["X-Org"]).IsEquivalentTo(["acme"]);
     }
 
-    [Theory]
-    [InlineData(HttpStatusCode.Unauthorized, "rejected the API key")]
-    [InlineData(HttpStatusCode.Forbidden, "rejected the API key")]
-    [InlineData(HttpStatusCode.NotFound, "/v1")]
-    [InlineData(HttpStatusCode.InternalServerError, "500")]
-    public async Task TestAsync_ErrorStatus_ExplainsHowToFix(HttpStatusCode status, string expected)
+    [Test]
+    [Arguments(HttpStatusCode.Unauthorized, "rejected the API key")]
+    [Arguments(HttpStatusCode.Forbidden, "rejected the API key")]
+    [Arguments(HttpStatusCode.NotFound, "/v1")]
+    [Arguments(HttpStatusCode.InternalServerError, "500")]
+    public async Task TestAsync_ErrorStatus_ExplainsHowToFix(HttpStatusCode status, string expected, CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => new HttpResponseMessage(status));
+        using var handler = Stub(_ => new HttpResponseMessage(status));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        result.Message.Should().Contain(expected);
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(result.Message).Contains(expected);
     }
 
-    [Fact]
-    public async Task TestAsync_NotJson_ExplainsExpectedFormat()
+    [Test]
+    public async Task TestAsync_NotJson_ExplainsExpectedFormat(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("<html>hi</html>"));
+        using var handler = Stub(_ => Json("<html>hi</html>"));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        result.Message.Should().Contain("model list");
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(result.Message).Contains("model list");
     }
 
-    [Fact]
-    public async Task TestAsync_ConnectionFailure_ReturnsFailedResult()
+    [Test]
+    public async Task TestAsync_ConnectionFailure_ReturnsFailedResult(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => throw new HttpRequestException("refused"));
+        using var handler = Stub(_ => throw new HttpRequestException("refused"));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        result.Message.Should().Contain("refused");
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(result.Message).Contains("refused");
     }
 
-    [Fact]
-    public async Task TestAsync_AuthorizationHeaderConfigured_KeyReplacesIt()
+    [Test]
+    public async Task TestAsync_AuthorizationHeaderConfigured_KeyReplacesIt(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("""{"data":[]}"""));
+        using var handler = Stub(_ => Json("""{"data":[]}"""));
         using var client = new HttpClient(handler);
         var provider = Provider with { Headers = new Dictionary<string, string> { ["Authorization"] = "Basic abc" } };
 
         // Act
-        await ProviderConnectionTester.TestAsync(provider, "k", client, TestContext.Current.CancellationToken);
+        await ProviderConnectionTester.TestAsync(provider, "k", client, cancellationToken);
 
         // Assert
-        handler.Requests[0].Headers.GetValues("Authorization").Should().ContainSingle().Which.Should().Be("Bearer k");
+        var value = await Assert.That(handler.Requests[0].Headers["Authorization"]).HasSingleItem();
+        await Assert.That(value).IsEqualTo("Bearer k");
     }
 
-    [Fact]
-    public async Task TestAsync_OversizedBody_FailsWithoutReadingItAll()
+    [Test]
+    public async Task TestAsync_OversizedBody_FailsWithoutReadingItAll(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json(new string('x', 5 * 1024 * 1024)));
+        using var handler = Stub(_ => Json(new string('x', 5 * 1024 * 1024)));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        result.Message.Should().Contain("too large");
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(result.Message).Contains("too large");
     }
 
-    [Fact]
-    public async Task TestAsync_InvalidBaseUrl_FailsWithoutRequest()
+    [Test]
+    public async Task TestAsync_InvalidBaseUrl_FailsWithoutRequest(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ => Json("{}"));
+        using var handler = Stub(_ => Json("{}"));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider with { BaseUrl = new Uri("nope", UriKind.Relative) }, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider with { BaseUrl = new Uri("nope", UriKind.Relative) }, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        handler.Requests.Should().BeEmpty();
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(handler.Requests).IsEmpty();
     }
 
-    [Fact]
-    public async Task TestAsync_CrossOriginRedirect_DoesNotForwardKeyOrHeaders()
+    [Test]
+    public async Task TestAsync_CrossOriginRedirect_DoesNotForwardKeyOrHeaders(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(req => req.RequestUri!.Host == "host"
+        using var handler = Stub(req => req.RequestUri!.Host == "host"
             ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://evil.example/v1/models") } }
             : Json("""{"data":[{"id":"x"}]}"""));
         using var client = new HttpClient(handler);
         var provider = Provider with { Headers = new Dictionary<string, string> { ["x-api-key"] = "secret" } };
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        handler.Requests.Should().ContainSingle();
-        handler.Requests[0].RequestUri!.Host.Should().Be("host");
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(handler.Requests).HasSingleItem();
+        await Assert.That(handler.Requests[0].RequestUri!.Host).IsEqualTo("host");
     }
 
-    [Fact]
-    public async Task TestAsync_SameOriginRedirect_FollowsAndReturnsModels()
+    [Test]
+    public async Task TestAsync_SameOriginRedirect_FollowsAndReturnsModels(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(req => req.RequestUri!.AbsolutePath == "/v1/models"
+        using var handler = Stub(req => req.RequestUri!.AbsolutePath == "/v1/models"
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
             ? new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("http://host/v1/models/") } }
+#pragma warning restore S5332
             : Json("""{"data":[{"id":"m1"}]}"""));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeTrue();
-        result.Models.Select(m => m.Id).Should().Equal("m1");
+        await Assert.That(result.Success).IsTrue();
+        await Assert.That(result.Models.Select(m => m.Id)).IsEquivalentTo(["m1"]);
     }
 
-    [Fact]
-    public async Task TestAsync_OpenRouterMetadata_ExtractsLimitsInputAndReasoning()
+    [Test]
+    public async Task TestAsync_OpenRouterMetadata_ExtractsLimitsInputAndReasoning(CancellationToken cancellationToken)
     {
         // Arrange
         const string payload = """
@@ -203,20 +211,21 @@ public sealed class ProviderConnectionTesterTests
               ]
             }
             """;
-        using var handler = new StubHandler(_ => Json(payload));
+        using var handler = Stub(_ => Json(payload));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeTrue();
-        result.Models.Should().ContainSingle().Which.Should().Be(
+        await Assert.That(result.Success).IsTrue();
+        var model = await Assert.That(result.Models).HasSingleItem();
+        await Assert.That(model).IsEqualTo(
             new DiscoveredModel("qwen4-35b-a3b-ud-iq4_xs", 262144, 32768, InputTypes.Text | InputTypes.Image, true));
     }
 
-    [Fact]
-    public async Task TestAsync_LlamaServerMetadata_PrefersLoadedContextOverTrainedContext()
+    [Test]
+    public async Task TestAsync_LlamaServerMetadata_PrefersLoadedContextOverTrainedContext(CancellationToken cancellationToken)
     {
         // Arrange
         const string payload = """
@@ -234,20 +243,23 @@ public sealed class ProviderConnectionTesterTests
               ]
             }
             """;
-        using var handler = new StubHandler(_ => Json(payload));
+        using var handler = Stub(_ => Json(payload));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, cancellationToken);
 
         // Assert
-        result.Models.Should().Equal(
-            new DiscoveredModel("loaded-ctx", 65536),
-            new DiscoveredModel("trained-only", 262144, null, InputTypes.Text | InputTypes.Image));
+        await Assert.That(result.Models).IsEquivalentTo(
+            [
+                new DiscoveredModel("loaded-ctx", 65536),
+                new DiscoveredModel("trained-only", 262144, null, InputTypes.Text | InputTypes.Image),
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task TestAsync_AlternativeProviderSchemas_ExtractContextOutputAndCapabilities()
+    [Test]
+    public async Task TestAsync_AlternativeProviderSchemas_ExtractContextOutputAndCapabilities(CancellationToken cancellationToken)
     {
         // Arrange
         const string payload = """
@@ -260,22 +272,25 @@ public sealed class ProviderConnectionTesterTests
               ]
             }
             """;
-        using var handler = new StubHandler(_ => Json(payload));
+        using var handler = Stub(_ => Json(payload));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, cancellationToken);
 
         // Assert
-        result.Models.Should().Equal(
-            new DiscoveredModel("groq", 131072, 16384),
-            new DiscoveredModel("lmstudio", 8192, null, InputTypes.Text | InputTypes.Image),
-            new DiscoveredModel("mistral", 131072, null, InputTypes.Text | InputTypes.Image, false),
-            new DiscoveredModel("vllm", 32768, null, InputTypes.Text | InputTypes.Image));
+        await Assert.That(result.Models).IsEquivalentTo(
+            [
+                new DiscoveredModel("groq", 131072, 16384),
+                new DiscoveredModel("lmstudio", 8192, null, InputTypes.Text | InputTypes.Image),
+                new DiscoveredModel("mistral", 131072, null, InputTypes.Text | InputTypes.Image, false),
+                new DiscoveredModel("vllm", 32768, null, InputTypes.Text | InputTypes.Image),
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task TestAsync_InvalidLimitsAndDuplicateIds_AreIgnoredAndDeduplicated()
+    [Test]
+    public async Task TestAsync_InvalidLimitsAndDuplicateIds_AreIgnoredAndDeduplicated(CancellationToken cancellationToken)
     {
         // Arrange
         const string payload = """
@@ -287,47 +302,46 @@ public sealed class ProviderConnectionTesterTests
               ]
             }
             """;
-        using var handler = new StubHandler(_ => Json(payload));
+        using var handler = Stub(_ => Json(payload));
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, null, client, cancellationToken);
 
         // Assert
-        result.Models.Should().Equal(
-            new DiscoveredModel("m1", 8192, null),
-            new DiscoveredModel("m2"));
+        await Assert.That(result.Models).IsEquivalentTo(
+            [
+                new DiscoveredModel("m1", 8192, null),
+                new DiscoveredModel("m2"),
+            ],
+            CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task TestAsync_RedirectToAMalformedLocation_FailsWithoutFollowing()
+    [Test]
+    public async Task TestAsync_RedirectToAMalformedLocation_FailsWithoutFollowing(CancellationToken cancellationToken)
     {
         // Arrange
-        using var handler = new StubHandler(_ =>
+        using var handler = Stub(_ =>
             new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("//host:abc/v1/models", UriKind.Relative) } });
         using var client = new HttpClient(handler);
 
         // Act
-        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, TestContext.Current.CancellationToken);
+        var result = await ProviderConnectionTester.TestAsync(Provider, "k", client, cancellationToken);
 
         // Assert
-        result.Success.Should().BeFalse();
-        handler.Requests.Should().ContainSingle();
+        await Assert.That(result.Success).IsFalse();
+        await Assert.That(handler.Requests).HasSingleItem();
+    }
+
+    private static MockHttpHandler Stub(Func<HttpRequestMessage, HttpResponseMessage> respond)
+    {
+        var handler = new MockHttpHandler();
+        handler.OnAnyRequest().RespondWith(respond);
+        return handler;
     }
 
     private static HttpResponseMessage Json(string body)
     {
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) };
-    }
-
-    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
-    {
-        public List<HttpRequestMessage> Requests { get; } = [];
-
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Requests.Add(request);
-            return Task.FromResult(respond(request));
-        }
     }
 }

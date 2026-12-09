@@ -2,20 +2,20 @@ using BlazeHarness.Core.Tools.Files;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools.Files;
 
-public sealed class GitIgnoreTests
+internal sealed class GitIgnoreTests
 {
-    [Theory]
-    [InlineData("bin/", "bin", true, true)]
-    [InlineData("bin/", "bin", false, null)]
-    [InlineData("bin/", "src/bin", true, true)]
-    [InlineData("*.log", "a/b/run.log", false, true)]
-    [InlineData("/build", "build", true, true)]
-    [InlineData("/build", "src/build", true, null)]
-    [InlineData("docs/*.md", "docs/a.md", false, true)]
-    [InlineData("docs/*.md", "other/docs/a.md", false, null)]
-    [InlineData("# comment", "# comment", false, null)]
-    [InlineData("\\#file", "#file", false, true)]
-    public void Check_SingleRule_GivesTheVerdict(string rule, string path, bool isDirectory, bool? expected)
+    [Test]
+    [Arguments("bin/", "bin", true, true)]
+    [Arguments("bin/", "bin", false, null)]
+    [Arguments("bin/", "src/bin", true, true)]
+    [Arguments("*.log", "a/b/run.log", false, true)]
+    [Arguments("/build", "build", true, true)]
+    [Arguments("/build", "src/build", true, null)]
+    [Arguments("docs/*.md", "docs/a.md", false, true)]
+    [Arguments("docs/*.md", "other/docs/a.md", false, null)]
+    [Arguments("# comment", "# comment", false, null)]
+    [Arguments("\\#file", "#file", false, true)]
+    public async Task Check_SingleRule_GivesTheVerdict(string rule, string path, bool isDirectory, bool? expected)
     {
         // Arrange
         var sut = GitIgnore.Parse(rule);
@@ -24,11 +24,11 @@ public sealed class GitIgnoreTests
         var result = sut.Check(path, isDirectory);
 
         // Assert
-        result.Should().Be(expected);
+        await Assert.That(result).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void Check_LaterNegation_BringsTheFileBack()
+    [Test]
+    public async Task Check_LaterNegation_BringsTheFileBack()
     {
         // Arrange
         var sut = GitIgnore.Parse("*.log\n!keep.log\n");
@@ -38,12 +38,12 @@ public sealed class GitIgnoreTests
         var kept = sut.Check("keep.log", false);
 
         // Assert
-        ignored.Should().BeTrue();
-        kept.Should().BeFalse();
+        await Assert.That(ignored).IsTrue();
+        await Assert.That(kept).IsFalse();
     }
 
-    [Fact]
-    public void Parse_RuleWithAReversedRange_IsSkippedAndTheOthersStillApply()
+    [Test]
+    public async Task Parse_RuleWithAReversedRange_IsSkippedAndTheOthersStillApply()
     {
         // Arrange
         var sut = GitIgnore.Parse("[z-a]x\n*.log\n");
@@ -53,12 +53,12 @@ public sealed class GitIgnoreTests
         var good = sut.Check("a.log", false);
 
         // Assert
-        bad.Should().BeNull();
-        good.Should().BeTrue();
+        await Assert.That(bad).IsNull();
+        await Assert.That(good).IsTrue();
     }
 
-    [Fact]
-    public void Check_ManyRepeatedDoubleStars_StaysFastAndMatches()
+    [Test]
+    public async Task Check_ManyRepeatedDoubleStars_StaysFastAndMatches()
     {
         // Arrange
         var sut = GitIgnore.Parse(string.Concat(Enumerable.Repeat("**/", 40)) + "x.log\n");
@@ -69,12 +69,12 @@ public sealed class GitIgnoreTests
         var match = sut.Check(path.Replace("y.log", "x.log", StringComparison.Ordinal), false);
 
         // Assert
-        other.Should().BeNull();
-        match.Should().BeTrue();
+        await Assert.That(other).IsNull();
+        await Assert.That(match).IsTrue();
     }
 
-    [Fact]
-    public void Parse_WindowsLineEndingsAndBlankLines_AreHandled()
+    [Test]
+    public async Task Parse_WindowsLineEndingsAndBlankLines_AreHandled()
     {
         // Arrange
         var sut = GitIgnore.Parse("\r\n*.tmp  \r\n\r\n");
@@ -83,6 +83,6 @@ public sealed class GitIgnoreTests
         var result = sut.Check("x.tmp", false);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 }

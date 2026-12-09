@@ -6,10 +6,10 @@ using System.Xml.Linq;
 
 namespace BlazeHarness.Web.Tests.Integration.Resources;
 
-public sealed partial class WebStringsTests
+internal sealed partial class WebStringsTests
 {
-    [Fact]
-    public void EnglishResources_Entries_AreDocumentedAndReferenced()
+    [Test]
+    public async Task EnglishResources_Entries_AreDocumentedAndReferenced()
     {
         // Arrange
         var project = WebProjectDirectory();
@@ -41,20 +41,20 @@ public sealed partial class WebStringsTests
             .ToArray();
 
         // Assert
-        unused.Should().BeEmpty("every English resource should be referenced by the web UI");
-        undocumented.Should().BeEmpty("translators need context for each resource");
-        indexed.Should().BeEmpty("resource keys should name the text, not number it");
-        boilerplate.Should().BeEmpty("comments should explain the text, not repeat it");
-        plainWithPlaceholders.Should().BeEmpty("text with placeholders must be read with ResourceMessageFormatter, not a plain property");
-        quotedBraces.Should().BeEmpty("an apostrophe next to a brace quotes it in MessageFormat; use typographic quotes around a placeholder");
+        await Assert.That(unused).IsEmpty().Because("every English resource should be referenced by the web UI");
+        await Assert.That(undocumented).IsEmpty().Because("translators need context for each resource");
+        await Assert.That(indexed).IsEmpty().Because("resource keys should name the text, not number it");
+        await Assert.That(boilerplate).IsEmpty().Because("comments should explain the text, not repeat it");
+        await Assert.That(plainWithPlaceholders).IsEmpty().Because("text with placeholders must be read with ResourceMessageFormatter, not a plain property");
+        await Assert.That(quotedBraces).IsEmpty().Because("an apostrophe next to a brace quotes it in MessageFormat; use typographic quotes around a placeholder");
         foreach (var value in entries.Where(entry => formatted.Contains(entry.Attribute("name")!.Value)).Select(entry => entry.Element("value")!.Value))
         {
-            Variables(value);
+            await Variables(value);
         }
     }
 
-    [Fact]
-    public void TranslatedResources_Entries_UseKnownKeysAndPlaceholders()
+    [Test]
+    public async Task TranslatedResources_Entries_UseKnownKeysAndPlaceholders()
     {
         // Arrange
         var project = WebProjectDirectory();
@@ -67,31 +67,31 @@ public sealed partial class WebStringsTests
             var translated = Entries(file);
 
             // Assert
-            translated.Keys.Except(english.Keys).Should().BeEmpty($"{file} should not introduce resource keys");
+            await Assert.That(translated.Keys.Except(english.Keys)).IsEmpty().Because($"{file} should not introduce resource keys");
             foreach (var (key, value) in translated.Where(entry => english.ContainsKey(entry.Key)))
             {
-                Variables(value).Should().BeEquivalentTo(Variables(english[key]), $"{file}: {key} should preserve its placeholders");
+                await Assert.That(await Variables(value)).IsEquivalentTo(await Variables(english[key])).Because($"{file}: {key} should preserve its placeholders");
             }
         }
     }
 
-    [Fact]
-    public void Variables_NestedPluralAndSelection_FindsEveryPlaceholder()
+    [Test]
+    public async Task Variables_NestedPluralAndSelection_FindsEveryPlaceholder()
     {
         // Arrange
         const string pattern = "{count, plural, one {{name} has one} other {{name} has {count} for {owner, select, other {{recipient}}}}}";
 
         // Act
-        var variables = Variables(pattern);
+        var variables = await Variables(pattern);
 
         // Assert
-        variables.Should().BeEquivalentTo("count", "name", "owner", "recipient");
+        await Assert.That(variables).IsEquivalentTo(["count", "name", "owner", "recipient"]);
     }
 
-    [Theory]
-    [InlineData("{count, plural, =1 {exact} one {one} other {other}}", true)]
-    [InlineData("{count, plural, one {one} =1 {exact} other {other}}", false)]
-    public void ExactCases_InPluralPattern_MustComeFirst(string pattern, bool expected)
+    [Test]
+    [Arguments("{count, plural, =1 {exact} one {one} other {other}}", true)]
+    [Arguments("{count, plural, one {one} =1 {exact} other {other}}", false)]
+    public async Task ExactCases_InPluralPattern_MustComeFirst(string pattern, bool expected)
     {
         // Arrange
         var request = new PatternParser().Parse(new StringBuilder(pattern)).Single();
@@ -101,7 +101,7 @@ public sealed partial class WebStringsTests
         var result = ExactCasesComeFirst(blocks);
 
         // Assert
-        result.Should().Be(expected);
+        await Assert.That(result).IsEqualTo(expected);
     }
 
     [GeneratedRegex(@"_\d|^[A-Z][a-z]+_")]
@@ -116,14 +116,14 @@ public sealed partial class WebStringsTests
             .ToDictionary(entry => entry.Attribute("name")!.Value, entry => entry.Element("value")!.Value, StringComparer.Ordinal);
     }
 
-    private static HashSet<string> Variables(string pattern)
+    private static async Task<HashSet<string>> Variables(string pattern)
     {
         var variables = new HashSet<string>(StringComparer.Ordinal);
-        CollectVariables(pattern, variables);
+        await CollectVariables(pattern, variables);
         return variables;
     }
 
-    private static void CollectVariables(string pattern, HashSet<string> variables)
+    private static async Task CollectVariables(string pattern, HashSet<string> variables)
     {
         var parser = new PatternParser();
         var arguments = new FormatterArgumentsReader();
@@ -133,15 +133,15 @@ public sealed partial class WebStringsTests
             if (request.FormatterName is "plural" or "selectordinal" or "select")
             {
                 var blocks = arguments.Read(request).ToArray();
-                blocks.Select(block => block.Key).Should().Contain("other", "every selection needs a fallback");
+                await Assert.That(blocks.Select(block => block.Key)).Contains("other").Because("every selection needs a fallback");
                 if (request.FormatterName is "plural" or "selectordinal")
                 {
-                    ExactCasesComeFirst(blocks).Should().BeTrue("MessageFormat evaluates plural cases in order");
+                    await Assert.That(ExactCasesComeFirst(blocks)).IsTrue().Because("MessageFormat evaluates plural cases in order");
                 }
 
                 foreach (var block in blocks)
                 {
-                    CollectVariables(block.BlockText, variables);
+                    await CollectVariables(block.BlockText, variables);
                 }
             }
         }

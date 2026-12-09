@@ -6,25 +6,25 @@ using McpToolNames = BlazeHarness.Core.Mcp.Tools.McpToolNames;
 
 namespace BlazeHarness.Core.Tests.Unit.Permissions;
 
-public sealed class PermissionEngineMcpTests
+internal sealed class PermissionEngineMcpTests
 {
     private readonly PermissionEngine _sut = new();
     private readonly ToolContext _context = new(Path.GetTempPath());
 
-    [Fact]
-    public void Evaluate_NoHints_AsksAndKeysByServerAndTool()
+    [Test]
+    public async Task Evaluate_NoHints_AsksAndKeysByServerAndTool()
     {
         // Act
         var decision = Evaluate(Tool("files", "read"));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("mcp:files/read");
-        decision.Reason.Should().Contain("outside the sandbox");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("mcp:files/read");
+        await Assert.That(decision.Reason).Contains("outside the sandbox");
     }
 
-    [Fact]
-    public void Evaluate_AutoApprove_StillAsks()
+    [Test]
+    public async Task Evaluate_AutoApprove_StillAsks()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.AutoApprove);
@@ -33,11 +33,11 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_NeverAsk_Allows()
+    [Test]
+    public async Task Evaluate_NeverAsk_Allows()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
@@ -46,21 +46,21 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "write"));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_ReadOnlyHintOnAnUntrustedServer_Asks()
+    [Test]
+    public async Task Evaluate_ReadOnlyHintOnAnUntrustedServer_Asks()
     {
         // Act
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ReadOnlyHintOnATrustedServer_Allows()
+    [Test]
+    public async Task Evaluate_ReadOnlyHintOnATrustedServer_Allows()
     {
         // Arrange
         _sut.TrustedMcpServer = name => name == "files";
@@ -69,14 +69,14 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData(false, null)]
-    [InlineData(true, true)]
-    public void Evaluate_TrustedServerWithoutAClearReadOnlyHint_Asks(bool? readOnly, bool? destructive)
+    [Test]
+    [Arguments(null, null)]
+    [Arguments(false, null)]
+    [Arguments(true, true)]
+    public async Task Evaluate_TrustedServerWithoutAClearReadOnlyHint_Asks(bool? readOnly, bool? destructive)
     {
         // Arrange
         _sut.TrustedMcpServer = _ => true;
@@ -85,11 +85,11 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "write", readOnly, destructive));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_TrustOfAnotherServer_DoesNotCarryOver()
+    [Test]
+    public async Task Evaluate_TrustOfAnotherServer_DoesNotCarryOver()
     {
         // Arrange
         _sut.TrustedMcpServer = name => name == "other";
@@ -98,11 +98,11 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ReadOnlyChat_AsksEvenForATrustedReadOnlyTool()
+    [Test]
+    public async Task Evaluate_ReadOnlyChat_AsksEvenForATrustedReadOnlyTool()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst);
@@ -112,11 +112,11 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ReadOnlyChatWithARememberedApproval_StillAsksAndCannotBeRemembered()
+    [Test]
+    public async Task Evaluate_ReadOnlyChatWithARememberedApproval_StillAsksAndCannotBeRemembered()
     {
         // Arrange
         _sut.Remember("mcp:files/read");
@@ -126,12 +126,12 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read"));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
     }
 
-    [Fact]
-    public void Evaluate_ReadOnlyChatThatNeverAsks_Denies()
+    [Test]
+    public async Task Evaluate_ReadOnlyChatThatNeverAsks_Denies()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.NeverAsk);
@@ -140,47 +140,47 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
-        decision.Reason.Should().Contain("Read only");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(decision.Reason).Contains("Read only");
     }
 
-    [Fact]
-    public void Evaluate_RememberedApproval_AllowsThatToolOnly()
+    [Test]
+    public async Task Evaluate_RememberedApproval_AllowsThatToolOnly()
     {
         // Arrange
         _sut.Remember("mcp:files/read");
 
         // Assert
-        Evaluate(Tool("files", "read")).Verdict.Should().Be(PermissionVerdict.Allow);
-        Evaluate(Tool("files", "write")).Verdict.Should().Be(PermissionVerdict.Ask);
-        Evaluate(Tool("other", "read")).Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(Evaluate(Tool("files", "read")).Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(Evaluate(Tool("files", "write")).Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(Evaluate(Tool("other", "read")).Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_DenyRule_RefusesEvenWhenNeverAsk()
+    [Test]
+    public async Task Evaluate_DenyRule_RefusesEvenWhenNeverAsk()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
         _sut.Rules = () => [new PermissionRule(RuleTarget.McpTool, PermissionVerdict.Deny, "files/delete*")];
 
         // Assert
-        Evaluate(Tool("files", "delete_all")).Verdict.Should().Be(PermissionVerdict.Deny);
-        Evaluate(Tool("files", "read")).Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(Evaluate(Tool("files", "delete_all")).Verdict).IsEqualTo(PermissionVerdict.Deny);
+        await Assert.That(Evaluate(Tool("files", "read")).Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void Evaluate_AllowRule_SkipsTheQuestion()
+    [Test]
+    public async Task Evaluate_AllowRule_SkipsTheQuestion()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.McpTool, PermissionVerdict.Allow, "files/*")];
 
         // Assert
-        Evaluate(Tool("files", "write")).Verdict.Should().Be(PermissionVerdict.Allow);
-        Evaluate(Tool("other", "write")).Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(Evaluate(Tool("files", "write")).Verdict).IsEqualTo(PermissionVerdict.Allow);
+        await Assert.That(Evaluate(Tool("other", "write")).Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_AskRule_AsksEvenForATrustedReadOnlyToolAndCannotBeRemembered()
+    [Test]
+    public async Task Evaluate_AskRule_AsksEvenForATrustedReadOnlyToolAndCannotBeRemembered()
     {
         // Arrange
         _sut.TrustedMcpServer = _ => true;
@@ -191,12 +191,12 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read", readOnly: true));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
     }
 
-    [Fact]
-    public void Evaluate_AllowRuleInAReadOnlyChat_StillAsks()
+    [Test]
+    public async Task Evaluate_AllowRuleInAReadOnlyChat_StillAsks()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.ReadOnly, ApprovalMode.AskFirst);
@@ -206,11 +206,11 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read"));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
-    [Fact]
-    public void Evaluate_ShellAndFileRules_DoNotApplyToMcpTools()
+    [Test]
+    public async Task Evaluate_ShellAndFileRules_DoNotApplyToMcpTools()
     {
         // Arrange
         _sut.Rules = () =>
@@ -223,13 +223,13 @@ public sealed class PermissionEngineMcpTests
         var decision = Evaluate(Tool("files", "read"));
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 
     private static McpTool Tool(string server, string name, bool? readOnly = null, bool? destructive = null)
     {
         var info = new McpToolInfo(name, "A tool.", """{"type":"object","properties":{}}""", readOnly, destructive);
-        return new McpTool(McpToolNames.Build(server, name, new HashSet<string>()), server, info, Substitute.For<IMcpConnection>());
+        return new McpTool(McpToolNames.Build(server, name, new HashSet<string>()), server, info, IMcpConnection.Mock().Object);
     }
 
     private PermissionDecision Evaluate(ITool tool)

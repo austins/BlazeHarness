@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Core.Tests.Integration.Providers;
 
-public sealed class ProviderServiceTests : IDisposable
+internal sealed class ProviderServiceTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-providers-");
     private readonly JsonFileStore<AppConfig> _config;
@@ -30,218 +30,221 @@ public sealed class ProviderServiceTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task SaveAsync_NewProvider_StoresConfigAndKey_AndBecomesDefault()
+    [Test]
+    public async Task SaveAsync_NewProvider_StoresConfigAndKey_AndBecomesDefault(CancellationToken cancellationToken)
     {
         // Arrange
         var provider = Provider("ds", "m1");
 
         // Act
-        var issues = await _sut.SaveAsync(provider, "sk-1", TestContext.Current.CancellationToken);
+        var issues = await _sut.SaveAsync(provider, "sk-1", cancellationToken);
 
         // Assert
-        issues.Should().BeEmpty();
-        _sut.Configured.Should().ContainSingle(p => p.Id == "ds");
-        _sut.Config.DefaultProviderId.Should().Be("ds");
-        (await _secrets.GetAsync("provider:ds", TestContext.Current.CancellationToken)).Should().Be("sk-1");
-        (await File.ReadAllTextAsync(Path.Combine(_temp.Root, "config.json"), TestContext.Current.CancellationToken)).Should().NotContain("sk-1");
+        await Assert.That(issues).IsEmpty();
+        await Assert.That(_sut.Configured.Where(p => p.Id == "ds")).HasSingleItem();
+        await Assert.That(_sut.Config.DefaultProviderId).IsEqualTo("ds");
+        await Assert.That(await _secrets.GetAsync("provider:ds", cancellationToken)).IsEqualTo("sk-1");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(_temp.Root, "config.json"), cancellationToken)).DoesNotContain("sk-1");
     }
 
-    [Fact]
-    public async Task SaveAsync_NewProviderWithoutKey_SavesWithoutStoringKey()
+    [Test]
+    public async Task SaveAsync_NewProviderWithoutKey_SavesWithoutStoringKey(CancellationToken cancellationToken)
     {
         // Arrange
         var provider = Provider("local", "m1");
 
         // Act
-        var issues = await _sut.SaveAsync(provider, null, TestContext.Current.CancellationToken);
+        var issues = await _sut.SaveAsync(provider, null, cancellationToken);
 
         // Assert
-        issues.Should().BeEmpty();
-        _sut.Configured.Should().ContainSingle(p => p.Id == "local");
-        (await _sut.HasKeyAsync(provider, TestContext.Current.CancellationToken)).Should().BeFalse();
+        await Assert.That(issues).IsEmpty();
+        await Assert.That(_sut.Configured.Where(p => p.Id == "local")).HasSingleItem();
+        await Assert.That(await _sut.HasKeyAsync(provider, cancellationToken)).IsFalse();
     }
 
-    [Fact]
-    public async Task SaveAsync_ExistingProviderWithoutNewKey_KeepsStoredKey()
+    [Test]
+    public async Task SaveAsync_ExistingProviderWithoutNewKey_KeepsStoredKey(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("ds", "m1"), "sk-1", TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m1"), "sk-1", cancellationToken);
 
         // Act
-        await _sut.SaveAsync(Provider("ds", "m1") with { DisplayName = "Renamed" }, null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m1") with { DisplayName = "Renamed" }, null, cancellationToken);
 
         // Assert
-        _sut.Configured.Should().ContainSingle().Which.DisplayName.Should().Be("Renamed");
-        (await _secrets.GetAsync("provider:ds", TestContext.Current.CancellationToken)).Should().Be("sk-1");
+        var entry = await Assert.That(_sut.Configured).HasSingleItem();
+        await Assert.That(entry.DisplayName).IsEqualTo("Renamed");
+        await Assert.That(await _secrets.GetAsync("provider:ds", cancellationToken)).IsEqualTo("sk-1");
     }
 
-    [Fact]
-    public async Task SaveAsync_InvalidProvider_ReturnsIssuesAndSavesNothing()
+    [Test]
+    public async Task SaveAsync_InvalidProvider_ReturnsIssuesAndSavesNothing(CancellationToken cancellationToken)
     {
         // Act
-        var issues = await _sut.SaveAsync(Provider("ds", "m1") with { BaseUrl = new Uri("nope", UriKind.Relative) }, "sk-1", TestContext.Current.CancellationToken);
+        var issues = await _sut.SaveAsync(Provider("ds", "m1") with { BaseUrl = new Uri("nope", UriKind.Relative) }, "sk-1", cancellationToken);
 
         // Assert
-        issues.Should().NotBeEmpty();
-        _sut.Configured.Should().BeEmpty();
-        (await _secrets.GetAsync("provider:ds", TestContext.Current.CancellationToken)).Should().BeNull();
+        await Assert.That(issues).IsNotEmpty();
+        await Assert.That(_sut.Configured).IsEmpty();
+        await Assert.That(await _secrets.GetAsync("provider:ds", cancellationToken)).IsNull();
     }
 
-    [Fact]
-    public async Task SaveAsync_DefaultProviderLosesItsDefaultModel_PicksItsFirstModel()
+    [Test]
+    public async Task SaveAsync_DefaultProviderLosesItsDefaultModel_PicksItsFirstModel(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("ds", "m1"), null, TestContext.Current.CancellationToken);
-        await _sut.SetDefaultAsync("ds", "m1", TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m1"), null, cancellationToken);
+        await _sut.SetDefaultAsync("ds", "m1", cancellationToken);
 
         // Act
-        await _sut.SaveAsync(Provider("ds", "m2"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m2"), null, cancellationToken);
 
         // Assert
-        _sut.Config.DefaultModelId.Should().Be("m2");
+        await Assert.That(_sut.Config.DefaultModelId).IsEqualTo("m2");
     }
 
-    [Fact]
-    public async Task SaveAsync_KeyWithSurroundingWhitespace_StoresItTrimmed()
+    [Test]
+    public async Task SaveAsync_KeyWithSurroundingWhitespace_StoresItTrimmed(CancellationToken cancellationToken)
     {
         // Act
-        await _sut.SaveAsync(Provider("ds", "m1"), " sk-1\n", TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m1"), " sk-1\n", cancellationToken);
 
         // Assert
-        (await _secrets.GetAsync("provider:ds", TestContext.Current.CancellationToken)).Should().Be("sk-1");
+        await Assert.That(await _secrets.GetAsync("provider:ds", cancellationToken)).IsEqualTo("sk-1");
     }
 
-    [Fact]
-    public async Task SaveAsync_RaisesChanged()
+    [Test]
+    public async Task SaveAsync_RaisesChanged(CancellationToken cancellationToken)
     {
         // Arrange
         var raised = 0;
         _sut.Changed += (_, _) => raised++;
 
         // Act
-        await _sut.SaveAsync(Provider("ds", "m1"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("ds", "m1"), null, cancellationToken);
 
         // Assert
-        raised.Should().Be(1);
+        await Assert.That(raised).IsEqualTo(1);
     }
 
-    [Fact]
-    public async Task ClearKeyAsync_DeletesOnlyThatProvidersKey_AndKeepsProvider()
+    [Test]
+    public async Task ClearKeyAsync_DeletesOnlyThatProvidersKey_AndKeepsProvider(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("a", "m1"), "ka", TestContext.Current.CancellationToken);
-        await _sut.SaveAsync(Provider("b", "m2"), "kb", TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("a", "m1"), "ka", cancellationToken);
+        await _sut.SaveAsync(Provider("b", "m2"), "kb", cancellationToken);
 
         // Act
-        await _sut.ClearKeyAsync("a", TestContext.Current.CancellationToken);
+        await _sut.ClearKeyAsync("a", cancellationToken);
 
         // Assert
-        (await _secrets.GetAsync("provider:a", TestContext.Current.CancellationToken)).Should().BeNull();
-        (await _secrets.GetAsync("provider:b", TestContext.Current.CancellationToken)).Should().Be("kb");
-        _sut.Configured.Select(p => p.Id).Should().Equal("a", "b");
+        await Assert.That(await _secrets.GetAsync("provider:a", cancellationToken)).IsNull();
+        await Assert.That(await _secrets.GetAsync("provider:b", cancellationToken)).IsEqualTo("kb");
+        string[] expected = ["a", "b"];
+        await Assert.That(_sut.Configured.Select(p => p.Id)).IsEquivalentTo(expected, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RemoveAsync_DeletesKey_AndMovesDefaultToRemainingProvider()
+    [Test]
+    public async Task RemoveAsync_DeletesKey_AndMovesDefaultToRemainingProvider(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("a", "m1"), "ka", TestContext.Current.CancellationToken);
-        await _sut.SaveAsync(Provider("b", "m2"), "kb", TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("a", "m1"), "ka", cancellationToken);
+        await _sut.SaveAsync(Provider("b", "m2"), "kb", cancellationToken);
 
         // Act
-        await _sut.RemoveAsync("a", TestContext.Current.CancellationToken);
+        await _sut.RemoveAsync("a", cancellationToken);
 
         // Assert
-        _sut.Configured.Select(p => p.Id).Should().Equal("b");
-        _sut.Config.DefaultProviderId.Should().Be("b");
-        _sut.Config.DefaultModelId.Should().Be("m2");
-        (await _secrets.GetAsync("provider:a", TestContext.Current.CancellationToken)).Should().BeNull();
-        (await _secrets.GetAsync("provider:b", TestContext.Current.CancellationToken)).Should().Be("kb");
+        string[] expected = ["b"];
+        await Assert.That(_sut.Configured.Select(p => p.Id)).IsEquivalentTo(expected);
+        await Assert.That(_sut.Config.DefaultProviderId).IsEqualTo("b");
+        await Assert.That(_sut.Config.DefaultModelId).IsEqualTo("m2");
+        await Assert.That(await _secrets.GetAsync("provider:a", cancellationToken)).IsNull();
+        await Assert.That(await _secrets.GetAsync("provider:b", cancellationToken)).IsEqualTo("kb");
     }
 
-    [Fact]
-    public async Task RemoveAsync_LastProvider_ClearsDefaults()
+    [Test]
+    public async Task RemoveAsync_LastProvider_ClearsDefaults(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("a", "m1"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("a", "m1"), null, cancellationToken);
 
         // Act
-        await _sut.RemoveAsync("a", TestContext.Current.CancellationToken);
+        await _sut.RemoveAsync("a", cancellationToken);
 
         // Assert
-        _sut.Config.DefaultProviderId.Should().BeNull();
-        _sut.Config.DefaultModelId.Should().BeNull();
+        await Assert.That(_sut.Config.DefaultProviderId).IsNull();
+        await Assert.That(_sut.Config.DefaultModelId).IsNull();
     }
 
-    [Fact]
-    public async Task SetDefaultAsync_UnknownModel_ReturnsFalse()
+    [Test]
+    public async Task SetDefaultAsync_UnknownModel_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("a", "m1"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("a", "m1"), null, cancellationToken);
 
         // Act
-        var saved = await _sut.SetDefaultAsync("a", "nope", TestContext.Current.CancellationToken);
+        var saved = await _sut.SetDefaultAsync("a", "nope", cancellationToken);
 
         // Assert
-        saved.Should().BeFalse();
+        await Assert.That(saved).IsFalse();
     }
 
-    [Fact]
-    public async Task SetDefaultAsync_KnownModel_Saves()
+    [Test]
+    public async Task SetDefaultAsync_KnownModel_Saves(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("a", "m1", "m2"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("a", "m1", "m2"), null, cancellationToken);
 
         // Act
-        var saved = await _sut.SetDefaultAsync("a", "m2", TestContext.Current.CancellationToken);
+        var saved = await _sut.SetDefaultAsync("a", "m2", cancellationToken);
 
         // Assert
-        saved.Should().BeTrue();
-        _sut.Config.DefaultModelId.Should().Be("m2");
+        await Assert.That(saved).IsTrue();
+        await Assert.That(_sut.Config.DefaultModelId).IsEqualTo("m2");
     }
 
-    [Fact]
-    public async Task HasKeyAsync_ReflectsStoredKey()
+    [Test]
+    public async Task HasKeyAsync_ReflectsStoredKey(CancellationToken cancellationToken)
     {
         // Arrange
         var provider = Provider("a", "m1");
-        await _sut.SaveAsync(provider, null, TestContext.Current.CancellationToken);
-        var before = await _sut.HasKeyAsync(provider, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(provider, null, cancellationToken);
+        var before = await _sut.HasKeyAsync(provider, cancellationToken);
 
         // Act
-        await _sut.SaveAsync(provider, "k", TestContext.Current.CancellationToken);
-        var after = await _sut.HasKeyAsync(provider, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(provider, "k", cancellationToken);
+        var after = await _sut.HasKeyAsync(provider, cancellationToken);
 
         // Assert
-        before.Should().BeFalse();
-        after.Should().BeTrue();
+        await Assert.That(before).IsFalse();
+        await Assert.That(after).IsTrue();
     }
 
-    [Theory]
-    [InlineData("MyProvider", "myprovider")]
-    [InlineData("  My Local  LLM! ", "my-local-llm")]
-    [InlineData("!!!", "provider")]
-    public void NewId_Slugifies(string name, string expected)
+    [Test]
+    [Arguments("MyProvider", "myprovider")]
+    [Arguments("  My Local  LLM! ", "my-local-llm")]
+    [Arguments("!!!", "provider")]
+    public async Task NewId_Slugifies(string name, string expected)
     {
         // Act
         var id = _sut.NewId(name);
 
         // Assert
-        id.Should().Be(expected);
+        await Assert.That(id).IsEqualTo(expected);
     }
 
-    [Fact]
-    public async Task NewId_TakenId_AppendsNumber()
+    [Test]
+    public async Task NewId_TakenId_AppendsNumber(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(Provider("myprovider", "m1"), null, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(Provider("myprovider", "m1"), null, cancellationToken);
 
         // Act
         var id = _sut.NewId("MyProvider");
 
         // Assert
-        id.Should().Be("myprovider-2");
+        await Assert.That(id).IsEqualTo("myprovider-2");
     }
 
     private static ProviderConfig Provider(string id, params string[] models)

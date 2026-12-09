@@ -12,7 +12,6 @@ env:
   NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
   # One browser folder on every OS, so the cache step has a single path.
   PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
-  SANDBOX_TESTS: BlazeHarness.Core.Tests.Integration.Sandbox.MxcShellSandboxTests
 
 jobs:
   test:
@@ -58,16 +57,13 @@ jobs:
           # The Core project declares the PuppeteerSharp version, which decides the Chrome build.
           key: ${{ runner.os }}-puppeteer-${{ hashFiles('src/BlazeHarness.Core/BlazeHarness.Core.csproj') }}
       - if: matrix.part == 'sandbox'
-        run: dotnet test --no-restore -c Release --project tests/BlazeHarness.Core.Tests.Integration --results-directory ./test-results -- --report-xunit-ctrf --filter-class ${{ env.SANDBOX_TESTS }}
+        run: dotnet test --no-restore -c Release --project tests/BlazeHarness.Core.Tests.Integration -- --treenode-filter "/*/*/*/*[Category=Sandbox]"
       - if: matrix.part != 'sandbox'
-        run: dotnet test --no-restore -c Release --results-directory ./test-results -- --report-xunit-ctrf ${{ runner.os == 'Windows' && format('--filter-not-class {0}', env.SANDBOX_TESTS) || '' }}
-      - uses: ctrf-io/github-test-reporter@15e755e3b91ecb55ad8f58428be50691d30d4c41 # v1.5.0
+        run: dotnet test --no-restore -c Release ${{ runner.os == 'Windows' && '-- --treenode-filter "/*/*/*/*[Category!=Sandbox]"' || '' }}
+      # TUnit's GitHub reporter writes the step summary by itself; the HTML reports are kept as an artifact.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          report-path: ./test-results/*.ctrf
-          # Listing every passing test exceeds GitHub's 1 MiB step-summary limit.
-          summary-report: true
-          failed-folded-report: true
-          skipped-report: true
-          upload-artifact: true
-          artifact-name: ctrf-report-${{ runner.os }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+          name: test-report-${{ runner.os }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
+          path: TestResults/
+          if-no-files-found: ignore

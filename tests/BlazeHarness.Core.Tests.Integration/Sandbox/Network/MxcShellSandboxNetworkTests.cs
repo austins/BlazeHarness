@@ -12,7 +12,7 @@ using System.Net.Sockets;
 
 namespace BlazeHarness.Core.Tests.Integration.Sandbox.Network;
 
-public sealed class MxcShellSandboxNetworkTests : IDisposable
+internal sealed class MxcShellSandboxNetworkTests : IDisposable
 {
     private const string SkipReason = "The sandbox isn't available on this computer, or the test uses POSIX shell syntax.";
 
@@ -28,7 +28,8 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_AsksTheGateForTheHostAndExplainsTheRefusal()
     {
         // Arrange
@@ -38,11 +39,12 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         var result = await RunAsync("curl -s -m 20 http://example.com/ ; echo rc=$?", gate);
 
         // Assert
-        gate.Hosts.Should().Contain("example.com");
-        result.Output.Should().Contain("Blocked by the network filter").And.Contain("example.com");
+        await Assert.That(gate.GetHosts()).Contains("example.com");
+        await Assert.That(result.Output).Contains("Blocked by the network filter").And.Contains("example.com");
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_RefusesAConnectionThatSkipsTheProxy()
     {
         // Arrange
@@ -52,11 +54,12 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         var result = await RunAsync("curl -s --noproxy '*' -m 5 http://1.1.1.1/ ; echo rc=$?", gate);
 
         // Assert
-        result.Output.Should().MatchRegex("rc=(28|7)");
-        gate.Hosts.Should().BeEmpty();
+        await Assert.That(result.Output).Matches("rc=(28|7)");
+        await Assert.That(gate.GetHosts()).IsEmpty();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(IsAvailableOnPosix))]
+    [Test]
+    [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_RefusesADirectConnectionToHostLoopback()
     {
         // Arrange
@@ -69,12 +72,13 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         var result = await RunAsync(string.Create(CultureInfo.InvariantCulture, $"curl -s --noproxy '*' -m 2 http://127.0.0.1:{port}/ ; echo rc=$?"), gate);
 
         // Assert
-        result.Output.Should().MatchRegex("rc=(28|7)");
-        listener.Pending().Should().BeFalse();
-        gate.Hosts.Should().BeEmpty();
+        await Assert.That(result.Output).Matches("rc=(28|7)");
+        await Assert.That(listener.Pending()).IsFalse();
+        await Assert.That(gate.GetHosts()).IsEmpty();
     }
 
-    [Fact(Skip = "Needs Linux with the sandbox's private network namespace.", SkipUnless = nameof(IsAvailableOnLinux))]
+    [Test]
+    [SkipUnless("Needs Linux with the sandbox's private network namespace.", nameof(IsAvailableOnLinux))]
     public async Task Run_WithGate_StillReachesAServerOnItsOwnLoopback()
     {
         // Arrange
@@ -109,9 +113,9 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         var result = await RunAsync(Command, gate);
 
         // Assert
-        result.IsError.Should().BeFalse(result.Output);
-        result.Output.Should().Be("hi\n[exit code 0]");
-        gate.Hosts.Should().BeEmpty();
+        await Assert.That(result.IsError).IsFalse().Because(result.Output);
+        await Assert.That(result.Output).IsEqualTo("hi\n[exit code 0]");
+        await Assert.That(gate.GetHosts()).IsEmpty();
     }
 
     private async Task<BlazeHarness.Core.Tools.ToolResult> RunAsync(string command, INetworkGate gate)
@@ -123,14 +127,17 @@ public sealed class MxcShellSandboxNetworkTests : IDisposable
         return await tool.ExecuteAsync(
             TempRoot.Args(new { command, timeout_seconds = 60 }),
             _root.Context.WithShell(ShellMode.Writable).WithNetwork(gate),
-            TestContext.Current.CancellationToken);
+            TestContext.Current!.Execution.CancellationToken);
     }
 
     private sealed class RefusingGate : INetworkGate
     {
         private readonly ConcurrentQueue<string> _hosts = new();
 
-        public IReadOnlyList<string> Hosts => [.. _hosts];
+        public IReadOnlyList<string> GetHosts()
+        {
+            return [.. _hosts];
+        }
 
         public IReadOnlyList<string> GetRefusals()
         {

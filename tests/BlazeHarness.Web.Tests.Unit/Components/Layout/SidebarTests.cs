@@ -1,14 +1,13 @@
 using BlazeHarness.Core.Chats;
 using BlazeHarness.Core.Folders;
 using BlazeHarness.Web.Components.Layout;
-using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Components.Layout;
 
-public sealed class SidebarTests
+internal sealed class SidebarTests
 {
-    [Fact]
-    public void SortFolders_ByName_OrdersAlphabeticallyIgnoringCase()
+    [Test]
+    public async Task SortFolders_ByName_OrdersAlphabeticallyIgnoringCase()
     {
         // Arrange
         var t1 = new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero);
@@ -24,11 +23,11 @@ public sealed class SidebarTests
         var sorted = Sidebar.SortFolders(folders, inFolder, ChatSortOrder.Name);
 
         // Assert
-        sorted.Select(f => f.Name).Should().Equal("Alpha", "beta", "zeta");
+        await Assert.That(sorted.Select(f => f.Name)).IsEquivalentTo(["Alpha", "beta", "zeta"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void SortFolders_ByUpdated_UsesNewestChatOrLastOpened()
+    [Test]
+    public async Task SortFolders_ByUpdated_UsesNewestChatOrLastOpened()
     {
         // Arrange
         var t1 = new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero);
@@ -49,6 +48,6 @@ public sealed class SidebarTests
         var sorted = Sidebar.SortFolders(folders, inFolder, ChatSortOrder.Updated);
 
         // Assert
-        sorted.Select(f => f.Name).Should().Equal("Alpha", "Beta", "Gamma");
+        await Assert.That(sorted.Select(f => f.Name)).IsEquivalentTo(["Alpha", "Beta", "Gamma"], CollectionOrdering.Matching);
     }
 }

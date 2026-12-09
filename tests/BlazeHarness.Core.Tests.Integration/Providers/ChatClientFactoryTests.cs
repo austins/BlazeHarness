@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Integration.Providers;
 
-public sealed class ChatClientFactoryTests
+internal sealed class ChatClientFactoryTests
 {
     private const string Chunk1 =
         """{"id":"1","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"role":"assistant","reasoning_content":"thinking..."},"finish_reason":null}]}""";
@@ -23,8 +23,8 @@ public sealed class ChatClientFactoryTests
     private const string UsageChunk =
         """{"id":"1","object":"chat.completion.chunk","model":"m","choices":[],"usage":{"prompt_tokens":120,"completion_tokens":7,"total_tokens":127,"prompt_tokens_details":{"cached_tokens":100}}}""";
 
-    [Fact]
-    public async Task Streaming_ReasoningToolCallsAndUsage_AreAllReachable()
+    [Test]
+    public async Task Streaming_ReasoningToolCallsAndUsage_AreAllReachable(CancellationToken cancellationToken)
     {
         // Arrange
         using var server = new FakeOpenAiServer([Chunk1, Chunk2, Chunk3, Chunk4, UsageChunk]);
@@ -38,25 +38,25 @@ public sealed class ChatClientFactoryTests
         await foreach (var update in client.GetStreamingResponseAsync(
                            [new ChatMessage(ChatRole.User, "hi")],
                            options,
-                           TestContext.Current.CancellationToken))
+                           cancellationToken))
         {
             updates.Add(update);
         }
 
         // Assert
-        updates.SelectMany(u => u.Contents).OfType<TextContent>().Select(c => c.Text).Should().Contain("Hello");
-        updates.SelectMany(u => u.Contents).OfType<FunctionCallContent>().Should().ContainSingle(c => c.Name == "read_file");
+        await Assert.That(updates.SelectMany(u => u.Contents).OfType<TextContent>().Select(c => c.Text)).Contains("Hello");
+        await Assert.That(updates.SelectMany(u => u.Contents).OfType<FunctionCallContent>().Where(c => c.Name == "read_file")).HasSingleItem();
 
         var usage = updates.SelectMany(u => u.Contents).OfType<UsageContent>().Single().Details;
-        usage.InputTokenCount.Should().Be(120);
-        usage.CachedInputTokenCount.Should().Be(100);
+        await Assert.That(usage.InputTokenCount).IsEqualTo(120);
+        await Assert.That(usage.CachedInputTokenCount).IsEqualTo(100);
 
         var reasoning = updates.SelectMany(u => u.Contents).OfType<TextReasoningContent>().Select(c => c.Text);
-        reasoning.Should().Contain("thinking...");
+        await Assert.That(reasoning).Contains("thinking...");
     }
 
-    [Fact]
-    public async Task Streaming_StoppedAtTheOutputLimit_ReportsAFinishReasonOfLength()
+    [Test]
+    public async Task Streaming_StoppedAtTheOutputLimit_ReportsAFinishReasonOfLength(CancellationToken cancellationToken)
     {
         // Arrange
         const string cutOff = """{"id":"1","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{},"finish_reason":"length"}]}""";
@@ -67,17 +67,17 @@ public sealed class ChatClientFactoryTests
 
         // Act
         var updates = new List<ChatResponseUpdate>();
-        await foreach (var update in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")], null, TestContext.Current.CancellationToken))
+        await foreach (var update in client.GetStreamingResponseAsync([new ChatMessage(ChatRole.User, "hi")], null, cancellationToken))
         {
             updates.Add(update);
         }
 
         // Assert
-        updates.Select(u => u.FinishReason).Should().Contain(ChatFinishReason.Length);
+        await Assert.That(updates.Select(u => u.FinishReason)).Contains(ChatFinishReason.Length);
     }
 
-    [Fact]
-    public async Task Request_SamplingAndThinking_AreSerializedAsConfigured()
+    [Test]
+    public async Task Request_SamplingAndThinking_AreSerializedAsConfigured(CancellationToken cancellationToken)
     {
         // Arrange
         using var server = new FakeOpenAiServer([Chunk2, UsageChunk]);
@@ -91,26 +91,26 @@ public sealed class ChatClientFactoryTests
         await foreach (var unused in client.GetStreamingResponseAsync(
                            [new ChatMessage(ChatRole.User, "hi")],
                            options,
-                           TestContext.Current.CancellationToken))
+                           cancellationToken))
         {
             count++;
         }
 
-        count.Should().BeGreaterThan(0);
+        await Assert.That(count).IsGreaterThan(0);
 
         // Assert
-        TestContext.Current.TestOutputHelper?.WriteLine(server.RequestBodies.Single());
+        TestContext.Current!.Output.WriteLine(server.RequestBodies.Single());
         using var body = JsonDocument.Parse(server.RequestBodies.Single());
         var root = body.RootElement;
-        root.GetProperty("temperature").GetDouble().Should().Be(0.7);
-        root.GetProperty("top_k").GetInt32().Should().Be(20);
-        root.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean().Should().BeFalse();
-        root.GetProperty("max_tokens").GetInt32().Should().Be(1024);
-        root.GetProperty("stream_options").GetProperty("include_usage").GetBoolean().Should().BeTrue();
+        await Assert.That(root.GetProperty("temperature").GetDouble()).IsEqualTo(0.7);
+        await Assert.That(root.GetProperty("top_k").GetInt32()).IsEqualTo(20);
+        await Assert.That(root.GetProperty("chat_template_kwargs").GetProperty("enable_thinking").GetBoolean()).IsFalse();
+        await Assert.That(root.GetProperty("max_tokens").GetInt32()).IsEqualTo(1024);
+        await Assert.That(root.GetProperty("stream_options").GetProperty("include_usage").GetBoolean()).IsTrue();
     }
 
-    [Fact]
-    public async Task Request_EarlierThinking_IsSentBackAsReasoningContent()
+    [Test]
+    public async Task Request_EarlierThinking_IsSentBackAsReasoningContent(CancellationToken cancellationToken)
     {
         // Arrange
         using var server = new FakeOpenAiServer([Chunk2]);
@@ -127,23 +127,23 @@ public sealed class ChatClientFactoryTests
         ];
 
         // Act
-        await client.GetStreamingResponseAsync(history, ChatClientFactory.BuildOptions(provider, model, null), TestContext.Current.CancellationToken)
-            .ToChatResponseAsync(TestContext.Current.CancellationToken);
+        await client.GetStreamingResponseAsync(history, ChatClientFactory.BuildOptions(provider, model, null), cancellationToken)
+            .ToChatResponseAsync(cancellationToken);
 
         // Assert
         using var body = JsonDocument.Parse(server.RequestBodies.Single());
         var messages = body.RootElement.GetProperty("messages");
-        messages[1].GetProperty("reasoning_content").GetString().Should().Be("old thought");
-        messages[1].GetProperty("content").ToString().Should().Contain("answer");
-        messages[3].GetProperty("reasoning_content").GetString().Should().Be("plan");
+        await Assert.That(messages[1].GetProperty("reasoning_content").GetString()).IsEqualTo("old thought");
+        await Assert.That(messages[1].GetProperty("content").ToString()).Contains("answer");
+        await Assert.That(messages[3].GetProperty("reasoning_content").GetString()).IsEqualTo("plan");
         var call = messages[3].GetProperty("tool_calls")[0];
-        call.GetProperty("id").GetString().Should().Be("call_1");
+        await Assert.That(call.GetProperty("id").GetString()).IsEqualTo("call_1");
         using var arguments = JsonDocument.Parse(call.GetProperty("function").GetProperty("arguments").GetString()!);
-        arguments.RootElement.GetProperty("path").GetString().Should().Be("a");
+        await Assert.That(arguments.RootElement.GetProperty("path").GetString()).IsEqualTo("a");
     }
 
-    [Fact]
-    public async Task Request_StreamUsageDisabled_OmitsStreamOptions()
+    [Test]
+    public async Task Request_StreamUsageDisabled_OmitsStreamOptions(CancellationToken cancellationToken)
     {
         // Arrange
         using var server = new FakeOpenAiServer([Chunk2]);
@@ -156,15 +156,15 @@ public sealed class ChatClientFactoryTests
         await client.GetStreamingResponseAsync(
                 [new ChatMessage(ChatRole.User, "hi")],
                 ChatClientFactory.BuildOptions(provider, model, null),
-                TestContext.Current.CancellationToken)
-            .ToChatResponseAsync(TestContext.Current.CancellationToken);
+                cancellationToken)
+            .ToChatResponseAsync(cancellationToken);
 
         // Assert
-        server.RequestBodies.Single().Should().NotContain("stream_options");
+        await Assert.That(server.RequestBodies.Single()).DoesNotContain("stream_options");
     }
 
-    [Fact]
-    public async Task Request_TransientFailure_IsRetried()
+    [Test]
+    public async Task Request_TransientFailure_IsRetried(CancellationToken cancellationToken)
     {
         // Arrange
         using var server = new FakeOpenAiServer(
@@ -178,12 +178,12 @@ public sealed class ChatClientFactoryTests
         var response = await client.GetStreamingResponseAsync(
                 [new ChatMessage(ChatRole.User, "hi")],
                 ChatClientFactory.BuildOptions(provider, model, null),
-                TestContext.Current.CancellationToken)
-            .ToChatResponseAsync(TestContext.Current.CancellationToken);
+                cancellationToken)
+            .ToChatResponseAsync(cancellationToken);
 
         // Assert
-        server.RequestCount.Should().Be(2);
-        response.Text.Should().Contain("Hello");
+        await Assert.That(server.RequestCount).IsEqualTo(2);
+        await Assert.That(response.Text).Contains("Hello");
     }
 
     private static (ProviderConfig Provider, ModelConfig Model) CreateProvider(Uri baseUrl)

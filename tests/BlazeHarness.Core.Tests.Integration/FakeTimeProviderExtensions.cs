@@ -26,7 +26,7 @@ internal static class FakeTimeProviderExtensions
             ArgumentNullException.ThrowIfNull(time);
             ArgumentNullException.ThrowIfNull(task);
 
-            var ct = TestContext.Current.CancellationToken;
+            var ct = TestContext.Current!.Execution.CancellationToken;
             var elapsed = Stopwatch.StartNew();
             while (!task.IsCompleted)
             {

@@ -6,7 +6,7 @@ using System.Runtime.Versioning;
 namespace BlazeHarness.Core.Tests.Integration.Secrets;
 
 [SupportedOSPlatform("windows")]
-public sealed class DpapiSecretStoreTests : IDisposable
+internal sealed class DpapiSecretStoreTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-dpapi-");
     private readonly DpapiSecretStore? _sut;
@@ -27,21 +27,21 @@ public sealed class DpapiSecretStoreTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact(Skip = "DPAPI exists only on Windows.", SkipWhen = nameof(IsNotWindows))]
-    public async Task SetAsync_Value_IsEncryptedOnDiskAndRoundTrips()
+    [Test]
+    [SkipWhen("DPAPI exists only on Windows.", nameof(IsNotWindows))]
+    public async Task SetAsync_Value_IsEncryptedOnDiskAndRoundTrips(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var path = Path.Combine(_temp.Root, "secrets.json");
 
         // Act
-        await _sut!.SetAsync("k", "hunter2", ct);
-        var value = await _sut.GetAsync("k", ct);
+        await _sut!.SetAsync("k", "hunter2", cancellationToken);
+        var value = await _sut.GetAsync("k", cancellationToken);
 
         // Assert
-        value.Should().Be("hunter2");
-        (await File.ReadAllTextAsync(path, ct)).Should().NotContain("hunter2");
-        _sut.IsSecure.Should().BeTrue();
-        new FileInfo(path).ShouldBeOwnerOnly();
+        await Assert.That(value).IsEqualTo("hunter2");
+        await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).DoesNotContain("hunter2");
+        await Assert.That(_sut.IsSecure).IsTrue();
+        await new FileInfo(path).ShouldBeOwnerOnly();
     }
 }

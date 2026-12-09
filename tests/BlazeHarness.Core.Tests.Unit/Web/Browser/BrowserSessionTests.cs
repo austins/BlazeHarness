@@ -3,35 +3,43 @@ using PuppeteerSharp;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Browser;
 
-public sealed class BrowserSessionTests
+internal sealed class BrowserSessionTests : IDisposable
 {
     private static readonly Uri Page = new("https://example.com/");
     private static readonly TimeSpan MaxAge = TimeSpan.FromSeconds(1);
     private readonly DateTimeOffset _start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+    private readonly Mock<IBrowserContext> _context = IBrowserContext.Mock();
+    private readonly Mock<IPage> _page = IPage.Mock();
     private readonly BrowserSession _sut;
 
     public BrowserSessionTests()
     {
         _sut = new BrowserSession(
-            Substitute.For<IBrowserContext>(),
-            Substitute.For<IPage>(),
-            Substitute.For<ICDPSession>(),
-            Substitute.For<ICDPSession>(),
+            _context.Object,
+            _page.Object,
+            ICDPSession.Mock().Object,
+            ICDPSession.Mock().Object,
             _start);
     }
 
-    [Fact]
-    public void FreshTitle_NothingRemembered_IsNull()
+    public void Dispose()
+    {
+        _context.Object.Dispose();
+        _page.Object.Dispose();
+    }
+
+    [Test]
+    public async Task FreshTitle_NothingRemembered_IsNull()
     {
         // Act
         var result = _sut.FreshTitle(Page, _start, MaxAge);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public void FreshTitle_SameAddressWithinMaxAge_IsTheRememberedTitle()
+    [Test]
+    public async Task FreshTitle_SameAddressWithinMaxAge_IsTheRememberedTitle()
     {
         // Arrange
         _sut.RememberTitle(Page, "Example", _start);
@@ -40,11 +48,11 @@ public sealed class BrowserSessionTests
         var result = _sut.FreshTitle(Page, _start.AddMilliseconds(500), MaxAge);
 
         // Assert
-        result.Should().Be("Example");
+        await Assert.That(result).IsEqualTo("Example");
     }
 
-    [Fact]
-    public void FreshTitle_OlderThanMaxAge_IsNull()
+    [Test]
+    public async Task FreshTitle_OlderThanMaxAge_IsNull()
     {
         // Arrange
         _sut.RememberTitle(Page, "Example", _start);
@@ -53,11 +61,11 @@ public sealed class BrowserSessionTests
         var result = _sut.FreshTitle(Page, _start.AddSeconds(1), MaxAge);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public void FreshTitle_OtherAddress_IsNull()
+    [Test]
+    public async Task FreshTitle_OtherAddress_IsNull()
     {
         // Arrange
         _sut.RememberTitle(Page, "Example", _start);
@@ -66,11 +74,11 @@ public sealed class BrowserSessionTests
         var result = _sut.FreshTitle(new Uri("https://example.org/"), _start, MaxAge);
 
         // Assert
-        result.Should().BeNull();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public void AddProblem_SurrogatePairOnCutBoundary_DoesNotLeaveUnpairedHighSurrogate()
+    [Test]
+    public async Task AddProblem_SurrogatePairOnCutBoundary_DoesNotLeaveUnpairedHighSurrogate()
     {
         // Arrange
         var text = new string('a', 299) + "😀tail";
@@ -80,7 +88,7 @@ public sealed class BrowserSessionTests
         var problems = _sut.TakeProblems();
 
         // Assert
-        problems.Should().ContainSingle();
-        problems[0].Should().Be(new string('a', 299) + "…");
+        var problem = await Assert.That(problems).HasSingleItem();
+        await Assert.That(problem).IsEqualTo(new string('a', 299) + "…");
     }
 }

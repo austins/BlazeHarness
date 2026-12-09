@@ -4,7 +4,7 @@ using System.Runtime.Versioning;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 
-public sealed class RootedPathTests : IDisposable
+internal sealed class RootedPathTests : IDisposable
 {
     private readonly TempRoot _root = new();
 
@@ -17,46 +17,46 @@ public sealed class RootedPathTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
-    public void TryResolve_RelativePath_ResolvesInsideTheRoot()
+    [Test]
+    public async Task TryResolve_RelativePath_ResolvesInsideTheRoot()
     {
         // Act
         var ok = _root.Context.TryResolve("src/app.cs", out var full, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        full.Should().Be(Path.Combine(_root.Root, "src", "app.cs"));
+        await Assert.That(ok).IsTrue();
+        await Assert.That(full).IsEqualTo(Path.Combine(_root.Root, "src", "app.cs"));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData(".")]
-    public void TryResolve_BlankOrDot_MeansTheRoot(string? input)
+    [Test]
+    [Arguments(null)]
+    [Arguments("")]
+    [Arguments(".")]
+    public async Task TryResolve_BlankOrDot_MeansTheRoot(string? input)
     {
         // Act
         var ok = _root.Context.TryResolve(input, out var full, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        full.Should().Be(_root.Root);
+        await Assert.That(ok).IsTrue();
+        await Assert.That(full).IsEqualTo(_root.Root);
     }
 
-    [Theory]
-    [InlineData("../outside.txt")]
-    [InlineData("a/../../outside.txt")]
-    public void TryResolve_DotDotEscape_IsRefused(string input)
+    [Test]
+    [Arguments("../outside.txt")]
+    [Arguments("a/../../outside.txt")]
+    public async Task TryResolve_DotDotEscape_IsRefused(string input)
     {
         // Act
         var ok = _root.Context.TryResolve(input, out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Contain("outside the working folder");
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).Contains("outside the working folder");
     }
 
-    [Fact]
-    public void TryResolve_AbsolutePathOutside_IsRefused()
+    [Test]
+    public async Task TryResolve_AbsolutePathOutside_IsRefused()
     {
         // Arrange
         var outside = Path.Combine(Path.GetTempPath(), "somewhere-else.txt");
@@ -65,11 +65,11 @@ public sealed class RootedPathTests : IDisposable
         var ok = _root.Context.TryResolve(outside, out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact]
-    public void TryResolve_SiblingFolderWithSamePrefix_IsRefused()
+    [Test]
+    public async Task TryResolve_SiblingFolderWithSamePrefix_IsRefused()
     {
         // Arrange
         var sibling = _root.Root + "-evil";
@@ -78,26 +78,27 @@ public sealed class RootedPathTests : IDisposable
         var ok = _root.Context.TryResolve(sibling, out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact]
-    public void TryResolve_NulCharacter_IsRefused()
+    [Test]
+    public async Task TryResolve_NulCharacter_IsRefused()
     {
         // Act
         var ok = _root.Context.TryResolve("a\0b", out _, out var error);
 
         // Assert
-        ok.Should().BeFalse();
-        error.Should().Contain("not valid");
+        await Assert.That(ok).IsFalse();
+        await Assert.That(error).Contains("not valid");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_SymlinkedFolderLeadingOut_IsRefused()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_SymlinkedFolderLeadingOut_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-outside-");
-        File.WriteAllText(Path.Combine(outside.Root, "secret.txt"), "secret");
+        await File.WriteAllTextAsync(Path.Combine(outside.Root, "secret.txt"), "secret", cancellationToken);
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "link"), outside.Root);
 
         // Act
@@ -106,29 +107,31 @@ public sealed class RootedPathTests : IDisposable
         var missing = _root.Context.TryResolve("link/new.txt", out _, out _);
 
         // Assert
-        folder.Should().BeFalse();
-        file.Should().BeFalse();
-        missing.Should().BeFalse();
+        await Assert.That(folder).IsFalse();
+        await Assert.That(file).IsFalse();
+        await Assert.That(missing).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_SymlinkedFileLeadingOut_IsRefused()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_SymlinkedFileLeadingOut_IsRefused(CancellationToken cancellationToken)
     {
         // Arrange
         using var outside = new TempFolder("bh-outside-");
         var target = Path.Combine(outside.Root, "secret.txt");
-        File.WriteAllText(target, "secret");
+        await File.WriteAllTextAsync(target, "secret", cancellationToken);
         File.CreateSymbolicLink(Path.Combine(_root.Root, "link.txt"), target);
 
         // Act
         var ok = _root.Context.TryResolve("link.txt", out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_SymlinkStayingInside_IsAllowedAndResolved()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_SymlinkStayingInside_IsAllowedAndResolved()
     {
         // Arrange
         _root.Write("real/file.txt", "x");
@@ -138,12 +141,13 @@ public sealed class RootedPathTests : IDisposable
         var ok = _root.Context.TryResolve("alias/file.txt", out var full, out _);
 
         // Assert
-        ok.Should().BeTrue();
-        full.Should().Be(Path.Combine(_root.Root, "real", "file.txt"));
+        await Assert.That(ok).IsTrue();
+        await Assert.That(full).IsEqualTo(Path.Combine(_root.Root, "real", "file.txt"));
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void TryResolve_DanglingSymlink_IsRefused()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task TryResolve_DanglingSymlink_IsRefused()
     {
         // Arrange
         File.CreateSymbolicLink(Path.Combine(_root.Root, "dangling"), Path.Combine(Path.GetTempPath(), "bh-missing-" + Guid.NewGuid().ToString("N")));
@@ -152,39 +156,40 @@ public sealed class RootedPathTests : IDisposable
         var ok = _root.Context.TryResolve("dangling", out _, out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact]
-    public void TryResolve_OutsidePathWhenAllowed_ResolvesIt()
+    [Test]
+    public async Task TryResolve_OutsidePathWhenAllowed_ResolvesIt()
     {
         // Arrange
-        var outside = Path.GetTempPath();
+        using var outside = new TempFolder("bh-outside-");
 
         // Act
-        var refused = _root.Context.TryResolve(outside, out _, out _);
-        var allowed = _root.Context.WithOutsideAllowed().TryResolve(outside, out var full, out _);
+        var refused = _root.Context.TryResolve(outside.Root, out _, out _);
+        var allowed = _root.Context.WithOutsideAllowed().TryResolve(outside.Root, out var full, out _);
 
         // Assert
-        refused.Should().BeFalse();
-        allowed.Should().BeTrue();
-        full.TrimEnd(Path.DirectorySeparatorChar).Should().Be(RootedPath.CanonicalRoot(outside));
+        await Assert.That(refused).IsFalse();
+        await Assert.That(allowed).IsTrue();
+        await Assert.That(full.TrimEnd(Path.DirectorySeparatorChar)).IsEqualTo(RootedPath.CanonicalRoot(outside.Root));
     }
 
-    [Fact]
-    public void TryLocate_PathOutsideTheRoot_ReturnsItsRealPath()
+    [Test]
+    public async Task TryLocate_PathOutsideTheRoot_ReturnsItsRealPath()
     {
         // Act
         var ok = RootedPath.TryLocate(_root.Root, "../elsewhere/a.txt", out var full);
 
         // Assert
-        ok.Should().BeTrue();
-        full.Should().Be(Path.Combine(Path.GetDirectoryName(_root.Root)!, "elsewhere", "a.txt"));
+        await Assert.That(ok).IsTrue();
+        await Assert.That(full).IsEqualTo(Path.Combine(Path.GetDirectoryName(_root.Root)!, "elsewhere", "a.txt"));
     }
 
-    [Fact(Skip = "Needs a Unix account that is not root.", SkipWhen = nameof(CannotDenyAccess))]
+    [Test]
+    [SkipWhen("Needs a Unix account that is not root.", nameof(CannotDenyAccess))]
     [UnsupportedOSPlatform("windows")]
-    public void TryLocate_FolderThatCannotBeSearched_DoesNotThrow()
+    public async Task TryLocate_FolderThatCannotBeSearched_DoesNotThrow()
     {
         // Arrange
         var locked = Path.Combine(_root.Root, "locked");
@@ -197,7 +202,7 @@ public sealed class RootedPathTests : IDisposable
             var act = () => RootedPath.TryLocate(_root.Root, "locked/inner/a.txt", out _);
 
             // Assert
-            act.Should().NotThrow();
+            await Assert.That(act).ThrowsNothing();
         }
         finally
         {
@@ -205,23 +210,23 @@ public sealed class RootedPathTests : IDisposable
         }
     }
 
-    [Fact]
-    public void TryLocate_InvalidPath_ReturnsFalse()
+    [Test]
+    public async Task TryLocate_InvalidPath_ReturnsFalse()
     {
         // Act
         var ok = RootedPath.TryLocate(_root.Root, "a\0b", out _);
 
         // Assert
-        ok.Should().BeFalse();
+        await Assert.That(ok).IsFalse();
     }
 
-    [Fact]
-    public void Relative_Path_UsesForwardSlashes()
+    [Test]
+    public async Task Relative_Path_UsesForwardSlashes()
     {
         // Act
         var result = _root.Context.Relative(Path.Combine(_root.Root, "a", "b.txt"));
 
         // Assert
-        result.Should().Be("a/b.txt");
+        await Assert.That(result).IsEqualTo("a/b.txt");
     }
 }

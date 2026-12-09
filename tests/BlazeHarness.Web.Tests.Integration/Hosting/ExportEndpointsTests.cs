@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Web.Tests.Integration.Hosting;
 
-public sealed class ExportEndpointsTests : IDisposable
+internal sealed class ExportEndpointsTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-export-endpoint-");
     private readonly ChatStore _store;
@@ -21,62 +21,63 @@ public sealed class ExportEndpointsTests : IDisposable
         _service = new ChatService(_store, (_, _) => throw new NotSupportedException(), NullLoggerFactory.Instance, TimeProvider.System);
     }
 
-    [Theory]
-    [InlineData("json", "application/json; charset=utf-8", ".json")]
-    [InlineData("md", "text/markdown; charset=utf-8", ".md")]
-    [InlineData(null, "text/markdown; charset=utf-8", ".md")]
-    [InlineData("anything-else", "text/markdown; charset=utf-8", ".md")]
-    public async Task ServeAsync_KnownChat_SendsTheFormatAsADownloadThatCannotBeSniffed(string? format, string contentType, string extension)
+    [Test]
+    [Arguments("json", "application/json; charset=utf-8", ".json")]
+    [Arguments("md", "text/markdown; charset=utf-8", ".md")]
+    [Arguments(null, "text/markdown; charset=utf-8", ".md")]
+    [Arguments("anything-else", "text/markdown; charset=utf-8", ".md")]
+    public async Task ServeAsync_KnownChat_SendsTheFormatAsADownloadThatCannotBeSniffed(string? format, string contentType, string extension, CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _service.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await _service.CreateAsync(cancellationToken: cancellationToken);
         var context = new DefaultHttpContext();
 
         // Act
-        var result = await ExportEndpoints.ServeAsync(info.Id, format, _service, context, TestContext.Current.CancellationToken);
+        var result = await ExportEndpoints.ServeAsync(info.Id, format, _service, context, cancellationToken);
 
         // Assert
-        var file = result.Should().BeOfType<FileContentHttpResult>().Subject;
-        file.ContentType.Should().Be(contentType);
-        file.FileDownloadName.Should().EndWith(extension);
-        file.FileContents.Length.Should().BePositive();
-        context.Response.Headers.XContentTypeOptions.ToString().Should().Be("nosniff");
+        await Assert.That(result).IsTypeOf<FileContentHttpResult>();
+        var file = (FileContentHttpResult)result;
+        await Assert.That(file.ContentType).IsEqualTo(contentType);
+        await Assert.That(file.FileDownloadName).EndsWith(extension);
+        await Assert.That(file.FileContents.Length).IsPositive();
+        await Assert.That(context.Response.Headers.XContentTypeOptions.ToString()).IsEqualTo("nosniff");
     }
 
-    [Fact]
-    public async Task ServeAsync_UnknownChat_IsNotFoundAndSetsNoDownloadHeaders()
+    [Test]
+    public async Task ServeAsync_UnknownChat_IsNotFoundAndSetsNoDownloadHeaders(CancellationToken cancellationToken)
     {
         // Arrange
         var context = new DefaultHttpContext();
 
         // Act
-        var result = await ExportEndpoints.ServeAsync("nope", "json", _service, context, TestContext.Current.CancellationToken);
+        var result = await ExportEndpoints.ServeAsync("nope", "json", _service, context, cancellationToken);
 
         // Assert
-        result.Should().BeOfType<NotFound>();
-        context.Response.Headers.XContentTypeOptions.ToString().Should().BeEmpty();
+        await Assert.That(result).IsTypeOf<NotFound>();
+        await Assert.That(context.Response.Headers.XContentTypeOptions.ToString()).IsEmpty();
     }
 
-    [Theory]
-    [InlineData(ExportFormat.Json, "api/chats/abc/export?format=json")]
-    [InlineData(ExportFormat.Markdown, "api/chats/abc/export?format=md")]
-    public void AddressOf_Format_ProducesARelativeLinkTheRouteAccepts(ExportFormat format, string expected)
+    [Test]
+    [Arguments(ExportFormat.Json, "api/chats/abc/export?format=json")]
+    [Arguments(ExportFormat.Markdown, "api/chats/abc/export?format=md")]
+    public async Task AddressOf_Format_ProducesARelativeLinkTheRouteAccepts(ExportFormat format, string expected)
     {
         // Act
         var address = ExportEndpoints.AddressOf("abc", format);
 
         // Assert
-        address.Should().Be(expected);
+        await Assert.That(address).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void AddressOf_IdWithSpecialCharacters_IsEscaped()
+    [Test]
+    public async Task AddressOf_IdWithSpecialCharacters_IsEscaped()
     {
         // Act
         var address = ExportEndpoints.AddressOf("a/b?c", ExportFormat.Json);
 
         // Assert
-        address.Should().Be("api/chats/a%2Fb%3Fc/export?format=json");
+        await Assert.That(address).IsEqualTo("api/chats/a%2Fb%3Fc/export?format=json");
     }
 
     public void Dispose()

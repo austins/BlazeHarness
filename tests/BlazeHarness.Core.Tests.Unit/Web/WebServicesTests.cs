@@ -1,24 +1,24 @@
 using BlazeHarness.Core.Tools.Web;
 using BlazeHarness.Core.Web;
 using BlazeHarness.Core.Web.Browser;
-using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Unit.Web;
 
-public sealed class WebServicesTests : IDisposable
+internal sealed class WebServicesTests : IDisposable
 {
-    private readonly IBrowserEngine _engine = Substitute.For<IBrowserEngine>();
+    private readonly Mock<IBrowserEngine> _engine = IBrowserEngine.Mock();
     private readonly HttpClient _client = new();
-    private WebSettings _settings = new();
+    private readonly Mock<ILoggerFactory> _loggers = ILoggerFactory.Mock();
 
     public void Dispose()
     {
         _client.Dispose();
-        _engine.Dispose();
+        _loggers.Object.Dispose();
+        _engine.Object.Dispose();
     }
 
-    [Fact]
-    public void ToolsFor_Defaults_IncludesBrowserTools()
+    [Test]
+    public async Task ToolsFor_Defaults_IncludesBrowserTools()
     {
         // Arrange
         using var sut = Create();
@@ -27,25 +27,24 @@ public sealed class WebServicesTests : IDisposable
         var names = sut.ToolsFor("c1").Select(t => t.Name).ToList();
 
         // Assert
-        names.Should().Equal("web_search", "web_fetch", BrowserNavigateTool.ToolName, BrowserSnapshotTool.ToolName, BrowserClickTool.ToolName, BrowserTypeTool.ToolName, BrowserScrollTool.ToolName, BrowserWaitTool.ToolName, BrowserScreenshotTool.ToolName, BrowserDownloadTool.ToolName);
+        await Assert.That(names).IsEquivalentTo(new[] { "web_search", "web_fetch", BrowserNavigateTool.ToolName, BrowserSnapshotTool.ToolName, BrowserClickTool.ToolName, BrowserTypeTool.ToolName, BrowserScrollTool.ToolName, BrowserWaitTool.ToolName, BrowserScreenshotTool.ToolName, BrowserDownloadTool.ToolName });
     }
 
-    [Fact]
-    public void ToolsFor_BrowserOff_LeavesBrowserToolsOut()
+    [Test]
+    public async Task ToolsFor_BrowserOff_LeavesBrowserToolsOut()
     {
         // Arrange
-        _settings = new WebSettings { BrowserEnabled = false };
-        using var sut = Create();
+        using var sut = Create(new WebSettings { BrowserEnabled = false });
 
         // Act
         var names = sut.ToolsFor("c1").Select(t => t.Name).ToList();
 
         // Assert
-        names.Should().Equal("web_search", "web_fetch");
+        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"]);
     }
 
-    [Fact]
-    public void ToolsFor_BrowserNotAllowed_LeavesBrowserToolsOut()
+    [Test]
+    public async Task ToolsFor_BrowserNotAllowed_LeavesBrowserToolsOut()
     {
         // Arrange
         using var sut = Create();
@@ -54,10 +53,10 @@ public sealed class WebServicesTests : IDisposable
         var names = sut.ToolsFor("c1", browserAllowed: false).Select(t => t.Name).ToList();
 
         // Assert
-        names.Should().Equal("web_search", "web_fetch");
+        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"]);
     }
 
-    [Fact]
+    [Test]
     public void CloseBrowser_Chat_ClosesItsBrowserPage()
     {
         // Arrange
@@ -67,10 +66,10 @@ public sealed class WebServicesTests : IDisposable
         sut.CloseBrowser("c1");
 
         // Assert
-        _engine.Received(1).Forget("c1");
+        _engine.Forget("c1").WasCalled(Times.Once);
     }
 
-    [Fact]
+    [Test]
     public void Forget_Chat_ClosesItsBrowserPage()
     {
         // Arrange
@@ -80,24 +79,24 @@ public sealed class WebServicesTests : IDisposable
         sut.Forget("c1");
 
         // Assert
-        _engine.Received(1).Forget("c1");
+        _engine.Forget("c1").WasCalled(Times.Once);
     }
 
-    [Fact]
-    public async Task IsBrowserInstalledAsync_Engine_ReportsItsAnswer()
+    [Test]
+    public async Task IsBrowserInstalledAsync_Engine_ReportsItsAnswer(CancellationToken cancellationToken)
     {
         // Arrange
-        _engine.IsInstalledAsync(Arg.Any<CancellationToken>()).Returns(true);
+        _engine.IsInstalledAsync(Any<CancellationToken>()).Returns(true);
         using var sut = Create();
 
         // Act
-        var result = await sut.IsBrowserInstalledAsync(TestContext.Current.CancellationToken);
+        var result = await sut.IsBrowserInstalledAsync(cancellationToken);
 
         // Assert
-        result.Should().BeTrue();
+        await Assert.That(result).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public void Dispose_Always_DisposesEngine()
     {
         // Arrange
@@ -109,13 +108,13 @@ public sealed class WebServicesTests : IDisposable
 #pragma warning restore IDISP017
 
         // Assert
-        _engine.Received(1).Dispose();
+        _engine.Dispose().WasCalled(Times.Once);
     }
 
-    private WebServices Create()
+    private WebServices Create(WebSettings? settings = null)
     {
-        var loggers = Substitute.For<ILoggerFactory>();
-        loggers.CreateLogger(Arg.Any<string>()).Returns(new LoggerFake<WebServices>());
-        return new WebServices(() => _settings, _client, loggers, TimeProvider.System, 5380, _engine);
+        _loggers.CreateLogger(Any<string>()).Returns(Mock.Logger<WebServices>());
+        var current = settings ?? new WebSettings();
+        return new WebServices(() => current, _client, _loggers.Object, TimeProvider.System, 5380, _engine.Object);
     }
 }

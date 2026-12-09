@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Integration.Skills;
 
-public sealed class LoadSkillToolTests : IDisposable
+internal sealed class LoadSkillToolTests : IDisposable
 {
     private readonly SkillFolders _folders = new();
     private readonly ToolContext _context;
@@ -29,47 +29,42 @@ public sealed class LoadSkillToolTests : IDisposable
         _folders.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_NameOnly_ReturnsTheFolderFilesAndInstructionsWithoutFrontMatter()
     {
-        // Arrange
-
         // Act
         var result = await RunAsync(new { name = "report" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("Skill: report").And.Contain($"Folder: {_folder}")
-            .And.Contain("- logo.png").And.Contain("- templates/weekly.md")
-            .And.Contain("Step one.\nStep two.")
-            .And.NotContain("description:").And.NotContain("SKILL.md");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("Skill: report").And.Contains($"Folder: {_folder}")
+            .And.Contains("- logo.png").And.Contains("- templates/weekly.md")
+            .And.Contains("Step one.\nStep two.")
+            .And.DoesNotContain("description:").And.DoesNotContain("SKILL.md");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_UnknownName_ListsTheKnownOnes()
     {
-        // Arrange
-
         // Act
         var result = await RunAsync(new { name = "nope" });
 
         // Assert
-        result.Should().Be(ToolResult.Error("There is no skill named 'nope'. The skills are: report."));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("There is no skill named 'nope'. The skills are: report."));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_WithPath_ReadsABundledFile()
     {
-        // Arrange
-
         // Act
         var result = await RunAsync(new { name = "report", path = "templates/weekly.md", offset = 2 });
 
         // Assert
-        result.Output.Should().StartWith("line2\nline3");
+        await Assert.That(result.Output).StartsWith("line2\nline3");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_SkillFolderThroughALink_ReadsABundledFile()
     {
         // Arrange
@@ -81,26 +76,25 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "report", path = "templates/weekly.md" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith("line1\nline2\nline3");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith("line1\nline2\nline3");
     }
 
-    [Theory]
-    [InlineData("../../secret.txt")]
-    [InlineData("../report/../../secret.txt")]
+    [Test]
+    [Arguments("../../secret.txt")]
+    [Arguments("../report/../../secret.txt")]
     public async Task ExecuteAsync_PathOutsideTheSkillFolder_IsAnError(string path)
     {
-        // Arrange
-
         // Act
         var result = await RunAsync(new { name = "report", path });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain("TOPSECRET");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("TOPSECRET");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_PathThroughALinkOutside_IsAnError()
     {
         // Arrange
@@ -110,11 +104,12 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(new { name = "report", path = "escape/secret.txt" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().NotContain("TOPSECRET");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("TOPSECRET");
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_FolderLinkLoop_IsListedOnceAndDoesNotFail()
     {
         // Arrange
@@ -124,40 +119,38 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(new { name = "report" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("- templates/weekly.md").And.NotContain("again/");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("- templates/weekly.md").And.DoesNotContain("again/");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_InstructionsGrewPastTheLimit_IsAnError()
+    [Test]
+    public async Task ExecuteAsync_InstructionsGrewPastTheLimit_IsAnError(CancellationToken cancellationToken)
     {
         // Arrange
-        await File.WriteAllTextAsync(Path.Combine(_folder, SkillInfo.FileName), new string('x', (int)SkillScanner.MaxFileBytes + 1), TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_folder, SkillInfo.FileName), new string('x', (int)SkillScanner.MaxFileBytes + 1), cancellationToken);
 
         // Act
         var result = await RunAsync(new { name = "report" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("larger than 256 KB");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("larger than 256 KB");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_BinaryFileOrMissingFile_IsAnError()
     {
-        // Arrange
-
         // Act
         var binary = await RunAsync(new { name = "report", path = "logo.png" });
         var missing = await RunAsync(new { name = "report", path = "nothing.md" });
 
         // Assert
-        binary.Output.Should().Contain("binary");
-        missing.Should().Be(ToolResult.Error("The skill 'report' has no file 'nothing.md'."));
+        await Assert.That(binary.Output).Contains("binary");
+        await Assert.That(missing).IsEqualTo(ToolResult.Error("The skill 'report' has no file 'nothing.md'."));
     }
 
-    [Fact]
-    public async Task ExecuteAsync_LongInstructions_ComeInPagesThatFitTheOutputLimit()
+    [Test]
+    public async Task ExecuteAsync_LongInstructions_ComeInPagesThatFitTheOutputLimit(CancellationToken cancellationToken)
     {
         // Arrange
         var lines = Enumerable.Range(1, 2_000).Select(i => $"Line {i} of the long skill.");
@@ -169,47 +162,46 @@ public sealed class LoadSkillToolTests : IDisposable
         // Act
         while (offset > 0 && pages.Count < 10)
         {
-            var result = await sut.ExecuteAsync(TempRoot.Args(new { name = "huge", offset }), _context, TestContext.Current.CancellationToken);
+            var result = await sut.ExecuteAsync(TempRoot.Args(new { name = "huge", offset }), _context, cancellationToken);
             pages.Add(result.Output);
-            var match = System.Text.RegularExpressions.Regex.Match(result.Output, @"and offset (\d+) to read the rest");
+            var match = System.Text.RegularExpressions.Regex.Match(result.Output, @"and offset (\d+) to read the rest", System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(10));
             offset = match.Success ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
         }
 
         // Assert
-        pages.Should().HaveCountGreaterThan(1).And.OnlyContain(p => p.Length <= ToolSet.MaxOutputCharacters);
+        await Assert.That(pages.Count).IsGreaterThan(1);
+        await Assert.That(pages).All(p => p.Length <= ToolSet.MaxOutputCharacters);
         var text = string.Concat(pages);
-        lines.Should().OnlyContain(line => text.Contains(line + "\n", StringComparison.Ordinal));
-        pages[1].Should().StartWith("Skill: huge, instructions from line");
+        await Assert.That(lines).All(line => text.Contains(line + "\n", StringComparison.Ordinal));
+        await Assert.That(pages[1]).StartsWith("Skill: huge, instructions from line");
     }
 
-    [Fact]
-    public async Task ExecuteAsync_OneLineLongerThanAPage_IsCutWithANote()
+    [Test]
+    public async Task ExecuteAsync_OneLineLongerThanAPage_IsCutWithANote(CancellationToken cancellationToken)
     {
         // Arrange
         var huge = _folders.Add("skills", "huge", "Big.", new string('x', 100_000));
         var sut = new LoadSkillTool(new SkillSet([new SkillInfo("huge", "Big.", huge, SkillSource.App)]));
 
         // Act
-        var result = await sut.ExecuteAsync(TempRoot.Args(new { name = "huge" }), _context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(TempRoot.Args(new { name = "huge" }), _context, cancellationToken);
 
         // Assert
-        result.Output.Should().Contain("[rest of this line cut]");
-        result.Output.Length.Should().BeLessThanOrEqualTo(ToolSet.MaxOutputCharacters);
+        await Assert.That(result.Output).Contains("[rest of this line cut]");
+        await Assert.That(result.Output.Length).IsLessThanOrEqualTo(ToolSet.MaxOutputCharacters);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_OffsetPastTheEnd_IsAnError()
     {
-        // Arrange
-
         // Act
         var result = await RunAsync(new { name = "report", offset = 99 });
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HiddenSkillNobodyStarted_IsRefusedAndNotNamed()
     {
         // Arrange
@@ -219,10 +211,10 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "manual" });
 
         // Assert
-        result.Should().Be(ToolResult.Error("There is no skill named 'manual'. The skills are: guide, report."));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("There is no skill named 'manual'. The skills are: guide, report."));
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HiddenSkillTheUserStarted_Loads()
     {
         // Arrange
@@ -232,11 +224,11 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "manual" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("Skill: manual");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("Skill: manual");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HiddenSkillNamedByALoadableSkill_Loads()
     {
         // Arrange
@@ -246,10 +238,10 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "manual" });
 
         // Assert
-        result.IsError.Should().BeFalse();
+        await Assert.That(result.IsError).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HiddenSkillOnlyNamedInsideAnotherWord_IsRefused()
     {
         // Arrange
@@ -259,10 +251,10 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "manual" });
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_HiddenSkillNamedAfterAWordThatContainsIt_Loads()
     {
         // Arrange
@@ -272,10 +264,10 @@ public sealed class LoadSkillToolTests : IDisposable
         var result = await RunAsync(sut, new { name = "manual" });
 
         // Assert
-        result.IsError.Should().BeFalse();
+        await Assert.That(result.IsError).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task LoadableBy_ChainOfHiddenSkills_FollowsMentionsFromReachableOnesOnly()
     {
         // Arrange
@@ -294,12 +286,12 @@ public sealed class LoadSkillToolTests : IDisposable
         var reachable = skills.LoadableBy(new HashSet<string> { "manual" });
 
         // Assert
-        unreachable.Should().BeEquivalentTo("guide");
-        reachable.Should().BeEquivalentTo("guide", "manual", "chained");
+        await Assert.That(unreachable).IsEquivalentTo(["guide"]);
+        await Assert.That(reachable).IsEquivalentTo(["guide", "manual", "chained"]);
     }
 
-    [Fact]
-    public void Summarize_WithAndWithoutPath_ShowsTheTarget()
+    [Test]
+    public async Task Summarize_WithAndWithoutPath_ShowsTheTarget()
     {
         // Arrange
         using var plain = JsonDocument.Parse("""{"name":"report"}""");
@@ -309,7 +301,7 @@ public sealed class LoadSkillToolTests : IDisposable
         var summaries = new[] { _sut.Summarize(plain.RootElement), _sut.Summarize(file.RootElement) };
 
         // Assert
-        summaries.Should().Equal("report", "report/a.md");
+        await Assert.That(summaries).IsEquivalentTo(["report", "report/a.md"], CollectionOrdering.Matching);
     }
 
     private LoadSkillTool ToolWith(IReadOnlySet<string> started, string guideBody = "Nothing here.")
@@ -327,11 +319,11 @@ public sealed class LoadSkillToolTests : IDisposable
 
     private Task<ToolResult> RunAsync(LoadSkillTool tool, object args)
     {
-        return tool.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+        return tool.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current!.Execution.CancellationToken);
     }
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), _context, TestContext.Current!.Execution.CancellationToken);
     }
 }

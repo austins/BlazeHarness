@@ -3,46 +3,46 @@ using System.Globalization;
 
 namespace BlazeHarness.Web.Tests.Unit.Resources;
 
-public sealed class UiLanguagesTests
+internal sealed class UiLanguagesTests
 {
     private readonly UiLanguages _sut = new([CultureInfo.GetCultureInfo("zh-Hans"), CultureInfo.GetCultureInfo("ru")]);
 
-    [Fact]
-    public void All_TranslatedCultures_ListsEnglishFirstThenNativeNames()
+    [Test]
+    public async Task All_TranslatedCultures_ListsEnglishFirstThenNativeNames()
     {
         // Act
         var all = _sut.All;
 
         // Assert
-        all.Select(language => language.Culture).Should().Equal("en-US", "ru", "zh-Hans");
-        all[0].DisplayName.Should().Be("English");
-        all[1].DisplayName.Should().StartWith("Р");
+        await Assert.That(all.Select(language => language.Culture)).IsEquivalentTo(["en-US", "ru", "zh-Hans"], CollectionOrdering.Matching);
+        await Assert.That(all[0].DisplayName).IsEqualTo("English");
+        await Assert.That(all[1].DisplayName).StartsWith("Р");
     }
 
-    [Theory]
-    [InlineData("en-GB", "en-US")]
-    [InlineData("ru-RU", "ru")]
-    [InlineData("ru", "ru")]
-    [InlineData("zh-CN", "zh-Hans")]
-    [InlineData("zh-Hans", "zh-Hans")]
-    [InlineData("zh-TW", "en-US")]
-    [InlineData("fr-FR", "en-US")]
-    public void Resolve_RequestCulture_FindsTheTranslatedLanguageOrEnglish(string culture, string expected)
+    [Test]
+    [Arguments("en-GB", "en-US")]
+    [Arguments("ru-RU", "ru")]
+    [Arguments("ru", "ru")]
+    [Arguments("zh-CN", "zh-Hans")]
+    [Arguments("zh-Hans", "zh-Hans")]
+    [Arguments("zh-TW", "en-US")]
+    [Arguments("fr-FR", "en-US")]
+    public async Task Resolve_RequestCulture_FindsTheTranslatedLanguageOrEnglish(string culture, string expected)
     {
         // Act
         var result = _sut.Resolve(CultureInfo.GetCultureInfo(culture));
 
         // Assert
-        result.Should().Be(expected);
+        await Assert.That(result).IsEqualTo(expected);
     }
 
-    [Fact]
-    public void SupportedCultures_TranslatedCultures_IncludesParentCultures()
+    [Test]
+    public async Task SupportedCultures_TranslatedCultures_IncludesParentCultures()
     {
         // Act
         var cultures = _sut.SupportedCultures;
 
         // Assert
-        cultures.Should().BeEquivalentTo("en-US", "en", "ru", "zh-Hans", "zh");
+        await Assert.That(cultures).IsEquivalentTo(["en-US", "en", "ru", "zh-Hans", "zh"]);
     }
 }

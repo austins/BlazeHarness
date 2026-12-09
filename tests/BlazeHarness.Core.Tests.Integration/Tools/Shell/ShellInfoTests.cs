@@ -3,7 +3,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Shell;
 
-public sealed class ShellInfoTests : IDisposable
+internal sealed class ShellInfoTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-shell-");
 
@@ -19,8 +19,8 @@ public sealed class ShellInfoTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Detect_WindowsWithPwshAndPowerShell_PrefersPwsh()
+    [Test]
+    public async Task Detect_WindowsWithPwshAndPowerShell_PrefersPwsh()
     {
         // Arrange
         var pwsh = Touch("pwsh.exe");
@@ -30,11 +30,11 @@ public sealed class ShellInfoTests : IDisposable
         var shell = ShellInfo.Detect(isWindows: true, shellVariable: null, _temp.Root);
 
         // Assert
-        shell.Should().Be(new ShellInfo("pwsh", pwsh, IsPowerShell: true));
+        await Assert.That(shell).IsEqualTo(new ShellInfo("pwsh", pwsh, IsPowerShell: true));
     }
 
-    [Fact]
-    public void Detect_WindowsWithOnlyPowerShell_FallsBackToIt()
+    [Test]
+    public async Task Detect_WindowsWithOnlyPowerShell_FallsBackToIt()
     {
         // Arrange
         var legacy = Touch("powershell.exe");
@@ -43,53 +43,53 @@ public sealed class ShellInfoTests : IDisposable
         var shell = ShellInfo.Detect(isWindows: true, shellVariable: null, _temp.Root);
 
         // Assert
-        shell.Should().Be(new ShellInfo("powershell", legacy, IsPowerShell: true));
+        await Assert.That(shell).IsEqualTo(new ShellInfo("powershell", legacy, IsPowerShell: true));
     }
 
-    [Fact]
-    public void Detect_WindowsWithOnlyAStorePwsh_FallsBackToPowerShell()
+    [Test]
+    public async Task Detect_WindowsWithOnlyAStorePwsh_FallsBackToPowerShell(CancellationToken cancellationToken)
     {
         // Arrange
         var store = Path.Combine(_temp.Root, "WindowsApps");
         Directory.CreateDirectory(store);
-        File.WriteAllText(Path.Combine(store, "pwsh.exe"), string.Empty);
+        await File.WriteAllTextAsync(Path.Combine(store, "pwsh.exe"), string.Empty, cancellationToken);
         var legacy = Touch("powershell.exe");
 
         // Act
         var shell = ShellInfo.Detect(isWindows: true, shellVariable: null, store + Path.PathSeparator + _temp.Root);
 
         // Assert
-        shell.Should().Be(new ShellInfo("powershell", legacy, IsPowerShell: true));
+        await Assert.That(shell).IsEqualTo(new ShellInfo("powershell", legacy, IsPowerShell: true));
     }
 
-    [Fact]
-    public void Detect_WindowsWithAStorePwshFirstOnPath_UsesTheInstalledPwsh()
+    [Test]
+    public async Task Detect_WindowsWithAStorePwshFirstOnPath_UsesTheInstalledPwsh(CancellationToken cancellationToken)
     {
         // Arrange
         var store = Path.Combine(_temp.Root, "windowsapps");
         Directory.CreateDirectory(store);
-        File.WriteAllText(Path.Combine(store, "pwsh.exe"), string.Empty);
+        await File.WriteAllTextAsync(Path.Combine(store, "pwsh.exe"), string.Empty, cancellationToken);
         var pwsh = Touch("pwsh.exe");
 
         // Act
         var shell = ShellInfo.Detect(isWindows: true, shellVariable: null, store + Path.PathSeparator + _temp.Root);
 
         // Assert
-        shell.Should().Be(new ShellInfo("pwsh", pwsh, IsPowerShell: true));
+        await Assert.That(shell).IsEqualTo(new ShellInfo("pwsh", pwsh, IsPowerShell: true));
     }
 
-    [Fact]
-    public void Detect_WindowsWithNoPowerShell_ReturnsNull()
+    [Test]
+    public async Task Detect_WindowsWithNoPowerShell_ReturnsNull()
     {
         // Act
         var shell = ShellInfo.Detect(isWindows: true, shellVariable: null, _temp.Root);
 
         // Assert
-        shell.Should().BeNull();
+        await Assert.That(shell).IsNull();
     }
 
-    [Fact]
-    public void Detect_PosixWithAKnownShellVariable_UsesIt()
+    [Test]
+    public async Task Detect_PosixWithAKnownShellVariable_UsesIt()
     {
         // Arrange
         var zsh = Touch("zsh");
@@ -98,11 +98,12 @@ public sealed class ShellInfoTests : IDisposable
         var shell = ShellInfo.Detect(isWindows: false, zsh, pathVariable: null);
 
         // Assert
-        shell.Should().Be(new ShellInfo("zsh", zsh, IsPowerShell: false));
+        await Assert.That(shell).IsEqualTo(new ShellInfo("zsh", zsh, IsPowerShell: false));
     }
 
-    [Fact(Skip = "Needs a POSIX fallback shell.", SkipWhen = nameof(IsWindows))]
-    public void Detect_PosixWithAnUnsupportedShellVariable_FallsBackToABourneShell()
+    [Test]
+    [SkipWhen("Needs a POSIX fallback shell.", nameof(IsWindows))]
+    public async Task Detect_PosixWithAnUnsupportedShellVariable_FallsBackToABourneShell()
     {
         // Arrange
         var fish = Touch("fish");
@@ -111,28 +112,28 @@ public sealed class ShellInfoTests : IDisposable
         var shell = ShellInfo.Detect(isWindows: false, fish, pathVariable: null);
 
         // Assert
-        shell!.Name.Should().BeOneOf("bash", "sh");
-        shell.IsPowerShell.Should().BeFalse();
+        await Assert.That(shell!.Name).IsIn("bash", "sh");
+        await Assert.That(shell.IsPowerShell).IsFalse();
     }
 
-    [Fact]
-    public void ArgumentsFor_PosixShell_RunsOneCommandString()
+    [Test]
+    public async Task ArgumentsFor_PosixShell_RunsOneCommandString()
     {
         // Act
         var arguments = new ShellInfo("bash", "/bin/bash", IsPowerShell: false).ArgumentsFor("ls -la");
 
         // Assert
-        arguments.Should().Equal("-c", "ls -la");
+        await Assert.That(arguments).IsEquivalentTo(["-c", "ls -la"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void ArgumentsFor_PowerShell_SkipsTheProfileAndPrompts()
+    [Test]
+    public async Task ArgumentsFor_PowerShell_SkipsTheProfileAndPrompts()
     {
         // Act
         var arguments = new ShellInfo("pwsh", "pwsh", IsPowerShell: true).ArgumentsFor("Get-ChildItem");
 
         // Assert
-        arguments.Should().Equal("-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ChildItem");
+        await Assert.That(arguments).IsEquivalentTo(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ChildItem"], CollectionOrdering.Matching);
     }
 
     private string Touch(string name)

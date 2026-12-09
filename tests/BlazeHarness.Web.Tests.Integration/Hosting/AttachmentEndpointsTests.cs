@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Web.Tests.Integration.Hosting;
 
-public sealed class AttachmentEndpointsTests : IDisposable
+internal sealed class AttachmentEndpointsTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-endpoint-");
     private readonly ChatStore _store;
@@ -20,60 +20,59 @@ public sealed class AttachmentEndpointsTests : IDisposable
         _service = new ChatService(_store, (_, _) => throw new NotSupportedException(), NullLoggerFactory.Instance, TimeProvider.System);
     }
 
-    [Fact]
-    public async Task Serve_SavedTextFile_IsSentAsPlainTextThatCannotBeSniffedOrRun()
+    [Test]
+    public async Task Serve_SavedTextFile_IsSentAsPlainTextThatCannotBeSniffedOrRun(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var info = await _service.CreateAsync(cancellationToken: ct);
+        var info = await _service.CreateAsync(cancellationToken: cancellationToken);
         await using var content = new MemoryStream("<script>alert(1)</script>"u8.ToArray());
-        var file = await _service.SaveAttachmentAsync(info.Id, "page.html", content, ct);
+        var file = await _service.SaveAttachmentAsync(info.Id, "page.html", content, cancellationToken);
         var context = new DefaultHttpContext();
 
         // Act
         var result = AttachmentEndpoints.Serve(info.Id, file!.Id, _service, context);
 
         // Assert
-        result.Should().BeOfType<PhysicalFileHttpResult>().Which.ContentType.Should().Be("text/plain; charset=utf-8");
-        context.Response.Headers.XContentTypeOptions.ToString().Should().Be("nosniff");
-        context.Response.Headers.ContentSecurityPolicy.ToString().Should().StartWith("sandbox");
+        await Assert.That(result).IsTypeOf<PhysicalFileHttpResult>();
+        await Assert.That(((PhysicalFileHttpResult)result).ContentType).IsEqualTo("text/plain; charset=utf-8");
+        await Assert.That(context.Response.Headers.XContentTypeOptions.ToString()).IsEqualTo("nosniff");
+        await Assert.That(context.Response.Headers.ContentSecurityPolicy.ToString()).StartsWith("sandbox");
     }
 
-    [Fact]
-    public void Serve_UnknownChat_IsNotFound()
+    [Test]
+    public async Task Serve_UnknownChat_IsNotFound()
     {
         // Act
         var result = AttachmentEndpoints.Serve("nope", "0123abcd", _service, new DefaultHttpContext());
 
         // Assert
-        result.Should().BeOfType<NotFound>();
+        await Assert.That(result).IsTypeOf<NotFound>();
     }
 
-    [Fact]
-    public async Task Serve_UnknownOrMalformedAttachmentId_IsNotFound()
+    [Test]
+    public async Task Serve_UnknownOrMalformedAttachmentId_IsNotFound(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _service.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await _service.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
         var missing = AttachmentEndpoints.Serve(info.Id, "0123abcd", _service, new DefaultHttpContext());
         var traversal = AttachmentEndpoints.Serve(info.Id, "..", _service, new DefaultHttpContext());
 
         // Assert
-        missing.Should().BeOfType<NotFound>();
-        traversal.Should().BeOfType<NotFound>();
+        await Assert.That(missing).IsTypeOf<NotFound>();
+        await Assert.That(traversal).IsTypeOf<NotFound>();
     }
 
-    [Fact]
-    public async Task ServeFolderImage_ImageInTheChatFolder_IsServedAndOtherFilesAreNot()
+    [Test]
+    public async Task ServeFolderImage_ImageInTheChatFolder_IsServedAndOtherFilesAreNot(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var folder = Path.Combine(_temp.Root, "work");
         Directory.CreateDirectory(folder);
-        await File.WriteAllBytesAsync(Path.Combine(folder, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], ct);
-        await File.WriteAllTextAsync(Path.Combine(folder, "secret.txt"), "secret", ct);
-        var info = await _service.CreateAsync(folder, ct);
+        await File.WriteAllBytesAsync(Path.Combine(folder, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1], cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "secret.txt"), "secret", cancellationToken);
+        var info = await _service.CreateAsync(folder, cancellationToken);
         var context = new DefaultHttpContext();
 
         // Act
@@ -83,31 +82,32 @@ public sealed class AttachmentEndpointsTests : IDisposable
         var none = AttachmentEndpoints.ServeFolderImage(info.Id, null, _service, new DefaultHttpContext());
 
         // Assert
-        image.Should().BeOfType<PhysicalFileHttpResult>().Which.ContentType.Should().Be("image/png");
-        context.Response.Headers.XContentTypeOptions.ToString().Should().Be("nosniff");
-        text.Should().BeOfType<NotFound>();
-        escaped.Should().BeOfType<NotFound>();
-        none.Should().BeOfType<NotFound>();
+        await Assert.That(image).IsTypeOf<PhysicalFileHttpResult>();
+        await Assert.That(((PhysicalFileHttpResult)image).ContentType).IsEqualTo("image/png");
+        await Assert.That(context.Response.Headers.XContentTypeOptions.ToString()).IsEqualTo("nosniff");
+        await Assert.That(text).IsTypeOf<NotFound>();
+        await Assert.That(escaped).IsTypeOf<NotFound>();
+        await Assert.That(none).IsTypeOf<NotFound>();
     }
 
-    [Fact]
-    public void FileAddressOf_PathWithSpecialCharacters_IsEscaped()
+    [Test]
+    public async Task FileAddressOf_PathWithSpecialCharacters_IsEscaped()
     {
         // Act
         var address = AttachmentEndpoints.FileAddressOf("s1", "my dir/a&b.png");
 
         // Assert
-        address.Should().Be("api/chats/s1/files?path=my%20dir%2Fa%26b.png");
+        await Assert.That(address).IsEqualTo("api/chats/s1/files?path=my%20dir%2Fa%26b.png");
     }
 
-    [Fact]
-    public void AddressOf_IdsWithSpecialCharacters_AreEscaped()
+    [Test]
+    public async Task AddressOf_IdsWithSpecialCharacters_AreEscaped()
     {
         // Act
         var address = AttachmentEndpoints.AddressOf("a/b", "c d");
 
         // Assert
-        address.Should().Be("api/chats/a%2Fb/attachments/c%20d");
+        await Assert.That(address).IsEqualTo("api/chats/a%2Fb/attachments/c%20d");
     }
 
     public void Dispose()

@@ -3,50 +3,57 @@ using BlazeHarness.Core.Secrets;
 
 namespace BlazeHarness.Core.Tests.Unit.Secrets;
 
-public sealed class ApiKeyResolverTests
+internal sealed class ApiKeyResolverTests : IDisposable
 {
+#pragma warning disable S5332 // The URL is sample data; nothing connects to it.
     private static readonly ProviderConfig Provider = new() { Id = "p", DisplayName = "P", BaseUrl = new Uri("http://x/v1") };
+#pragma warning restore S5332
 
-    private readonly ISecretStore _store = Substitute.For<ISecretStore>();
+    private readonly Mock<ISecretStore> _store = ISecretStore.Mock();
 
-    [Fact]
-    public async Task ResolveAsync_NoRef_ReadsSecretStore()
+    public void Dispose()
     {
-        // Arrange
-        _store.GetAsync("provider:p", Arg.Any<CancellationToken>()).Returns("secret");
-        var sut = new ApiKeyResolver(_store, _ => null);
-
-        // Act
-        var key = await sut.ResolveAsync(Provider, TestContext.Current.CancellationToken);
-
-        // Assert
-        key.Should().Be("secret");
+        _store.Object.Dispose();
     }
 
-    [Fact]
-    public async Task ResolveAsync_EnvRef_ReadsEnvironmentAndSkipsStore()
+    [Test]
+    public async Task ResolveAsync_NoRef_ReadsSecretStore(CancellationToken cancellationToken)
     {
         // Arrange
-        var sut = new ApiKeyResolver(_store, name => name == "MY_KEY" ? "from-env" : null);
+        _store.GetAsync("provider:p", Any<CancellationToken>()).Returns("secret");
+        var sut = new ApiKeyResolver(_store.Object, _ => null);
 
         // Act
-        var key = await sut.ResolveAsync(Provider with { ApiKeyRef = "${MY_KEY}" }, TestContext.Current.CancellationToken);
+        var key = await sut.ResolveAsync(Provider, cancellationToken);
 
         // Assert
-        key.Should().Be("from-env");
-        await _store.DidNotReceiveWithAnyArgs().GetAsync(default!, TestContext.Current.CancellationToken);
+        await Assert.That(key).IsEqualTo("secret");
     }
 
-    [Fact]
-    public async Task ResolveAsync_LiteralRef_IsNotTreatedAsKey()
+    [Test]
+    public async Task ResolveAsync_EnvRef_ReadsEnvironmentAndSkipsStore(CancellationToken cancellationToken)
     {
         // Arrange
-        var sut = new ApiKeyResolver(_store, _ => "x");
+        var sut = new ApiKeyResolver(_store.Object, name => name == "MY_KEY" ? "from-env" : null);
 
         // Act
-        var key = await sut.ResolveAsync(Provider with { ApiKeyRef = "sk-literal" }, TestContext.Current.CancellationToken);
+        var key = await sut.ResolveAsync(Provider with { ApiKeyRef = "${MY_KEY}" }, cancellationToken);
 
         // Assert
-        key.Should().BeNull();
+        await Assert.That(key).IsEqualTo("from-env");
+        _store.GetAsync(Any<string>(), Any<CancellationToken>()).WasNeverCalled();
+    }
+
+    [Test]
+    public async Task ResolveAsync_LiteralRef_IsNotTreatedAsKey(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var sut = new ApiKeyResolver(_store.Object, _ => "x");
+
+        // Act
+        var key = await sut.ResolveAsync(Provider with { ApiKeyRef = "sk-literal" }, cancellationToken);
+
+        // Assert
+        await Assert.That(key).IsNull();
     }
 }

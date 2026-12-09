@@ -3,10 +3,10 @@ using BlazeHarness.Web.Components.Conversation;
 
 namespace BlazeHarness.Web.Tests.Unit.Components.Conversation;
 
-public sealed class ChangesPanelTests
+internal sealed class ChangesPanelTests
 {
-    [Fact]
-    public void BuildRows_SingleFolder_OmitsFolderHeaderAndShowsFolderOnFiles()
+    [Test]
+    public async Task BuildRows_SingleFolder_OmitsFolderHeaderAndShowsFolderOnFiles()
     {
         // Arrange
         GitChangedFile[] files = [File("src/A.cs"), File("src/B.cs")];
@@ -15,13 +15,13 @@ public sealed class ChangesPanelTests
         var rows = ChangesPanel.BuildRows(files, string.Empty, new HashSet<string>(), out var visible);
 
         // Assert
-        rows.Should().HaveCount(2);
-        rows.Should().OnlyContain(r => r.File != null && r.ShowFolder && !r.Grouped);
-        visible.Select(f => f.Path).Should().Equal("src/A.cs", "src/B.cs");
+        await Assert.That(rows).Count().IsEqualTo(2);
+        await Assert.That(rows).All(r => r.File != null && r.ShowFolder && !r.Grouped);
+        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["src/A.cs", "src/B.cs"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void BuildRows_MultipleFolders_GroupsWithHeadersAndHidesCollapsedFiles()
+    [Test]
+    public async Task BuildRows_MultipleFolders_GroupsWithHeadersAndHidesCollapsedFiles()
     {
         // Arrange
         GitChangedFile[] files = [File("a/One.cs"), File("b/Two.cs"), File("b/Three.cs")];
@@ -31,18 +31,18 @@ public sealed class ChangesPanelTests
         var rows = ChangesPanel.BuildRows(files, string.Empty, collapsed, out var visible);
 
         // Assert
-        rows.Select(r => r.Key).Should().Equal("d:a", "f:a/One.cs", "d:b");
-        rows[0].Collapsed.Should().BeFalse();
-        rows[0].FolderCount.Should().Be(1);
-        rows[1].Grouped.Should().BeTrue();
-        rows[1].ShowFolder.Should().BeFalse();
-        rows[2].Collapsed.Should().BeTrue();
-        rows[2].FolderCount.Should().Be(2);
-        visible.Select(f => f.Path).Should().Equal("a/One.cs");
+        await Assert.That(rows.Select(r => r.Key)).IsEquivalentTo(["d:a", "f:a/One.cs", "d:b"], CollectionOrdering.Matching);
+        await Assert.That(rows[0].Collapsed).IsFalse();
+        await Assert.That(rows[0].FolderCount).IsEqualTo(1);
+        await Assert.That(rows[1].Grouped).IsTrue();
+        await Assert.That(rows[1].ShowFolder).IsFalse();
+        await Assert.That(rows[2].Collapsed).IsTrue();
+        await Assert.That(rows[2].FolderCount).IsEqualTo(2);
+        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["a/One.cs"]);
     }
 
-    [Fact]
-    public void BuildRows_FilterMatchesOneFolder_FlattensMatchingFiles()
+    [Test]
+    public async Task BuildRows_FilterMatchesOneFolder_FlattensMatchingFiles()
     {
         // Arrange
         GitChangedFile[] files = [File("a/One.cs"), File("b/Two.cs")];
@@ -51,8 +51,9 @@ public sealed class ChangesPanelTests
         var rows = ChangesPanel.BuildRows(files, "Two", new HashSet<string>(), out var visible);
 
         // Assert
-        rows.Should().ContainSingle().Which.File!.Path.Should().Be("b/Two.cs");
-        visible.Select(f => f.Path).Should().Equal("b/Two.cs");
+        var row = await Assert.That(rows).HasSingleItem();
+        await Assert.That(row.File!.Path).IsEqualTo("b/Two.cs");
+        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["b/Two.cs"]);
     }
 
     private static GitChangedFile File(string path)

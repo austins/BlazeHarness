@@ -6,10 +6,10 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerInjectionTests
+internal sealed class ChatRunnerInjectionTests
 {
-    [Fact]
-    public async Task RunAsync_MessageQueuedDuringToolRound_IsAddedAfterTheToolResult()
+    [Test]
+    public async Task RunAsync_MessageQueuedDuringToolRound_IsAddedAfterTheToolResult(CancellationToken cancellationToken)
     {
         // Arrange
         var read = new FakeTool("read", isReadOnly: true);
@@ -19,21 +19,22 @@ public sealed class ChatRunnerInjectionTests
         var inbox = new FakeRunInbox("also this");
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(read), inbox: inbox);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(read), inbox: inbox);
 
         // Assert
-        history.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.User, ChatRole.Assistant);
-        history[3].Text.Should().Be("also this");
-        events.Should().ContainInConsecutiveOrder(
+        await Assert.That(history.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.Tool, ChatRole.User, ChatRole.Assistant }, CollectionOrdering.Matching);
+        await Assert.That(history[3].Text).IsEqualTo("also this");
+        await Assert.That(ContainsInConsecutiveOrder(
+            events,
             new ToolCallFinished("c1", "read", "read done", ToolCallStatus.Succeeded),
             new MessagesInjected("also this"),
-            new NewResponse());
-        client.Requests[1].Select(m => m.Text).Should().EndWith("also this");
-        inbox.Asked.Should().StartWith(false);
+            new NewResponse())).IsTrue();
+        await Assert.That(client.Requests[1].Select(m => m.Text).Last()).IsEqualTo("also this");
+        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([false]);
     }
 
-    [Fact]
-    public async Task RunAsync_MessageQueuedDuringLastReply_ContinuesInsteadOfEnding()
+    [Test]
+    public async Task RunAsync_MessageQueuedDuringLastReply_ContinuesInsteadOfEnding(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("first")])
@@ -42,22 +43,23 @@ public sealed class ChatRunnerInjectionTests
         var inbox = new FakeRunInbox("next");
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, inbox: inbox);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, inbox: inbox);
 
         // Assert
-        history.Select(m => m.Text).Should().Equal("hi", "first", "next", "second");
-        events.Should().ContainInConsecutiveOrder(
+        await Assert.That(history.Select(m => m.Text)).IsEquivalentTo(["hi", "first", "next", "second"], CollectionOrdering.Matching);
+        await Assert.That(ContainsInConsecutiveOrder(
+            events,
             new TextDelta("first"),
             new MessagesInjected("next"),
             new NewResponse(),
             new TextDelta("second"),
-            new Done(StopReason.Completed));
-        events.OfType<Done>().Should().ContainSingle();
-        inbox.Asked.Should().StartWith(true);
+            new Done(StopReason.Completed))).IsTrue();
+        await Assert.That(events.OfType<Done>()).HasSingleItem();
+        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([true]);
     }
 
-    [Fact]
-    public async Task RunAsync_NothingQueued_EndsAfterTheFirstReply()
+    [Test]
+    public async Task RunAsync_NothingQueued_EndsAfterTheFirstReply(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("only")]);
@@ -65,16 +67,16 @@ public sealed class ChatRunnerInjectionTests
         var inbox = new FakeRunInbox();
 
         // Act
-        var events = await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, inbox: inbox);
+        var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, inbox: inbox);
 
         // Assert
-        events.Should().NotContain(e => e is MessagesInjected);
-        events[^1].Should().Be(new Done(StopReason.Completed));
-        client.Requests.Should().HaveCount(1);
+        await Assert.That(events.OfType<MessagesInjected>()).IsEmpty();
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Completed));
+        await Assert.That(client.Requests).Count().IsEqualTo(1);
     }
 
-    [Fact]
-    public async Task RunAsync_EmptyReplyThenQueuedMessage_AddsPlaceholderReplyBetweenUserMessages()
+    [Test]
+    public async Task RunAsync_EmptyReplyThenQueuedMessage_AddsPlaceholderReplyBetweenUserMessages(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([])
@@ -83,15 +85,15 @@ public sealed class ChatRunnerInjectionTests
         var inbox = new FakeRunInbox("again");
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, inbox: inbox);
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, inbox: inbox);
 
         // Assert
-        history.Select(m => m.Role).Should().Equal(ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant);
-        history[1].Text.Should().Be(Chat.EmptyReplyText);
+        await Assert.That(history.Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User, ChatRole.Assistant, ChatRole.User, ChatRole.Assistant }, CollectionOrdering.Matching);
+        await Assert.That(history[1].Text).IsEqualTo(Chat.EmptyReplyText);
     }
 
-    [Fact]
-    public async Task RunAsync_ReplyWroteCallAsText_DoesNotTakeMessagesBeforeTheRetry()
+    [Test]
+    public async Task RunAsync_ReplyWroteCallAsText_DoesNotTakeMessagesBeforeTheRetry(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("<tool_call>x")])
@@ -101,17 +103,17 @@ public sealed class ChatRunnerInjectionTests
         var inbox = new FakeRunInbox("later");
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(new FakeTool("read", isReadOnly: true)), inbox: inbox);
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(new FakeTool("read", isReadOnly: true)), inbox: inbox);
 
         // Assert
-        history.Select(m => m.Text).Should().Equal("hi", "<tool_call>x", $"<tool_response>\n{ChatRunner.TextCallNotice}\n</tool_response>", "fine", "later", "done");
+        await Assert.That(history.Select(m => m.Text)).IsEquivalentTo(new[] { "hi", "<tool_call>x", $"<tool_response>\n{ChatRunner.TextCallNotice}\n</tool_response>", "fine", "later", "done" }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task RunAsync_CancelledDuringToolRound_LeavesTheMessagesInTheInbox()
+    [Test]
+    public async Task RunAsync_CancelledDuringToolRound_LeavesTheMessagesInTheInbox(CancellationToken cancellationToken)
     {
         // Arrange
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var read = new FakeTool("read", isReadOnly: true, async (_, ct) =>
         {
             await cts.CancelAsync();
@@ -126,9 +128,15 @@ public sealed class ChatRunnerInjectionTests
         var events = await ChatRunnerCollector.CollectAsync(client, history, cts.Token, tools: Tools(read), inbox: inbox);
 
         // Assert
-        inbox.Calls.Should().Be(0);
-        events.Should().NotContain(e => e is MessagesInjected);
-        events[^1].Should().Be(new Done(StopReason.Cancelled));
+        await Assert.That(inbox.Calls).IsEqualTo(0);
+        await Assert.That(events.OfType<MessagesInjected>()).IsEmpty();
+        await Assert.That(events[^1]).IsEqualTo(new Done(StopReason.Cancelled));
+    }
+
+    private static bool ContainsInConsecutiveOrder(List<AgentEvent> events, params AgentEvent[] expected)
+    {
+        return events.Count >= expected.Length
+            && Enumerable.Range(0, events.Count - expected.Length + 1).Any(start => events.Skip(start).Take(expected.Length).SequenceEqual(expected));
     }
 
     private static List<ChatMessage> NewHistory()

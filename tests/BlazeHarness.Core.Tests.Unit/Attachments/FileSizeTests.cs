@@ -2,19 +2,19 @@ using BlazeHarness.Core.Attachments;
 
 namespace BlazeHarness.Core.Tests.Unit.Attachments;
 
-public sealed class FileSizeTests
+internal sealed class FileSizeTests
 {
-    [Theory]
-    [InlineData(500L, "500 bytes")]
-    [InlineData(2048L, "2 KB")]
-    [InlineData(1536L, "1.5 KB")]
-    [InlineData(3L * 1024 * 1024, "3 MB")]
-    public void Format_Bytes_ReadsNaturally(long bytes, string expected)
+    [Test]
+    [Arguments(500L, "500 bytes")]
+    [Arguments(2048L, "2 KB")]
+    [Arguments(1536L, "1.5 KB")]
+    [Arguments(3L * 1024 * 1024, "3 MB")]
+    public async Task Format_Bytes_ReadsNaturally(long bytes, string expected)
     {
         // Act
         var text = FileSize.Format(bytes);
 
         // Assert
-        text.Should().Be(expected);
+        await Assert.That(text).IsEqualTo(expected);
     }
 }

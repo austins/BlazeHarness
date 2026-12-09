@@ -3,7 +3,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Logging;
 
-public sealed class LogTailTests : IDisposable
+internal sealed class LogTailTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-tail-");
 
@@ -17,45 +17,43 @@ public sealed class LogTailTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task ReadAsync_NoFolder_ReturnsNothing()
+    [Test]
+    public async Task ReadAsync_NoFolder_ReturnsNothing(CancellationToken cancellationToken)
     {
         // Act
-        var lines = await LogTail.ReadAsync(Path.Combine(_temp.Root, "missing"), 10, TestContext.Current.CancellationToken);
+        var lines = await LogTail.ReadAsync(Path.Combine(_temp.Root, "missing"), 10, cancellationToken);
 
         // Assert
-        lines.Should().BeEmpty();
+        await Assert.That(lines).IsEmpty();
     }
 
-    [Fact]
-    public async Task ReadAsync_SeveralFiles_ReadsTheLastLinesOfTheNewest()
+    [Test]
+    public async Task ReadAsync_SeveralFiles_ReadsTheLastLinesOfTheNewest(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260309.log"), "yesterday\n", ct);
-        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260310.log"), "one\ntwo\nthree\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260309.log"), "yesterday\n", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260310.log"), "one\ntwo\nthree\n", cancellationToken);
 
         // Act
-        var lines = await LogTail.ReadAsync(_temp.Root, 2, ct);
+        var lines = await LogTail.ReadAsync(_temp.Root, 2, cancellationToken);
 
         // Assert
-        lines.Should().Equal("two", "three");
+        await Assert.That(lines).IsEquivalentTo(["two", "three"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task ReadAsync_LargeFile_ReadsOnlyWholeLinesFromTheEnd()
+    [Test]
+    public async Task ReadAsync_LargeFile_ReadsOnlyWholeLinesFromTheEnd(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var line = new string('x', 99) + "\n";
-        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260310.log"), string.Concat(Enumerable.Repeat(line, 10_000)) + "last\n", ct);
+        await File.WriteAllTextAsync(Path.Combine(_temp.Root, "blazeharness-20260310.log"), string.Concat(Enumerable.Repeat(line, 10_000)) + "last\n", cancellationToken);
 
         // Act
-        var lines = await LogTail.ReadAsync(_temp.Root, 100_000, ct);
+        var lines = await LogTail.ReadAsync(_temp.Root, 100_000, cancellationToken);
 
         // Assert
-        lines.Should().HaveCountLessThan(10_001);
-        lines[^1].Should().Be("last");
-        lines.Take(lines.Count - 1).Should().OnlyContain(l => l.Length == 99);
+        await Assert.That(lines.Count).IsLessThan(10_001);
+        await Assert.That(lines[^1]).IsEqualTo("last");
+        await Assert.That(lines.Take(lines.Count - 1)).All(l => l.Length == 99);
     }
 }

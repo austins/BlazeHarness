@@ -6,7 +6,7 @@ using System.Diagnostics;
 
 namespace BlazeHarness.Core.Tests.Integration.Sandbox;
 
-public sealed class DirectShellProcessTests : IDisposable
+internal sealed class DirectShellProcessTests : IDisposable
 {
     private static readonly ShellInfo Sh = new("sh", "/bin/sh", IsPowerShell: false);
 
@@ -29,176 +29,176 @@ public sealed class DirectShellProcessTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
-    public async Task StartAsync_Unconfined_RunsInTheWorkingFolderAndCapturesBothStreams()
+    [Test]
+    [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
+    public async Task StartAsync_Unconfined_RunsInTheWorkingFolderAndCapturesBothStreams(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch("pwd; echo oops >&2; exit 3"), ct);
+        using var process = await _sandbox.StartAsync(Launch("pwd; echo oops >&2; exit 3"), cancellationToken);
 
         // Act
         using var stdoutReader = new StreamReader(process.Output);
         using var stderrReader = new StreamReader(process.Error);
-        var stdout = await stdoutReader.ReadToEndAsync(ct).Bounded();
-        var stderr = await stderrReader.ReadToEndAsync(ct).Bounded();
-        var exit = await process.WaitAsync(ct).Bounded();
+        var stdout = await stdoutReader.ReadToEndAsync(cancellationToken).Bounded();
+        var stderr = await stderrReader.ReadToEndAsync(cancellationToken).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
 
         // Assert
-        Path.GetFullPath(stdout.Trim()).Should().Be(RootedPath.CanonicalRoot(_temp.Root));
-        stderr.Trim().Should().Be("oops");
-        exit.Should().Be(3);
+        await Assert.That(Path.GetFullPath(stdout.Trim())).IsEqualTo(RootedPath.CanonicalRoot(_temp.Root));
+        await Assert.That(stderr.Trim()).IsEqualTo("oops");
+        await Assert.That(exit).IsEqualTo(3);
     }
 
-    [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
-    public async Task WaitAsync_ExitedParent_StopsItsBackgroundChild()
+    [Test]
+    [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
+    public async Task WaitAsync_ExitedParent_StopsItsBackgroundChild(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch("nohup sleep 300 & echo $!; echo done"), ct);
+        using var process = await _sandbox.StartAsync(Launch("nohup sleep 300 & echo $!; echo done"), cancellationToken);
         using var stdoutReader = new StreamReader(process.Output);
-        var pid = int.Parse((await stdoutReader.ReadLineAsync(ct).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
+        var pid = int.Parse((await stdoutReader.ReadLineAsync(cancellationToken).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
 
         // Act
-        var exit = await process.WaitAsync(ct).Bounded();
-        var remaining = await stdoutReader.ReadToEndAsync(ct).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
+        var remaining = await stdoutReader.ReadToEndAsync(cancellationToken).Bounded();
 
         // Assert
-        exit.Should().Be(0);
-        remaining.Should().Be("done\n");
-        await AssertChildExitedAsync(pid, ct);
+        await Assert.That(exit).IsEqualTo(0);
+        await Assert.That(remaining).IsEqualTo("done\n");
+        await AssertChildExitedAsync(pid, cancellationToken);
     }
 
-    [Fact(Skip = "Needs Windows with PowerShell.", SkipWhen = nameof(CannotRunWindowsShell))]
-    public async Task WaitAsync_ExitedWindowsParent_StopsItsBackgroundChild()
+    [Test]
+    [SkipWhen("Needs Windows with PowerShell.", nameof(CannotRunWindowsShell))]
+    public async Task WaitAsync_ExitedWindowsParent_StopsItsBackgroundChild(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         const string Command = "$child = Start-Process -FilePath (Get-Process -Id $PID).Path -ArgumentList '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', '[Threading.ManualResetEvent]::new($false).WaitOne()' -NoNewWindow -PassThru; $child.Id; exit 0";
-        using var process = await _sandbox.StartAsync(Launch(Command) with { Shell = ShellInfo.DetectCurrent()! }, ct);
+        using var process = await _sandbox.StartAsync(Launch(Command) with { Shell = ShellInfo.DetectCurrent()! }, cancellationToken);
         using var reader = new StreamReader(process.Output);
-        var pid = int.Parse((await reader.ReadLineAsync(ct).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
+        var pid = int.Parse((await reader.ReadLineAsync(cancellationToken).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
 
         // Act
-        var exit = await process.WaitAsync(ct).Bounded();
-        var remaining = await reader.ReadToEndAsync(ct).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
+        var remaining = await reader.ReadToEndAsync(cancellationToken).Bounded();
 
         // Assert
-        exit.Should().Be(0);
-        remaining.Should().BeEmpty();
-        await AssertChildExitedAsync(pid, ct);
+        await Assert.That(exit).IsEqualTo(0);
+        await Assert.That(remaining).IsEmpty();
+        await AssertChildExitedAsync(pid, cancellationToken);
     }
 
-    [Theory(Skip = "Needs Windows with PowerShell.", SkipWhen = nameof(CannotRunWindowsShell))]
-    [InlineData("Get-Item nope", 1)]
-    [InlineData("cmd.exe /c exit 5", 1)]
-    [InlineData("exit 5", 5)]
-    public async Task WaitAsync_FailingWindowsCommand_PreservesExitCode(string command, int expected)
+    [Test]
+    [SkipWhen("Needs Windows with PowerShell.", nameof(CannotRunWindowsShell))]
+    [Arguments("Get-Item nope", 1)]
+    [Arguments("cmd.exe /c exit 5", 1)]
+    [Arguments("exit 5", 5)]
+    public async Task WaitAsync_FailingWindowsCommand_PreservesExitCode(string command, int expected, CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch(command) with { Shell = ShellInfo.DetectCurrent()! }, ct);
+        using var process = await _sandbox.StartAsync(Launch(command) with { Shell = ShellInfo.DetectCurrent()! }, cancellationToken);
         using var stdoutReader = new StreamReader(process.Output);
         using var stderrReader = new StreamReader(process.Error);
-        var stdout = stdoutReader.ReadToEndAsync(ct);
-        var stderr = stderrReader.ReadToEndAsync(ct);
+        var stdout = stdoutReader.ReadToEndAsync(cancellationToken);
+        var stderr = stderrReader.ReadToEndAsync(cancellationToken);
 
         // Act
-        var exit = await process.WaitAsync(ct).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
         await Task.WhenAll(stdout, stderr).Bounded();
 
         // Assert
-        exit.Should().Be(expected);
+        await Assert.That(exit).IsEqualTo(expected);
     }
 
-    [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
-    public async Task Dispose_RunningParent_StopsTheWholeGroup()
+    [Test]
+    [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
+    public async Task Dispose_RunningParent_StopsTheWholeGroup(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch("sleep 300 & echo $!; wait"), ct);
+        using var process = await _sandbox.StartAsync(Launch("sleep 300 & echo $!; wait"), cancellationToken);
         using var stdoutReader = new StreamReader(process.Output);
-        var pid = int.Parse((await stdoutReader.ReadLineAsync(ct).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
+        var pid = int.Parse((await stdoutReader.ReadLineAsync(cancellationToken).AsTask().Bounded())!, System.Globalization.CultureInfo.InvariantCulture);
 
         // Act
-        var waiting = process.WaitAsync(ct);
+        var waiting = process.WaitAsync(cancellationToken);
 #pragma warning disable IDISP017 // Explicit disposal while the exit wait is pending is the behavior under test.
         process.Dispose();
 #pragma warning restore IDISP017
         var exit = await waiting.Bounded();
 
         // Assert
-        exit.Should().NotBe(0);
-        await AssertChildExitedAsync(pid, ct);
+        await Assert.That(exit).IsNotEqualTo(0);
+        await AssertChildExitedAsync(pid, cancellationToken);
     }
 
-    [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
-    public async Task StartAsync_StdinIsClosed_SoACommandThatReadsInputEnds()
+    [Test]
+    [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
+    public async Task StartAsync_StdinIsClosed_SoACommandThatReadsInputEnds(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch("cat; echo done"), ct);
+        using var process = await _sandbox.StartAsync(Launch("cat; echo done"), cancellationToken);
 
         // Act
         using var stdoutReader = new StreamReader(process.Output);
-        var stdout = await stdoutReader.ReadToEndAsync(ct).Bounded();
-        var exit = await process.WaitAsync(ct).Bounded();
+        var stdout = await stdoutReader.ReadToEndAsync(cancellationToken).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
 
         // Assert
-        stdout.Trim().Should().Be("done");
-        exit.Should().Be(0);
+        await Assert.That(stdout.Trim()).IsEqualTo("done");
+        await Assert.That(exit).IsEqualTo(0);
     }
 
-    [Fact(Skip = "Needs /bin/sh.", SkipWhen = nameof(IsWindows))]
-    public async Task Kill_RunningProcess_EndsItAndKillingAgainIsHarmless()
+    [Test]
+    [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
+    public async Task Kill_RunningProcess_EndsItAndKillingAgainIsHarmless(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch("exec sleep 300"), ct);
+        using var process = await _sandbox.StartAsync(Launch("exec sleep 300"), cancellationToken);
 
         // Act
         process.Kill();
-        var exit = await process.WaitAsync(ct).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
         var again = process.Kill;
 
         // Assert
-        exit.Should().NotBe(0);
-        again.Should().NotThrow();
+        await Assert.That(exit).IsNotEqualTo(0);
+        await Assert.That(again).ThrowsNothing();
     }
 
-    [Theory(Skip = "Needs a POSIX shell and timeout on PATH.", SkipWhen = nameof(CannotRunTimeout))]
-    [InlineData("echo start; timeout 300 sleep 300")]
-    [InlineData("timeout 300 sh -c 'echo start; exec sleep 300'; :")]
-    public async Task Kill_ChildInAnotherProcessGroup_ClosesItsOutput(string command)
+    [Test]
+    [SkipWhen("Needs a POSIX shell and timeout on PATH.", nameof(CannotRunTimeout))]
+    [Arguments("echo start; timeout 300 sleep 300")]
+    [Arguments("timeout 300 sh -c 'echo start; exec sleep 300'; :")]
+    public async Task Kill_ChildInAnotherProcessGroup_ClosesItsOutput(string command, CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        using var process = await _sandbox.StartAsync(Launch(command), ct);
+        using var process = await _sandbox.StartAsync(Launch(command), cancellationToken);
         using var reader = new StreamReader(process.Output);
-        var started = await reader.ReadLineAsync(ct).AsTask().Bounded();
+        var started = await reader.ReadLineAsync(cancellationToken).AsTask().Bounded();
 
         // Act
         process.Kill();
-        var exit = await process.WaitAsync(ct).Bounded();
-        var remaining = await reader.ReadToEndAsync(ct).Bounded();
+        var exit = await process.WaitAsync(cancellationToken).Bounded();
+        var remaining = await reader.ReadToEndAsync(cancellationToken).Bounded();
 
         // Assert
-        started.Should().Be("start");
-        exit.Should().NotBe(0);
-        remaining.Should().BeEmpty();
+        await Assert.That(started).IsEqualTo("start");
+        await Assert.That(exit).IsNotEqualTo(0);
+        await Assert.That(remaining).IsEmpty();
     }
 
-    [Fact]
-    public async Task StartAsync_MissingExecutable_ThrowsIOExceptionNamingTheShell()
+    [Test]
+    public async Task StartAsync_MissingExecutable_ThrowsIOExceptionNamingTheShell(CancellationToken cancellationToken)
     {
         // Arrange
         var launch = Launch("true") with { Shell = new ShellInfo("ghost", Path.Combine(_temp.Root, "no-such-shell"), IsPowerShell: false) };
 
         // Act
-        var act = () => _sandbox.StartAsync(launch, TestContext.Current.CancellationToken);
+        Func<Task<IShellProcess?>> act = async () => await _sandbox.StartAsync(launch, cancellationToken);
 
         // Assert
-        var exception = await act.Should().ThrowAsync<IOException>().WithMessage("Could not start ghost: *");
-        exception.Which.Message.Should().Contain(exception.Which.InnerException!.Message);
+        var exception = await Assert.That(act).Throws<IOException>().WithMessageMatching(StringMatcher.AsWildcard("Could not start ghost: *"));
+        await Assert.That(exception!.Message).Contains(exception.InnerException!.Message);
     }
 
     private static async Task AssertChildExitedAsync(int pid, CancellationToken cancellationToken)
@@ -217,7 +217,7 @@ public sealed class DirectShellProcessTests : IDisposable
         using (child)
         {
             await child.WaitForExitAsync(cancellationToken).Bounded();
-            child.HasExited.Should().BeTrue();
+            await Assert.That(child.HasExited).IsTrue();
         }
     }
 

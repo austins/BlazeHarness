@@ -3,12 +3,12 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class TodoListTests
+internal sealed class TodoListTests
 {
     private const string Items = """{"items":[{"text":"a","status":"completed"},{"text":"b","status":"in_progress"},{"text":"c","status":"pending"}]}""";
 
-    [Fact]
-    public void Current_AnItemInProgress_IsThatItem()
+    [Test]
+    public async Task Current_AnItemInProgress_IsThatItem()
     {
         // Arrange
         var sut = new TodoList([new("a", TodoStatus.Pending), new("b", TodoStatus.InProgress)]);
@@ -17,11 +17,11 @@ public sealed class TodoListTests
         var current = sut.Current;
 
         // Assert
-        current!.Text.Should().Be("b");
+        await Assert.That(current!.Text).IsEqualTo("b");
     }
 
-    [Fact]
-    public void Current_NothingInProgress_IsTheFirstPendingItem()
+    [Test]
+    public async Task Current_NothingInProgress_IsTheFirstPendingItem()
     {
         // Arrange
         var sut = new TodoList([new("a", TodoStatus.Completed), new("b", TodoStatus.Pending), new("c", TodoStatus.Pending)]);
@@ -30,11 +30,11 @@ public sealed class TodoListTests
         var current = sut.Current;
 
         // Assert
-        current!.Text.Should().Be("b");
+        await Assert.That(current!.Text).IsEqualTo("b");
     }
 
-    [Fact]
-    public void Current_AllCompleted_IsNull()
+    [Test]
+    public async Task Current_AllCompleted_IsNull()
     {
         // Arrange
         var sut = new TodoList([new("a", TodoStatus.Completed)]);
@@ -43,12 +43,12 @@ public sealed class TodoListTests
         var current = sut.Current;
 
         // Assert
-        current.Should().BeNull();
-        sut.CompletedCount.Should().Be(1);
+        await Assert.That(current).IsNull();
+        await Assert.That(sut.CompletedCount).IsEqualTo(1);
     }
 
-    [Fact]
-    public void From_Entries_UsesTheLastSucceededCall()
+    [Test]
+    public async Task From_Entries_UsesTheLastSucceededCall()
     {
         // Arrange
         var first = new ChatEntry(ChatRole.Assistant);
@@ -62,16 +62,17 @@ public sealed class TodoListTests
         var sut = TodoList.From([first, second, third]);
 
         // Assert
-        sut.Items.Should().ContainSingle().Which.Text.Should().Be("z");
+        var item = await Assert.That(sut.Items).HasSingleItem();
+        await Assert.That(item.Text).IsEqualTo("z");
     }
 
-    [Theory]
-    [InlineData(ToolCallStatus.Failed)]
-    [InlineData(ToolCallStatus.Denied)]
-    [InlineData(ToolCallStatus.Cancelled)]
-    [InlineData(ToolCallStatus.Interrupted)]
-    [InlineData(ToolCallStatus.Pending)]
-    public void From_Entries_IgnoresACallThatDidNotSucceed(ToolCallStatus status)
+    [Test]
+    [Arguments(ToolCallStatus.Failed)]
+    [Arguments(ToolCallStatus.Denied)]
+    [Arguments(ToolCallStatus.Cancelled)]
+    [Arguments(ToolCallStatus.Interrupted)]
+    [Arguments(ToolCallStatus.Pending)]
+    public async Task From_Entries_IgnoresACallThatDidNotSucceed(ToolCallStatus status)
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -81,11 +82,11 @@ public sealed class TodoListTests
         var sut = TodoList.From([entry]);
 
         // Assert
-        sut.Items.Should().BeEmpty();
+        await Assert.That(sut.Items).IsEmpty();
     }
 
-    [Fact]
-    public void From_Entries_IgnoresOtherToolsAndInvalidArguments()
+    [Test]
+    public async Task From_Entries_IgnoresOtherToolsAndInvalidArguments()
     {
         // Arrange
         var entry = new ChatEntry(ChatRole.Assistant);
@@ -96,11 +97,11 @@ public sealed class TodoListTests
         var sut = TodoList.From([entry]);
 
         // Assert
-        sut.Items.Should().BeEmpty();
+        await Assert.That(sut.Items).IsEmpty();
     }
 
-    [Fact]
-    public void From_Messages_UsesTheLastCallThatSucceeded()
+    [Test]
+    public async Task From_Messages_UsesTheLastCallThatSucceeded()
     {
         // Arrange
         List<ChatMessage> messages =
@@ -118,11 +119,11 @@ public sealed class TodoListTests
         var sut = TodoList.From(messages);
 
         // Assert
-        sut.Items.Select(i => i.Text).Should().Equal("b", "c");
+        await Assert.That(sut.Items.Select(i => i.Text)).IsEquivalentTo(["b", "c"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void From_MessagesWithoutAnyUpdate_IsEmpty()
+    [Test]
+    public async Task From_MessagesWithoutAnyUpdate_IsEmpty()
     {
         // Arrange
         List<ChatMessage> messages = [new(ChatRole.User, "go"), new(ChatRole.Assistant, "ok")];
@@ -131,7 +132,7 @@ public sealed class TodoListTests
         var sut = TodoList.From(messages);
 
         // Assert
-        sut.Items.Should().BeEmpty();
+        await Assert.That(sut.Items).IsEmpty();
     }
 
     private static ToolCallEntry Call(string id, string json, ToolCallStatus status)

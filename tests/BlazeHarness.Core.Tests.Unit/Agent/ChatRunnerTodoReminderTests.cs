@@ -5,59 +5,59 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatRunnerTodoReminderTests
+internal sealed class ChatRunnerTodoReminderTests
 {
     private const string OpenList = """{"items":[{"text":"a","status":"in_progress"},{"text":"b","status":"pending"}]}""";
     private const string DoneList = """{"items":[{"text":"a","status":"completed"}]}""";
 
-    [Fact]
-    public async Task RunAsync_OpenListUnchangedForTheLimit_AddsTheReminderOnce()
+    [Test]
+    public async Task RunAsync_OpenListUnchangedForTheLimit_AddsTheReminderOnce(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Rounds(OpenList, ChatRunner.TodoReminderCalls).Enqueue([ScriptedChatClient.Text("done")]);
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools());
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools());
 
         // Assert
-        history.Count(m => HasNotice(m, ChatRunner.TodoReminder)).Should().Be(1);
-        history[^2].Role.Should().Be(ChatRole.Tool);
-        HasNotice(history[^2], ChatRunner.TodoReminder).Should().BeTrue();
-        HasNotice(client.Requests[^1][^1], ChatRunner.TodoReminder).Should().BeTrue();
-        history.Should().ContainSingle(m => m.Role == ChatRole.User);
+        await Assert.That(history.Count(m => HasNotice(m, ChatRunner.TodoReminder))).IsEqualTo(1);
+        await Assert.That(history[^2].Role).IsEqualTo(ChatRole.Tool);
+        await Assert.That(HasNotice(history[^2], ChatRunner.TodoReminder)).IsTrue();
+        await Assert.That(HasNotice(client.Requests[^1][^1], ChatRunner.TodoReminder)).IsTrue();
+        await Assert.That(history.Where(m => m.Role == ChatRole.User)).HasSingleItem();
     }
 
-    [Fact]
-    public async Task RunAsync_OneFewerCalls_AddsNoReminder()
+    [Test]
+    public async Task RunAsync_OneFewerCalls_AddsNoReminder(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Rounds(OpenList, ChatRunner.TodoReminderCalls - 1).Enqueue([ScriptedChatClient.Text("done")]);
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools());
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools());
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.TodoReminder));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.TodoReminder))).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_EveryItemCompleted_AddsNoReminder()
+    [Test]
+    public async Task RunAsync_EveryItemCompleted_AddsNoReminder(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Rounds(DoneList, ChatRunner.TodoReminderCalls).Enqueue([ScriptedChatClient.Text("done")]);
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools());
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools());
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.TodoReminder));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.TodoReminder))).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_ListUpdatedInBetween_ResetsTheCount()
+    [Test]
+    public async Task RunAsync_ListUpdatedInBetween_ResetsTheCount(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = Rounds(OpenList, ChatRunner.TodoReminderCalls - 1);
@@ -71,14 +71,14 @@ public sealed class ChatRunnerTodoReminderTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools());
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools());
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.TodoReminder));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.TodoReminder))).IsEmpty();
     }
 
-    [Fact]
-    public async Task RunAsync_WithoutTheTodoTool_AddsNoReminder()
+    [Test]
+    public async Task RunAsync_WithoutTheTodoTool_AddsNoReminder(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Call("w0", "work")]);
@@ -91,10 +91,10 @@ public sealed class ChatRunnerTodoReminderTests
         var history = NewHistory();
 
         // Act
-        await ChatRunnerCollector.CollectAsync(client, history, TestContext.Current.CancellationToken, tools: Tools(withTodos: false));
+        await ChatRunnerCollector.CollectAsync(client, history, cancellationToken, tools: Tools(withTodos: false));
 
         // Assert
-        history.Should().NotContain(m => HasNotice(m, ChatRunner.TodoReminder));
+        await Assert.That(history.Where(m => HasNotice(m, ChatRunner.TodoReminder))).IsEmpty();
     }
 
     /// <summary>

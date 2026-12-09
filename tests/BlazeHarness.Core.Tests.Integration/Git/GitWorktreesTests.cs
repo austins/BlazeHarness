@@ -4,7 +4,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Git;
 
-public sealed class GitWorktreesTests : IDisposable
+internal sealed class GitWorktreesTests : IDisposable
 {
     private const string Reason = "git is not installed.";
 
@@ -25,170 +25,181 @@ public sealed class GitWorktreesTests : IDisposable
         _folder.Dispose();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task AddAsync_FromSubfolder_ReturnsSameSubfolderInWorktree()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task AddAsync_FromSubfolder_ReturnsSameSubfolderInWorktree(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
         var sub = _folder.CreateDirectory("repo", "sub");
-        await File.WriteAllTextAsync(Path.Combine(sub, "b.txt"), "b\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(sub, "b.txt"), "b\n", cancellationToken);
         await TestGit.RunAsync(_repo, "add", "-A");
         await TestGit.RunAsync(_repo, "commit", "-q", "-m", "sub");
 
         // Act
-        var (result, worktree) = await _sut.AddAsync(sub, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
+        var (result, worktree) = await _sut.AddAsync(sub, _path, "feature", "main", cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitBranchResult.Done);
-        worktree.Should().NotBeNull();
-        File.Exists(Path.Combine(worktree.FolderPath, "b.txt")).Should().BeTrue();
-        Path.GetFileName(worktree.FolderPath).Should().Be("sub");
-        Directory.Exists(Path.Combine(worktree.GitDirectory, "worktrees")).Should().BeTrue();
-        (await _branches.ListAsync(worktree.FolderPath, TestContext.Current.CancellationToken))!.Current.Should().Be("feature");
+        await Assert.That(result).IsEqualTo(GitBranchResult.Done);
+        await Assert.That(worktree).IsNotNull();
+        await Assert.That(File.Exists(Path.Combine(worktree!.FolderPath, "b.txt"))).IsTrue();
+        await Assert.That(Path.GetFileName(worktree.FolderPath)).IsEqualTo("sub");
+        await Assert.That(Directory.Exists(Path.Combine(worktree.GitDirectory, "worktrees"))).IsTrue();
+        await Assert.That((await _branches.ListAsync(worktree.FolderPath, cancellationToken))!.Current).IsEqualTo("feature");
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    [InlineData("main", "main", GitBranchResult.Exists)]
-    [InlineData("-x", "main", GitBranchResult.InvalidName)]
-    [InlineData("feature", "missing", GitBranchResult.NotAllowed)]
-    public async Task AddAsync_BadBranch_CreatesNothing(string branch, string baseBranch, GitBranchResult expected)
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    [Arguments("main", "main", GitBranchResult.Exists)]
+    [Arguments("-x", "main", GitBranchResult.InvalidName)]
+    [Arguments("feature", "missing", GitBranchResult.NotAllowed)]
+    public async Task AddAsync_BadBranch_CreatesNothing(string branch, string baseBranch, GitBranchResult expected, CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
 
         // Act
-        var (result, worktree) = await _sut.AddAsync(_repo, _path, branch, baseBranch, TestContext.Current.CancellationToken).Bounded();
+        var (result, worktree) = await _sut.AddAsync(_repo, _path, branch, baseBranch, cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(expected);
-        worktree.Should().BeNull();
-        Directory.Exists(_path).Should().BeFalse();
+        await Assert.That(result).IsEqualTo(expected);
+        await Assert.That(worktree).IsNull();
+        await Assert.That(Directory.Exists(_path)).IsFalse();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task InspectAsync_NewWorktree_IsClean()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task InspectAsync_NewWorktree_IsClean(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
+        await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
 
         // Act
-        var state = await _sut.InspectAsync(_path, "feature", TestContext.Current.CancellationToken).Bounded();
+        var state = await _sut.InspectAsync(_path, "feature", cancellationToken).Bounded();
 
         // Assert
-        state.Should().Be(new GitWorktreeState(0, 0));
+        await Assert.That(state).IsEqualTo(new GitWorktreeState(0, 0));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task InspectAsync_CommitAndNewFile_CountsBoth()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task InspectAsync_CommitAndNewFile_CountsBoth(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
-        await File.WriteAllTextAsync(Path.Combine(_path, "a.txt"), "changed\n", TestContext.Current.CancellationToken);
+        await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
+        await File.WriteAllTextAsync(Path.Combine(_path, "a.txt"), "changed\n", cancellationToken);
         await TestGit.RunAsync(_path, "commit", "-q", "-am", "change");
-        await File.WriteAllTextAsync(Path.Combine(_path, "new.txt"), "x\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_path, "new.txt"), "x\n", cancellationToken);
 
         // Act
-        var state = await _sut.InspectAsync(_path, "feature", TestContext.Current.CancellationToken).Bounded();
+        var state = await _sut.InspectAsync(_path, "feature", cancellationToken).Bounded();
 
         // Assert
-        state.Should().Be(new GitWorktreeState(1, 1));
+        await Assert.That(state).IsEqualTo(new GitWorktreeState(1, 1));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task InspectAsync_SwitchedToAnotherBranch_StillCountsCommitsOnlyOnTheWorktreeBranch()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task InspectAsync_SwitchedToAnotherBranch_StillCountsCommitsOnlyOnTheWorktreeBranch(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
-        await File.WriteAllTextAsync(Path.Combine(_path, "a.txt"), "changed\n", TestContext.Current.CancellationToken);
+        await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
+        await File.WriteAllTextAsync(Path.Combine(_path, "a.txt"), "changed\n", cancellationToken);
         await TestGit.RunAsync(_path, "commit", "-q", "-am", "change");
         await TestGit.RunAsync(_path, "switch", "-q", "-c", "other", "main");
 
         // Act
-        var state = await _sut.InspectAsync(_path, "feature", TestContext.Current.CancellationToken).Bounded();
+        var state = await _sut.InspectAsync(_path, "feature", cancellationToken).Bounded();
 
         // Assert
-        state.Should().Be(new GitWorktreeState(0, 1));
+        await Assert.That(state).IsEqualTo(new GitWorktreeState(0, 1));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task AddAsync_FilterOnlyOnNewBranch_DoesNotRunIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task AddAsync_FilterOnlyOnNewBranch_DoesNotRunIt(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await File.WriteAllTextAsync(Path.Combine(_repo, ".gitattributes"), "* filter=probe\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(_repo, ".gitattributes"), "* filter=probe\n", cancellationToken);
         await TestGit.RunAsync(_repo, "add", "-A");
         await TestGit.RunAsync(_repo, "commit", "-q", "-m", "attributes");
         var marker = _folder.Combine("ran");
         var include = _folder.Combine("branch.gitconfig");
-        await File.WriteAllTextAsync(include, $"[filter \"probe\"]\n\tsmudge = \"touch '{marker.Replace('\\', '/')}' && cat\"\n", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(include, $"[filter \"probe\"]\n\tsmudge = \"touch '{marker.Replace('\\', '/')}' && cat\"\n", cancellationToken);
         await TestGit.RunAsync(_repo, "config", "includeIf.onbranch:feature.path", include.Replace('\\', '/'));
 
         // Act
-        var (result, worktree) = await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
+        var (result, worktree) = await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
 
         // Assert
-        result.Should().Be(GitBranchResult.Done);
-        worktree.Should().NotBeNull();
-        File.Exists(Path.Combine(worktree.FolderPath, "a.txt")).Should().BeTrue();
-        File.Exists(marker).Should().BeFalse();
+        await Assert.That(result).IsEqualTo(GitBranchResult.Done);
+        await Assert.That(worktree).IsNotNull();
+        await Assert.That(File.Exists(Path.Combine(worktree!.FolderPath, "a.txt"))).IsTrue();
+        await Assert.That(File.Exists(marker)).IsFalse();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RepairAsync_RepositoryMoved_ReconnectsWorktree()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RepairAsync_RepositoryMoved_ReconnectsWorktree(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
+        await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
         var moved = _folder.Combine("moved");
         Directory.Move(_repo, moved);
 
         // Act
-        var gitDirectory = await _sut.RepairAsync(moved, _path, TestContext.Current.CancellationToken).Bounded();
+        var gitDirectory = await _sut.RepairAsync(moved, _path, cancellationToken).Bounded();
 
         // Assert
-        gitDirectory.Should().Be(Path.Combine(RootedPath.CanonicalRoot(moved), ".git"));
-        (await _sut.InspectAsync(_path, "feature", TestContext.Current.CancellationToken).Bounded()).Should().Be(new GitWorktreeState(0, 0));
+        await Assert.That(gitDirectory).IsEqualTo(Path.Combine(RootedPath.CanonicalRoot(moved), ".git"));
+        await Assert.That(await _sut.InspectAsync(_path, "feature", cancellationToken).Bounded()).IsEqualTo(new GitWorktreeState(0, 0));
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RemoveAsync_WithChanges_RemovesWorktreeAndChosenBranch(bool deleteBranch)
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task RemoveAsync_WithChanges_RemovesWorktreeAndChosenBranch(bool deleteBranch, CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
-        await File.WriteAllTextAsync(Path.Combine(_path, "new.txt"), "x\n", TestContext.Current.CancellationToken);
+        await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
+        await File.WriteAllTextAsync(Path.Combine(_path, "new.txt"), "x\n", cancellationToken);
 
         // Act
-        var removed = await _sut.RemoveAsync(_repo, _path, "feature", deleteBranch, TestContext.Current.CancellationToken).Bounded();
+        var removed = await _sut.RemoveAsync(_repo, _path, "feature", deleteBranch, cancellationToken).Bounded();
 
         // Assert
-        removed.Should().BeTrue();
-        Directory.Exists(_path).Should().BeFalse();
-        var list = await _branches.ListAsync(_repo, TestContext.Current.CancellationToken);
-        list!.Branches.Select(b => b.Name).Should().BeEquivalentTo(deleteBranch ? ["main"] : ["feature", "main"]);
+        await Assert.That(removed).IsTrue();
+        await Assert.That(Directory.Exists(_path)).IsFalse();
+        var list = await _branches.ListAsync(_repo, cancellationToken);
+        string[] expected = deleteBranch ? ["main"] : ["feature", "main"];
+        await Assert.That(list!.Branches.Select(b => b.Name)).IsEquivalentTo(expected);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestGit.IsAvailable), SkipType = typeof(TestGit))]
-    public async Task RemoveAsync_FolderAlreadyGone_ForgetsWorktreeFromGitDirectory()
+    [Test]
+    [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
+    public async Task RemoveAsync_FolderAlreadyGone_ForgetsWorktreeFromGitDirectory(CancellationToken cancellationToken)
     {
         // Arrange
         await InitAsync();
-        var (_, worktree) = await _sut.AddAsync(_repo, _path, "feature", "main", TestContext.Current.CancellationToken).Bounded();
-        worktree.Should().NotBeNull();
+        var (_, worktree) = await _sut.AddAsync(_repo, _path, "feature", "main", cancellationToken).Bounded();
+        await Assert.That(worktree).IsNotNull();
         Directory.Delete(_path, recursive: true);
 
         // Act
-        var removed = await _sut.RemoveAsync(worktree.GitDirectory, _path, "feature", deleteBranch: true, TestContext.Current.CancellationToken).Bounded();
+        var removed = await _sut.RemoveAsync(worktree!.GitDirectory, _path, "feature", deleteBranch: true, cancellationToken).Bounded();
 
         // Assert
-        removed.Should().BeTrue();
-        var list = await _branches.ListAsync(_repo, TestContext.Current.CancellationToken);
-        list!.Branches.Select(b => b.Name).Should().Equal("main");
+        await Assert.That(removed).IsTrue();
+        var list = await _branches.ListAsync(_repo, cancellationToken);
+        string[] expected = ["main"];
+        await Assert.That(list!.Branches.Select(b => b.Name)).IsEquivalentTo(expected);
     }
 
     private async Task InitAsync()

@@ -12,7 +12,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Agent;
 
-public sealed class ChatCompactionTests
+internal sealed class ChatCompactionTests
 {
     private static readonly string BigRead = new('x', 4_000);
 
@@ -20,7 +20,7 @@ public sealed class ChatCompactionTests
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
     private int _clientsCreated;
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_AfterTwoExchanges_PutsAMarkerBeforeTheLastUserMessageAndKeepsTheHistory()
     {
         // Arrange
@@ -32,13 +32,13 @@ public sealed class ChatCompactionTests
         var compacted = await sut.CompactAsync(TestTargets.Create());
 
         // Assert
-        compacted.Should().BeTrue();
-        sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal("one", "a", "marker", "two", "b");
-        sut.Entries[2].Compaction!.Summary.Should().Be("sum");
-        sut.GetHistory().Should().HaveCount(4);
+        await Assert.That(compacted).IsTrue();
+        await Assert.That(sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text)).IsEquivalentTo(["one", "a", "marker", "two", "b"], CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[2].Compaction!.Summary).IsEqualTo("sum");
+        await Assert.That(sut.GetHistory()).Count().IsEqualTo(4);
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_ExtractiveMode_MakesNoModelRequestAndNeedsNoClient()
     {
         // Arrange
@@ -51,13 +51,14 @@ public sealed class ChatCompactionTests
         var compacted = await sut.CompactAsync(TestTargets.Create());
 
         // Assert
-        compacted.Should().BeTrue();
-        _clientsCreated.Should().Be(clientsBefore);
-        client.Requests.Should().HaveCount(2);
-        sut.Entries[2].Compaction!.Summary.Should().Contain("[Opening asks]").And.Contain("- one");
+        await Assert.That(compacted).IsTrue();
+        await Assert.That(_clientsCreated).IsEqualTo(clientsBefore);
+        await Assert.That(client.Requests).Count().IsEqualTo(2);
+        await Assert.That(sut.Entries[2].Compaction!.Summary).Contains("[Opening asks]");
+        await Assert.That(sut.Entries[2].Compaction!.Summary).Contains("- one");
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_SavesTheCompaction()
     {
         // Arrange
@@ -70,13 +71,13 @@ public sealed class ChatCompactionTests
 
         // Assert
         var saved = _log.Events.OfType<CompactionEvent>().Single();
-        saved.Summary.Should().Be("sum");
-        saved.EntryId.Should().Be(sut.Entries[2].Id);
-        saved.FirstKeptEntryId.Should().Be(sut.Entries[3].Id);
-        saved.At.Should().Be(_time.GetUtcNow());
+        await Assert.That(saved.Summary).IsEqualTo("sum");
+        await Assert.That(saved.EntryId).IsEqualTo(sut.Entries[2].Id);
+        await Assert.That(saved.FirstKeptEntryId).IsEqualTo(sut.Entries[3].Id);
+        await Assert.That(saved.At).IsEqualTo(_time.GetUtcNow());
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_AfterCompacting_SendsTheSummaryInsteadOfTheOlderMessages()
     {
         // Arrange
@@ -90,13 +91,13 @@ public sealed class ChatCompactionTests
 
         // Assert
         var sent = client.Requests[^1];
-        sent.Select(m => m.Text).Should().HaveCount(5);
-        sent[0].Text.Should().Contain("sum");
-        sent.Skip(2).Select(m => m.Text).Should().Equal("two", "b", "three");
-        sut.GetHistory().Should().HaveCount(6);
+        await Assert.That(sent.Select(m => m.Text)).Count().IsEqualTo(5);
+        await Assert.That(sent[0].Text).Contains("sum");
+        await Assert.That(sent.Skip(2).Select(m => m.Text)).IsEquivalentTo(["two", "b", "three"], CollectionOrdering.Matching);
+        await Assert.That(sut.GetHistory()).Count().IsEqualTo(6);
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_OnlyOneExchange_ReturnsFalseAndChangesNothing()
     {
         // Arrange
@@ -108,12 +109,12 @@ public sealed class ChatCompactionTests
         var compacted = await sut.CompactAsync(TestTargets.Create());
 
         // Assert
-        compacted.Should().BeFalse();
-        sut.Entries.Should().HaveCount(2);
-        client.Requests.Should().HaveCount(1);
+        await Assert.That(compacted).IsFalse();
+        await Assert.That(sut.Entries).Count().IsEqualTo(2);
+        await Assert.That(client.Requests).Count().IsEqualTo(1);
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_NoMessages_ReturnsFalse()
     {
         // Arrange
@@ -124,11 +125,11 @@ public sealed class ChatCompactionTests
         var compacted = await sut.CompactAsync(TestTargets.Create());
 
         // Assert
-        compacted.Should().BeFalse();
-        sut.CanCompact.Should().BeFalse();
+        await Assert.That(compacted).IsFalse();
+        await Assert.That(sut.CanCompact).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_TheModelFails_ThrowsAndLeavesTheConversationAlone()
     {
         // Arrange
@@ -140,13 +141,13 @@ public sealed class ChatCompactionTests
         var act = async () => await sut.CompactAsync(TestTargets.Create());
 
         // Assert
-        await act.Should().ThrowAsync<InvalidOperationException>();
-        sut.Entries.Should().HaveCount(4);
-        sut.Entries.Should().OnlyContain(e => e.Compaction == null);
-        sut.CanCompact.Should().BeTrue();
+        await Assert.That(act).Throws<InvalidOperationException>();
+        await Assert.That(sut.Entries).Count().IsEqualTo(4);
+        await Assert.That(sut.Entries).All(e => e.Compaction == null);
+        await Assert.That(sut.CanCompact).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ThePromptGrowsPastTheLimit_CompactsBeforeTheReply()
     {
         // Arrange
@@ -161,20 +162,20 @@ public sealed class ChatCompactionTests
         await sut.SendAsync("two", target);
 
         // Assert
-        sut.Entries.Select(e => e switch
+        await Assert.That(sut.Entries.Select(e => e switch
         {
             { Compaction: not null } => "marker",
             { Text.Length: > 10 } => "long",
             _ => e.Text,
-        }).Should().Equal("long", "marker", "a", "two", "b");
-        client.Requests.Should().HaveCount(3);
-        client.Requests[2][0].Text.Should().Contain("sum");
-        client.Requests[2].Select(m => m.Text).Should().NotContain(t => t.Length > 700 && !t.Contains("sum", StringComparison.Ordinal));
-        _log.Events.OfType<CompactionEvent>().Should().ContainSingle();
+        })).IsEquivalentTo(["long", "marker", "a", "two", "b"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests).Count().IsEqualTo(3);
+        await Assert.That(client.Requests[2][0].Text).Contains("sum");
+        await Assert.That(client.Requests[2].Select(m => m.Text)).DoesNotContain(t => t.Length > 700 && !t.Contains("sum", StringComparison.Ordinal));
+        await Assert.That(_log.Events.OfType<CompactionEvent>()).HasSingleItem();
     }
 
-    [Fact]
-    public async Task Restore_ASavedCompaction_PutsTheMarkerBackAndSendsTheSummary()
+    [Test]
+    public async Task Restore_ASavedCompaction_PutsTheMarkerBackAndSendsTheSummary(CancellationToken cancellationToken)
     {
         // Arrange
         using var first = Exchanges("sum");
@@ -185,17 +186,17 @@ public sealed class ChatCompactionTests
         using var sut = Create(client);
 
         // Act
-        sut.Restore(await _log.ReadAsync(TestContext.Current.CancellationToken));
+        sut.Restore(await _log.ReadAsync(cancellationToken));
         await sut.SendAsync("three", TestTargets.Create());
 
         // Assert
-        sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal("one", "a", "marker", "two", "b", "three", "c");
-        sut.Entries[2].Compaction!.Summary.Should().Be("sum");
-        client.Requests.Single()[0].Text.Should().Contain("sum");
-        client.Requests.Single().Should().HaveCount(5);
+        await Assert.That(sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text)).IsEquivalentTo(["one", "a", "marker", "two", "b", "three", "c"], CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[2].Compaction!.Summary).IsEqualTo("sum");
+        await Assert.That(client.Requests.Single()[0].Text).Contains("sum");
+        await Assert.That(client.Requests.Single()).Count().IsEqualTo(5);
     }
 
-    [Fact]
+    [Test]
     public async Task RetryAsync_AfterCompacting_KeepsTheCompaction()
     {
         // Arrange
@@ -209,12 +210,12 @@ public sealed class ChatCompactionTests
         await sut.RetryAsync(TestTargets.Create());
 
         // Assert
-        sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal("one", "a", "marker", "two", "b", "three", "c");
-        client.Requests[^1][0].Text.Should().Contain("sum");
-        client.Requests[^1].Select(m => m.Text).Skip(2).Should().Equal("two", "b", "three");
+        await Assert.That(sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text)).IsEquivalentTo(["one", "a", "marker", "two", "b", "three", "c"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests[^1][0].Text).Contains("sum");
+        await Assert.That(client.Requests[^1].Select(m => m.Text).Skip(2)).IsEquivalentTo(["two", "b", "three"], CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_AMessageBeforeTheMarker_DropsTheCompaction()
     {
         // Arrange
@@ -227,11 +228,11 @@ public sealed class ChatCompactionTests
         await sut.EditAsync(sut.Entries[0].Id, "one!", TestTargets.Create());
 
         // Assert
-        sut.Entries.Should().OnlyContain(e => e.Compaction == null);
-        client.Requests[^1].Select(m => m.Text).Should().Equal("one!");
+        await Assert.That(sut.Entries).All(e => e.Compaction == null);
+        await Assert.That(client.Requests[^1].Select(m => m.Text)).IsEquivalentTo(["one!"]);
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_TheFirstKeptMessage_KeepsTheCompaction()
     {
         // Arrange
@@ -244,12 +245,12 @@ public sealed class ChatCompactionTests
         await sut.EditAsync(sut.Entries[3].Id, "two!", TestTargets.Create());
 
         // Assert
-        sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal("one", "a", "marker", "two!", "b2");
-        client.Requests[^1].Select(m => m.Text).Last().Should().Be("two!");
-        client.Requests[^1][0].Text.Should().Contain("sum");
+        await Assert.That(sut.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text)).IsEquivalentTo(["one", "a", "marker", "two!", "b2"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests[^1].Select(m => m.Text).Last()).IsEqualTo("two!");
+        await Assert.That(client.Requests[^1][0].Text).Contains("sum");
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_AfterAReplyWithUsage_UsesTheReportedPromptSize()
     {
         // Arrange
@@ -262,14 +263,14 @@ public sealed class ChatCompactionTests
         var status = sut.GetContextStatus(TestTargets.Create());
 
         // Assert
-        status.Approximate.Should().BeFalse();
-        status.Tokens.Should().BeInRange(1000, 1020);
-        status.Window.Should().Be(8000);
-        status.Limit.Should().Be(5600);
-        status.CacheHitRate.Should().Be(0.25);
+        await Assert.That(status.Approximate).IsFalse();
+        await Assert.That(status.Tokens).IsBetween(1000, 1020);
+        await Assert.That(status.Window).IsEqualTo(8000);
+        await Assert.That(status.Limit).IsEqualTo(5600);
+        await Assert.That(status.CacheHitRate).IsEqualTo(0.25);
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_DuringAReply_UsesTheSizeReportedForItsLastRequest()
     {
         // Arrange
@@ -295,11 +296,11 @@ public sealed class ChatCompactionTests
         // Assert
         release.SetResult();
         await send.Bounded();
-        status.Approximate.Should().BeFalse();
-        status.Tokens.Should().Be(50_000);
+        await Assert.That(status.Approximate).IsFalse();
+        await Assert.That(status.Tokens).IsEqualTo(50_000);
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_NoUsageReported_IsAnApproximateEstimateWithoutACacheRate()
     {
         // Arrange
@@ -311,12 +312,12 @@ public sealed class ChatCompactionTests
         var status = sut.GetContextStatus(TestTargets.Create());
 
         // Assert
-        status.Approximate.Should().BeTrue();
-        status.Tokens.Should().BeInRange(100, 130);
-        status.CacheHitRate.Should().BeNull();
+        await Assert.That(status.Approximate).IsTrue();
+        await Assert.That(status.Tokens).IsBetween(100, 130);
+        await Assert.That(status.CacheHitRate).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_NoUsageReported_CountsTheToolDefinitions()
     {
         // Arrange
@@ -333,10 +334,10 @@ public sealed class ChatCompactionTests
         var with = withTools.GetContextStatus(TestTargets.Create());
 
         // Assert
-        with.Tokens.Should().BeGreaterThan(without.Tokens + 20);
+        await Assert.That(with.Tokens).IsGreaterThan(without.Tokens + 20);
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_AfterCompacting_IsEstimatedFromTheSmallerPrompt()
     {
         // Arrange
@@ -352,11 +353,11 @@ public sealed class ChatCompactionTests
         var status = sut.GetContextStatus(TestTargets.Create());
 
         // Assert
-        status.Approximate.Should().BeTrue();
-        status.Tokens.Should().BeLessThan(150);
+        await Assert.That(status.Approximate).IsTrue();
+        await Assert.That(status.Tokens).IsLessThan(150);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_TheLastReplyReportedAFullPrompt_CompactsAtTheStartOfTheNextReply()
     {
         // Arrange
@@ -371,11 +372,11 @@ public sealed class ChatCompactionTests
         await sut.SendAsync("two", TestTargets.Create());
 
         // Assert
-        sut.Entries.Should().Contain(e => e.Compaction != null);
-        client.Requests.Should().HaveCount(3);
+        await Assert.That(sut.Entries.Any(e => e.Compaction != null)).IsTrue();
+        await Assert.That(client.Requests).Count().IsEqualTo(3);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_OldToolOutputFillsTheWindow_TrimsItAndSavesAMarkerWithoutASummary()
     {
         // Arrange
@@ -386,17 +387,18 @@ public sealed class ChatCompactionTests
         await sut.SendAsync("go", ToolWindow());
 
         // Assert
-        var marker = sut.Entries.Should().ContainSingle(e => e.Compaction != null).Subject.Compaction!;
-        marker.OutputTrimmed.Should().BeTrue();
-        marker.TokensAfter.Should().BeLessThan(marker.TokensBefore);
-        _log.Events.OfType<ContextTrimEvent>().Should().ContainSingle();
-        _log.Events.OfType<CompactionEvent>().Should().BeEmpty();
-        sut.Entries.SelectMany(e => e.ToolCalls).Should().OnlyContain(c => c.Output == BigRead);
-        sut.GetHistory().SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().OnlyContain(r => (string?)r.Result == BigRead);
-        client.Requests[^1].SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Should().Contain(r => OutputStub.IsStub((string?)r.Result));
+        var markerEntry = await Assert.That(sut.Entries.Where(e => e.Compaction != null)).HasSingleItem();
+        var marker = markerEntry.Compaction!;
+        await Assert.That(marker.OutputTrimmed).IsTrue();
+        await Assert.That(marker.TokensAfter).IsLessThan(marker.TokensBefore);
+        await Assert.That(_log.Events.OfType<ContextTrimEvent>()).HasSingleItem();
+        await Assert.That(_log.Events.OfType<CompactionEvent>()).IsEmpty();
+        await Assert.That(sut.Entries.SelectMany(e => e.ToolCalls)).All(c => c.Output == BigRead);
+        await Assert.That(sut.GetHistory().SelectMany(m => m.Contents.OfType<FunctionResultContent>())).All(r => (string?)r.Result == BigRead);
+        await Assert.That(client.Requests[^1].SelectMany(m => m.Contents.OfType<FunctionResultContent>())).Contains(r => OutputStub.IsStub((string?)r.Result));
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_AfterATrim_TheNextRequestKeepsTheSameStubs()
     {
         // Arrange
@@ -410,18 +412,18 @@ public sealed class ChatCompactionTests
 
         // Assert
         var after = client.Requests[^1].SelectMany(m => m.Contents.OfType<FunctionResultContent>()).Select(r => (string?)r.Result).ToList();
-        after.Take(before.Count).Should().Equal(before);
-        _log.Events.OfType<ContextTrimEvent>().Should().ContainSingle();
+        await Assert.That(after.Take(before.Count)).IsEquivalentTo(before, CollectionOrdering.Matching);
+        await Assert.That(_log.Events.OfType<ContextTrimEvent>()).HasSingleItem();
     }
 
-    [Fact]
-    public async Task Restore_ASavedTrim_SendsTheSameRequestAsTheLiveChat()
+    [Test]
+    public async Task Restore_ASavedTrim_SendsTheSameRequestAsTheLiveChat(CancellationToken cancellationToken)
     {
         // Arrange
         using var live = ToolRounds(3).Enqueue([ScriptedChatClient.Text("more")]);
         using var original = CreateWithBigReads(live);
         await original.SendAsync("go", ToolWindow());
-        var saved = await _log.ReadAsync(TestContext.Current.CancellationToken);
+        var saved = await _log.ReadAsync(cancellationToken);
         using var restoredClient = new ScriptedChatClient([ScriptedChatClient.Text("more")]);
         using var restored = Create(restoredClient);
         restored.Restore(saved);
@@ -431,12 +433,12 @@ public sealed class ChatCompactionTests
         await restored.SendAsync("next", ToolWindow());
 
         // Assert
-        restored.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text).Should().Equal(original.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text));
-        restored.Entries.Single(e => e.Compaction != null).Compaction!.OutputTrimmed.Should().BeTrue();
-        TextOf(restoredClient.Requests[^1]).Should().Equal(TextOf(live.Requests[^1]));
+        await Assert.That(restored.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text)).IsEquivalentTo(original.Entries.Select(e => e.Compaction is not null ? "marker" : e.Text), CollectionOrdering.Matching);
+        await Assert.That(restored.Entries.Single(e => e.Compaction != null).Compaction!.OutputTrimmed).IsTrue();
+        await Assert.That(TextOf(restoredClient.Requests[^1])).IsEquivalentTo(TextOf(live.Requests[^1]), CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task GetContextStatus_AfterATrim_IsEstimatedFromTheSmallerRequest()
     {
         // Arrange
@@ -449,11 +451,11 @@ public sealed class ChatCompactionTests
         var status = sut.GetContextStatus(ToolWindow());
 
         // Assert
-        status.Approximate.Should().BeTrue();
-        status.Tokens.Should().BeLessThan(marker.TokensBefore);
+        await Assert.That(status.Approximate).IsTrue();
+        await Assert.That(status.Tokens).IsLessThan(marker.TokensBefore);
     }
 
-    [Fact]
+    [Test]
     public async Task CompactAsync_AfterATrim_AddsASummaryMarkerAndKeepsTheTrimMarker()
     {
         // Arrange
@@ -465,10 +467,10 @@ public sealed class ChatCompactionTests
         var compacted = await sut.CompactAsync(ToolWindow());
 
         // Assert
-        compacted.Should().BeTrue();
-        sut.Entries.Where(e => e.Compaction != null).Select(e => e.Compaction!.OutputTrimmed).Should().BeEquivalentTo([true, false]);
-        _log.Events.OfType<ContextTrimEvent>().Should().ContainSingle();
-        _log.Events.OfType<CompactionEvent>().Should().ContainSingle();
+        await Assert.That(compacted).IsTrue();
+        await Assert.That(sut.Entries.Where(e => e.Compaction != null).Select(e => e.Compaction!.OutputTrimmed)).IsEquivalentTo([true, false]);
+        await Assert.That(_log.Events.OfType<ContextTrimEvent>()).HasSingleItem();
+        await Assert.That(_log.Events.OfType<CompactionEvent>()).HasSingleItem();
     }
 
     private static ChatTarget ToolWindow()

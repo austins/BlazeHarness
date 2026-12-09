@@ -7,7 +7,7 @@ using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp.Config;
 
-public sealed class McpServerEditorTests : IAsyncDisposable
+internal sealed class McpServerEditorTests : IAsyncDisposable
 {
     private readonly TempFolder _temp = new("bh-mcped-");
     private readonly McpConfigFile _file;
@@ -20,7 +20,7 @@ public sealed class McpServerEditorTests : IAsyncDisposable
         Directory.CreateDirectory(_temp.Root);
         _file = new McpConfigFile(Path.Combine(_temp.Root, "mcp.json"), NullLogger<McpConfigFile>.Instance, TimeProvider.System, watch: false);
         _secrets = new FileSecretStore(Path.Combine(_temp.Root, "secrets.json"));
-        _manager = new McpManager(_file, Substitute.For<IMcpConnector>(), NullLogger<McpManager>.Instance, TimeProvider.System, secrets: _secrets);
+        _manager = new McpManager(_file, IMcpConnector.Mock().Object, NullLogger<McpManager>.Instance, TimeProvider.System, secrets: _secrets);
         _sut = new McpServerEditor(_file, _secrets, _manager);
     }
 
@@ -32,8 +32,8 @@ public sealed class McpServerEditorTests : IAsyncDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task SaveAsync_NewLocalServer_WritesItToTheFile()
+    [Test]
+    public async Task SaveAsync_NewLocalServer_WritesItToTheFile(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
@@ -41,181 +41,185 @@ public sealed class McpServerEditorTests : IAsyncDisposable
         draft.Env.Add(new McpDraftEntry { Name = "MODE", Value = "fast" });
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().BeEmpty();
-        var server = _file.Parsed.Servers.Should().ContainSingle().Subject;
-        server.Command.Should().Be("npx");
-        server.Args.Should().Equal("-y", "pkg", "--flag");
-        server.Env["MODE"].Should().Be("fast");
+        await Assert.That(problems).IsEmpty();
+        var server = await Assert.That(_file.Parsed.Servers).HasSingleItem();
+        await Assert.That(server.Command).IsEqualTo("npx");
+        string[] expected = ["-y", "pkg", "--flag"];
+        await Assert.That(server.Args).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(server.Env["MODE"]).IsEqualTo("fast");
     }
 
-    [Fact]
-    public async Task SaveAsync_SecretEntry_GoesToTheStoreAndTheFileHoldsAReference()
+    [Test]
+    public async Task SaveAsync_SecretEntry_GoesToTheStoreAndTheFileHoldsAReference(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "s3cret", Secret = true });
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().BeEmpty();
-        _file.Text.Should().Contain("${MCP_FILES_TOKEN}").And.NotContain("s3cret");
-        (await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", TestContext.Current.CancellationToken)).Should().Be("s3cret");
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(_file.Text).Contains("${MCP_FILES_TOKEN}");
+        await Assert.That(_file.Text).DoesNotContain("s3cret");
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", cancellationToken)).IsEqualTo("s3cret");
     }
 
-    [Fact]
-    public async Task OpenAsync_SavedSecret_IsMarkedStoredWithoutItsValue()
+    [Test]
+    public async Task OpenAsync_SavedSecret_IsMarkedStoredWithoutItsValue(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "s3cret", Secret = true });
-        await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(draft, cancellationToken);
 
         // Act
-        var opened = await _sut.OpenAsync(_file.Parsed.Servers.Single(), TestContext.Current.CancellationToken);
+        var opened = await _sut.OpenAsync(_file.Parsed.Servers.Single(), cancellationToken);
 
         // Assert
-        var entry = opened.Env.Should().ContainSingle().Subject;
-        entry.Secret.Should().BeTrue();
-        entry.HasStoredSecret.Should().BeTrue();
-        entry.Value.Should().BeEmpty();
+        var entry = await Assert.That(opened.Env).HasSingleItem();
+        await Assert.That(entry.Secret).IsTrue();
+        await Assert.That(entry.HasStoredSecret).IsTrue();
+        await Assert.That(entry.Value).IsEmpty();
     }
 
-    [Fact]
-    public async Task SaveAsync_EditWithoutRetypingASecret_KeepsTheStoredValue()
+    [Test]
+    public async Task SaveAsync_EditWithoutRetypingASecret_KeepsTheStoredValue(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "s3cret", Secret = true });
-        await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
-        var edit = await _sut.OpenAsync(_file.Parsed.Servers.Single(), TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(draft, cancellationToken);
+        var edit = await _sut.OpenAsync(_file.Parsed.Servers.Single(), cancellationToken);
         edit.Command = "other";
 
         // Act
-        var problems = await _sut.SaveAsync(edit, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(edit, cancellationToken);
 
         // Assert
-        problems.Should().BeEmpty();
-        _file.Parsed.Servers.Single().Command.Should().Be("other");
-        (await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", TestContext.Current.CancellationToken)).Should().Be("s3cret");
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(_file.Parsed.Servers.Single().Command).IsEqualTo("other");
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", cancellationToken)).IsEqualTo("s3cret");
     }
 
-    [Fact]
-    public async Task SaveAsync_SecretEntryTurnedIntoAPlainOne_DeletesTheStoredSecret()
+    [Test]
+    public async Task SaveAsync_SecretEntryTurnedIntoAPlainOne_DeletesTheStoredSecret(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "s3cret", Secret = true });
-        await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
-        var edit = await _sut.OpenAsync(_file.Parsed.Servers.Single(), TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(draft, cancellationToken);
+        var edit = await _sut.OpenAsync(_file.Parsed.Servers.Single(), cancellationToken);
         edit.Env[0].Secret = false;
         edit.Env[0].Value = "plain";
 
         // Act
-        await _sut.SaveAsync(edit, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(edit, cancellationToken);
 
         // Assert
-        (await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", TestContext.Current.CancellationToken)).Should().BeNull();
-        _file.Parsed.Servers.Single().Env["TOKEN"].Should().Be("plain");
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", cancellationToken)).IsNull();
+        await Assert.That(_file.Parsed.Servers.Single().Env["TOKEN"]).IsEqualTo("plain");
     }
 
-    [Fact]
-    public async Task SaveAsync_RemoteServer_WritesTheUrlAndHeaders()
+    [Test]
+    public async Task SaveAsync_RemoteServer_WritesTheUrlAndHeaders(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = new McpServerDraft { IsNew = true, Name = "web", Transport = McpTransport.Http, Url = "https://x.test/mcp" };
         draft.Headers.Add(new McpDraftEntry { Name = "Authorization", Value = "Bearer abc", Secret = true });
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().BeEmpty();
+        await Assert.That(problems).IsEmpty();
         var server = _file.Parsed.Servers.Single();
-        server.Url.Should().Be("https://x.test/mcp");
-        server.Headers["Authorization"].Should().Be("${MCP_WEB_AUTHORIZATION}");
-        (await _secrets.GetAsync("mcp:MCP_WEB_AUTHORIZATION", TestContext.Current.CancellationToken)).Should().Be("Bearer abc");
+        await Assert.That(server.Url).IsEqualTo("https://x.test/mcp");
+        await Assert.That(server.Headers["Authorization"]).IsEqualTo("${MCP_WEB_AUTHORIZATION}");
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_WEB_AUTHORIZATION", cancellationToken)).IsEqualTo("Bearer abc");
     }
 
-    [Fact]
-    public async Task SaveAsync_NewServerWithAnExistingName_ReportsAProblemAndKeepsTheOne()
+    [Test]
+    public async Task SaveAsync_NewServerWithAnExistingName_ReportsAProblemAndKeepsTheOne(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SaveAsync(LocalDraft("files"), TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(LocalDraft("files"), cancellationToken);
         var duplicate = LocalDraft("files");
         duplicate.Command = "other";
 
         // Act
-        var problems = await _sut.SaveAsync(duplicate, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(duplicate, cancellationToken);
 
         // Assert
-        problems.Should().ContainSingle().Which.Should().Contain("already");
-        _file.Parsed.Servers.Single().Command.Should().Be("npx");
+        var problem = await Assert.That(problems).HasSingleItem();
+        await Assert.That(problem).Contains("already");
+        await Assert.That(_file.Parsed.Servers.Single().Command).IsEqualTo("npx");
     }
 
-    [Fact]
-    public async Task SaveAsync_NewServerNameTakenWhileReadingSecrets_KeepsTheSavedServersSecret()
+    [Test]
+    public async Task SaveAsync_NewServerNameTakenWhileReadingSecrets_KeepsTheSavedServersSecret(CancellationToken cancellationToken)
     {
         // Arrange
-        var store = Substitute.For<ISecretStore>();
-        store.GetAsync("mcp:MCP_OLD_TOKEN", Arg.Any<CancellationToken>()).Returns(async _ =>
+        using var store = ISecretStore.Mock();
+        store.GetAsync("mcp:MCP_OLD_TOKEN", Any<CancellationToken>()).Returns(async (string _, CancellationToken _) =>
         {
             var first = LocalDraft("files");
             first.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "original", Secret = true });
-            await _sut.SaveAsync(first, TestContext.Current.CancellationToken);
+            await _sut.SaveAsync(first, cancellationToken);
             return (string?)"copied";
         });
-        var racing = new McpServerEditor(_file, store, _manager);
+        var racing = new McpServerEditor(_file, store.Object, _manager);
         var second = LocalDraft("files");
         second.Env.Add(new McpDraftEntry { Name = "TOKEN", Secret = true, StoredVariable = "MCP_OLD_TOKEN" });
 
         // Act
-        var problems = await racing.SaveAsync(second, TestContext.Current.CancellationToken);
+        var problems = await racing.SaveAsync(second, cancellationToken);
 
         // Assert
-        problems.Should().ContainSingle().Which.Should().Contain("already");
-        await store.DidNotReceiveWithAnyArgs().SetAsync(default!, default!, TestContext.Current.CancellationToken);
-        (await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", TestContext.Current.CancellationToken)).Should().Be("original");
+        var problem = await Assert.That(problems).HasSingleItem();
+        await Assert.That(problem).Contains("already");
+        store.SetAsync(Any<string>(), Any<string>(), Any<CancellationToken>()).WasNeverCalled();
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", cancellationToken)).IsEqualTo("original");
     }
 
-    [Theory]
-    [InlineData("", "npx")]
-    [InlineData("files", "")]
-    public async Task SaveAsync_MissingNameOrCommand_ReportsAProblem(string name, string command)
+    [Test]
+    [Arguments("", "npx")]
+    [Arguments("files", "")]
+    public async Task SaveAsync_MissingNameOrCommand_ReportsAProblem(string name, string command, CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft(name);
         draft.Command = command;
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().NotBeEmpty();
-        _file.Parsed.Servers.Should().BeEmpty();
+        await Assert.That(problems).IsNotEmpty();
+        await Assert.That(_file.Parsed.Servers).IsEmpty();
     }
 
-    [Fact]
-    public async Task SaveAsync_SecretWithoutAValue_ReportsAProblem()
+    [Test]
+    public async Task SaveAsync_SecretWithoutAValue_ReportsAProblem(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Secret = true });
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().NotBeEmpty();
-        _file.Parsed.Servers.Should().BeEmpty();
+        await Assert.That(problems).IsNotEmpty();
+        await Assert.That(_file.Parsed.Servers).IsEmpty();
     }
 
-    [Fact]
-    public async Task SaveAsync_TwoEntriesThatShareAVariable_ReportsAProblem()
+    [Test]
+    public async Task SaveAsync_TwoEntriesThatShareAVariable_ReportsAProblem(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
@@ -223,38 +227,38 @@ public sealed class McpServerEditorTests : IAsyncDisposable
         draft.Env.Add(new McpDraftEntry { Name = "A_B", Value = "2", Secret = true });
 
         // Act
-        var problems = await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        var problems = await _sut.SaveAsync(draft, cancellationToken);
 
         // Assert
-        problems.Should().NotBeEmpty();
-        _file.Parsed.Servers.Should().BeEmpty();
+        await Assert.That(problems).IsNotEmpty();
+        await Assert.That(_file.Parsed.Servers).IsEmpty();
     }
 
-    [Fact]
-    public async Task RemoveAsync_Server_TakesItOutAndDeletesItsSecrets()
+    [Test]
+    public async Task RemoveAsync_Server_TakesItOutAndDeletesItsSecrets(CancellationToken cancellationToken)
     {
         // Arrange
         var draft = LocalDraft("files");
         draft.Env.Add(new McpDraftEntry { Name = "TOKEN", Value = "s3cret", Secret = true });
-        await _sut.SaveAsync(draft, TestContext.Current.CancellationToken);
+        await _sut.SaveAsync(draft, cancellationToken);
 
         // Act
-        var removed = await _sut.RemoveAsync("files", TestContext.Current.CancellationToken);
+        var removed = await _sut.RemoveAsync("files", cancellationToken);
 
         // Assert
-        removed.Should().BeTrue();
-        _file.Parsed.Servers.Should().BeEmpty();
-        (await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", TestContext.Current.CancellationToken)).Should().BeNull();
+        await Assert.That(removed).IsTrue();
+        await Assert.That(_file.Parsed.Servers).IsEmpty();
+        await Assert.That(await _secrets.GetAsync("mcp:MCP_FILES_TOKEN", cancellationToken)).IsNull();
     }
 
-    [Fact]
-    public async Task RemoveAsync_UnknownServer_ReturnsFalse()
+    [Test]
+    public async Task RemoveAsync_UnknownServer_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Act
-        var removed = await _sut.RemoveAsync("nope", TestContext.Current.CancellationToken);
+        var removed = await _sut.RemoveAsync("nope", cancellationToken);
 
         // Assert
-        removed.Should().BeFalse();
+        await Assert.That(removed).IsFalse();
     }
 
     private static McpServerDraft LocalDraft(string name)

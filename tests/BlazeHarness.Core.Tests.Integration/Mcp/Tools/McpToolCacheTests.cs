@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace BlazeHarness.Core.Tests.Integration.Mcp.Tools;
 
-public sealed class McpToolCacheTests : IDisposable
+internal sealed class McpToolCacheTests : IDisposable
 {
     private static readonly McpToolInfo[] Tools = [new("read", "Reads.", """{"type":"object","properties":{}}""")];
 
@@ -25,7 +25,7 @@ public sealed class McpToolCacheTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task Get_AfterSet_ReturnsTheToolsAndKeepsThemAcrossInstances()
     {
         // Arrange
@@ -37,12 +37,12 @@ public sealed class McpToolCacheTests : IDisposable
         var tools = reopened.Get(server);
 
         // Assert
-        tools.Should().Equal(Tools);
-        File.Exists(Path.Combine(_temp.Root, "cache", "mcp-tools.json")).Should().BeTrue();
-        new FileInfo(_temp.Combine("cache", "mcp-tools.json")).ShouldBeOwnerOnly();
+        await Assert.That(tools).IsEquivalentTo(Tools, CollectionOrdering.Matching);
+        await Assert.That(File.Exists(Path.Combine(_temp.Root, "cache", "mcp-tools.json"))).IsTrue();
+        await new FileInfo(_temp.Combine("cache", "mcp-tools.json")).ShouldBeOwnerOnly();
     }
 
-    [Fact]
+    [Test]
     public async Task Get_ServerWhoseSettingsChanged_ReturnsNull()
     {
         // Arrange
@@ -52,10 +52,10 @@ public sealed class McpToolCacheTests : IDisposable
         var tools = _sut.Get(Server("files", "b"));
 
         // Assert
-        tools.Should().BeNull();
+        await Assert.That(tools).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task Get_OnlyAlwaysLoadChanged_StillReturnsTheTools()
     {
         // Arrange
@@ -66,20 +66,20 @@ public sealed class McpToolCacheTests : IDisposable
         var tools = _sut.Get(changed);
 
         // Assert
-        tools.Should().Equal(Tools);
+        await Assert.That(tools).IsEquivalentTo(Tools, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Get_NeverCached_ReturnsNull()
+    [Test]
+    public async Task Get_NeverCached_ReturnsNull()
     {
         // Act
         var tools = _sut.Get(Server("files", "a"));
 
         // Assert
-        tools.Should().BeNull();
+        await Assert.That(tools).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task SetAsync_ServerNoLongerConfigured_IsForgotten()
     {
         // Arrange
@@ -89,8 +89,8 @@ public sealed class McpToolCacheTests : IDisposable
         await _sut.SetAsync(Server("files", "a"), Tools, Names("files"));
 
         // Assert
-        _sut.Get(Server("old", "a")).Should().BeNull();
-        _sut.Get(Server("files", "a")).Should().Equal(Tools);
+        await Assert.That(_sut.Get(Server("old", "a"))).IsNull();
+        await Assert.That(_sut.Get(Server("files", "a"))).IsEquivalentTo(Tools, CollectionOrdering.Matching);
     }
 
     private static McpServerConfig Server(string name, string arg)

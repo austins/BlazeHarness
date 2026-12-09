@@ -2,10 +2,10 @@ using BlazeHarness.Core.Skills;
 
 namespace BlazeHarness.Core.Tests.Unit.Skills;
 
-public sealed class SkillFrontmatterTests
+internal sealed class SkillFrontmatterTests
 {
-    [Fact]
-    public void Parse_NameAndDescription_ReadsBothAndTheBody()
+    [Test]
+    public async Task Parse_NameAndDescription_ReadsBothAndTheBody()
     {
         // Arrange
         const string Text = "---\nname: pdf-tools\ndescription: Work with PDFs.\n---\n# Heading\n\nDo it.\n";
@@ -14,15 +14,15 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(Text);
 
         // Assert
-        result.Should().Be(new SkillFile("pdf-tools", "Work with PDFs.", "# Heading\n\nDo it.", null));
+        await Assert.That(result).IsEqualTo(new SkillFile("pdf-tools", "Work with PDFs.", "# Heading\n\nDo it.", null));
     }
 
-    [Theory]
-    [InlineData("true", true)]
-    [InlineData("TRUE", true)]
-    [InlineData("false", false)]
-    [InlineData("yes", false)]
-    public void Parse_DisableModelInvocation_IsTrueOnlyForTrue(string value, bool expected)
+    [Test]
+    [Arguments("true", true)]
+    [Arguments("TRUE", true)]
+    [Arguments("false", false)]
+    [Arguments("yes", false)]
+    public async Task Parse_DisableModelInvocation_IsTrueOnlyForTrue(string value, bool expected)
     {
         // Arrange
         var text = $"---\nname: a\ndescription: B.\ndisable-model-invocation: {value}\n---\nbody";
@@ -31,14 +31,14 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(text);
 
         // Assert
-        result.DisableModelInvocation.Should().Be(expected);
+        await Assert.That(result.DisableModelInvocation).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("description: \"Say \\\"hi\\\": now\"", "Say \"hi\": now")]
-    [InlineData("description: 'It''s fine'", "It's fine")]
-    [InlineData("description: plain: text with colon", "plain: text with colon")]
-    public void Parse_QuotedAndPlainValues_AreUnquoted(string line, string expected)
+    [Test]
+    [Arguments("description: \"Say \\\"hi\\\": now\"", "Say \"hi\": now")]
+    [Arguments("description: 'It''s fine'", "It's fine")]
+    [Arguments("description: plain: text with colon", "plain: text with colon")]
+    public async Task Parse_QuotedAndPlainValues_AreUnquoted(string line, string expected)
     {
         // Arrange
         var text = $"---\nname: a\n{line}\n---\nbody";
@@ -47,14 +47,14 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(text);
 
         // Assert
-        result.Description.Should().Be(expected);
+        await Assert.That(result.Description).IsEqualTo(expected);
     }
 
-    [Theory]
-    [InlineData("description: >\n  First line\n  second line\n")]
-    [InlineData("description: |-\n  First line\n  second line\n")]
-    [InlineData("description: First line\n  second line\n")]
-    public void Parse_ValueOverSeveralLines_IsJoinedOnOneLine(string field)
+    [Test]
+    [Arguments("description: >\n  First line\n  second line\n")]
+    [Arguments("description: |-\n  First line\n  second line\n")]
+    [Arguments("description: First line\n  second line\n")]
+    public async Task Parse_ValueOverSeveralLines_IsJoinedOnOneLine(string field)
     {
         // Arrange
         var text = $"---\nname: a\n{field}---\nbody";
@@ -63,11 +63,11 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(text);
 
         // Assert
-        result.Description.Should().Be("First line second line");
+        await Assert.That(result.Description).IsEqualTo("First line second line");
     }
 
-    [Fact]
-    public void Parse_CrLfAndBom_AreHandled()
+    [Test]
+    public async Task Parse_CrLfAndBom_AreHandled()
     {
         // Arrange
         const string Text = "\uFEFF---\r\nname: a\r\ndescription: Does it.\r\n---\r\nbody\r\n";
@@ -76,11 +76,11 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(Text);
 
         // Assert
-        result.Should().Be(new SkillFile("a", "Does it.", "body", null));
+        await Assert.That(result).IsEqualTo(new SkillFile("a", "Does it.", "body", null));
     }
 
-    [Fact]
-    public void Parse_OtherFieldsAndNestedMaps_AreIgnored()
+    [Test]
+    public async Task Parse_OtherFieldsAndNestedMaps_AreIgnored()
     {
         // Arrange
         const string Text = "---\nname: a\nmetadata:\n  author: me\n  description: not this one\ndescription: The real one.\nlicense: MIT\n---\nbody";
@@ -89,11 +89,11 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(Text);
 
         // Assert
-        result.Description.Should().Be("The real one.");
+        await Assert.That(result.Description).IsEqualTo("The real one.");
     }
 
-    [Fact]
-    public void Parse_MissingDescription_LeavesItNull()
+    [Test]
+    public async Task Parse_MissingDescription_LeavesItNull()
     {
         // Arrange
         const string Text = "---\nname: a\n---\nbody";
@@ -102,21 +102,19 @@ public sealed class SkillFrontmatterTests
         var result = SkillFrontmatter.Parse(Text);
 
         // Assert
-        result.Description.Should().BeNull();
-        result.Error.Should().BeNull();
+        await Assert.That(result.Description).IsNull();
+        await Assert.That(result.Error).IsNull();
     }
 
-    [Theory]
-    [InlineData("no front matter here")]
-    [InlineData("---\nname: a\ndescription: never closed\n")]
-    public void Parse_BrokenFrontMatter_ReportsAnError(string text)
+    [Test]
+    [Arguments("no front matter here")]
+    [Arguments("---\nname: a\ndescription: never closed\n")]
+    public async Task Parse_BrokenFrontMatter_ReportsAnError(string text)
     {
-        // Arrange
-
         // Act
         var result = SkillFrontmatter.Parse(text);
 
         // Assert
-        result.Error.Should().NotBeNullOrEmpty();
+        await Assert.That(result.Error).IsNotNullOrEmpty();
     }
 }

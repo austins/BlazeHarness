@@ -3,12 +3,12 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class AskUserToolTests
+internal sealed class AskUserToolTests
 {
     private readonly AskUserTool _sut = new();
 
-    [Fact]
-    public void Parse_QuestionWithOptions_ReadsLabelsDescriptionsAndMultiSelect()
+    [Test]
+    public async Task Parse_QuestionWithOptions_ReadsLabelsDescriptionsAndMultiSelect()
     {
         // Arrange
         var arguments = ToolArguments.Parse("""{"question":" Which one? ","options":[{"label":"A","description":"first"},{"label":"B"}],"multi_select":true}""");
@@ -17,62 +17,62 @@ public sealed class AskUserToolTests
         var question = AskUserTool.Parse(arguments);
 
         // Assert
-        question.Question.Should().Be("Which one?");
-        question.Options.Select(o => (o.Label, o.Description)).Should().Equal(("A", "first"), ("B", null));
-        question.MultiSelect.Should().BeTrue();
+        await Assert.That(question.Question).IsEqualTo("Which one?");
+        await Assert.That(question.Options.Select(o => (o.Label, o.Description))).IsEquivalentTo(new (string, string?)[] { ("A", "first"), ("B", null) }, CollectionOrdering.Matching);
+        await Assert.That(question.MultiSelect).IsTrue();
     }
 
-    [Fact]
-    public void Parse_NoOptions_IsAnOpenQuestion()
+    [Test]
+    public async Task Parse_NoOptions_IsAnOpenQuestion()
     {
         // Act
         var question = AskUserTool.Parse(ToolArguments.Parse("""{"question":"Why?","multi_select":true}"""));
 
         // Assert
-        question.Options.Should().BeEmpty();
-        question.MultiSelect.Should().BeFalse();
+        await Assert.That(question.Options).IsEmpty();
+        await Assert.That(question.MultiSelect).IsFalse();
     }
 
-    [Fact]
-    public void Parse_OptionsAsPlainStrings_AreAccepted()
+    [Test]
+    public async Task Parse_OptionsAsPlainStrings_AreAccepted()
     {
         // Act
         var question = AskUserTool.Parse(ToolArguments.Parse("""{"question":"Which?","options":["A","B"],"multi_select":"false"}"""));
 
         // Assert
-        question.Options.Select(o => o.Label).Should().Equal("A", "B");
-        question.MultiSelect.Should().BeFalse();
+        await Assert.That(question.Options.Select(o => o.Label)).IsEquivalentTo(["A", "B"], CollectionOrdering.Matching);
+        await Assert.That(question.MultiSelect).IsFalse();
     }
 
-    [Fact]
-    public void Parse_OptionsWrittenAsAJsonString_AreAccepted()
+    [Test]
+    public async Task Parse_OptionsWrittenAsAJsonString_AreAccepted()
     {
         // Act
         var question = AskUserTool.Parse(ToolArguments.Parse("""{"question":"Which?","options":"[{\"label\":\"A\"},{\"label\":\"B\"}]"}"""));
 
         // Assert
-        question.Options.Select(o => o.Label).Should().Equal("A", "B");
+        await Assert.That(question.Options.Select(o => o.Label)).IsEquivalentTo(["A", "B"], CollectionOrdering.Matching);
     }
 
-    [Theory]
-    [InlineData("""{"question":""}""")]
-    [InlineData("""{"question":"   "}""")]
-    [InlineData("""{"options":["A","B"]}""")]
-    [InlineData("""{"question":"Which?","options":["A"]}""")]
-    [InlineData("""{"question":"Which?","options":["A","a"]}""")]
-    [InlineData("""{"question":"Which?","options":["A","B","C","D","E","F","G","H","I"]}""")]
-    [InlineData("""{"question":"Which?","options":[{"label":"A"},{"description":"no label"}]}""")]
-    public void Parse_InvalidArguments_ThrowsAnArgumentException(string json)
+    [Test]
+    [Arguments("""{"question":""}""")]
+    [Arguments("""{"question":"   "}""")]
+    [Arguments("""{"options":["A","B"]}""")]
+    [Arguments("""{"question":"Which?","options":["A"]}""")]
+    [Arguments("""{"question":"Which?","options":["A","a"]}""")]
+    [Arguments("""{"question":"Which?","options":["A","B","C","D","E","F","G","H","I"]}""")]
+    [Arguments("""{"question":"Which?","options":[{"label":"A"},{"description":"no label"}]}""")]
+    public async Task Parse_InvalidArguments_ThrowsAnArgumentException(string json)
     {
         // Act
         var act = () => AskUserTool.Parse(ToolArguments.Parse(json));
 
         // Assert
-        act.Should().Throw<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void Parse_EightOptions_IsAllowed()
+    [Test]
+    public async Task Parse_EightOptions_IsAllowed()
     {
         // Arrange
         var options = string.Join(',', Enumerable.Range(1, 8).Select(i => $"\"Option {i}\""));
@@ -81,11 +81,11 @@ public sealed class AskUserToolTests
         var question = AskUserTool.Parse(ToolArguments.Parse($$"""{"question":"Which?","options":[{{options}}]}"""));
 
         // Assert
-        question.Options.Should().HaveCount(8);
+        await Assert.That(question.Options).Count().IsEqualTo(8);
     }
 
-    [Fact]
-    public void Parse_LongQuestionOrLabel_ThrowsAnArgumentException()
+    [Test]
+    public async Task Parse_LongQuestionOrLabel_ThrowsAnArgumentException()
     {
         // Arrange
         var longQuestion = new string('q', 2001);
@@ -96,22 +96,22 @@ public sealed class AskUserToolTests
         var label = () => AskUserTool.Parse(ToolArguments.Parse($$"""{"question":"Which?","options":["A","{{longLabel}}"]}"""));
 
         // Assert
-        question.Should().Throw<ToolArgumentException>();
-        label.Should().Throw<ToolArgumentException>();
+        await Assert.That(question).Throws<ToolArgumentException>();
+        await Assert.That(label).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void TryParse_InvalidArguments_ReturnsNull()
+    [Test]
+    public async Task TryParse_InvalidArguments_ReturnsNull()
     {
         // Act
         var question = AskUserTool.TryParse("""{"question":"Which?","options":["A"]}""");
 
         // Assert
-        question.Should().BeNull();
+        await Assert.That(question).IsNull();
     }
 
-    [Fact]
-    public void Summarize_LongMultiLineQuestion_IsOneLineCutAtAHundredCharacters()
+    [Test]
+    public async Task Summarize_LongMultiLineQuestion_IsOneLineCutAtAHundredCharacters()
     {
         // Arrange
         using var document = JsonDocument.Parse(JsonSerializer.Serialize(new { question = "first\nsecond " + new string('x', 200) }));
@@ -120,27 +120,30 @@ public sealed class AskUserToolTests
         var summary = _sut.Summarize(document.RootElement);
 
         // Assert
-        summary.Should().StartWith("first second ").And.EndWith("…").And.NotContain("\n");
-        summary.Length.Should().Be(101);
+        await Assert.That(summary)
+            .StartsWith("first second ")
+            .And.EndsWith("…")
+            .And.DoesNotContain("\n");
+        await Assert.That(summary.Length).IsEqualTo(101);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_WhenCalledDirectly_ReturnsAnError()
+    [Test]
+    public async Task ExecuteAsync_WhenCalledDirectly_ReturnsAnError(CancellationToken cancellationToken)
     {
         // Act
-        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"question":"Why?"}"""), new ToolContext(Path.GetTempPath()), TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(ToolArguments.Parse("""{"question":"Why?"}"""), new ToolContext(Path.GetTempPath()), cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact]
-    public void Definition_IsReadOnlyWithoutATimeout()
+    [Test]
+    public async Task Definition_IsReadOnlyWithoutATimeout()
     {
         // Assert
-        _sut.IsReadOnly.Should().BeTrue();
-        _sut.Timeout.Should().Be(Timeout.InfiniteTimeSpan);
-        _sut.Name.Should().Be("ask_user");
-        _sut.InputSchema.Should().Contain("multi_select");
+        await Assert.That(_sut.IsReadOnly).IsTrue();
+        await Assert.That(_sut.Timeout).IsEqualTo(Timeout.InfiniteTimeSpan);
+        await Assert.That(_sut.Name).IsEqualTo("ask_user");
+        await Assert.That(_sut.InputSchema).Contains("multi_select");
     }
 }

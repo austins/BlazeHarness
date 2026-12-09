@@ -2,14 +2,14 @@ using BlazeHarness.Core.Permissions;
 
 namespace BlazeHarness.Core.Tests.Unit.Permissions;
 
-public sealed class PermissionEngineNetworkTests
+internal sealed class PermissionEngineNetworkTests
 {
     private readonly PermissionEngine _sut = new();
 
-    [Theory]
-    [InlineData(ApprovalMode.AskFirst)]
-    [InlineData(ApprovalMode.AutoApprove)]
-    public void EvaluateNetworkHost_UnlistedHost_AsksAndKeysByHost(ApprovalMode approvals)
+    [Test]
+    [Arguments(ApprovalMode.AskFirst)]
+    [Arguments(ApprovalMode.AutoApprove)]
+    public async Task EvaluateNetworkHost_UnlistedHost_AsksAndKeysByHost(ApprovalMode approvals)
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, approvals);
@@ -18,12 +18,12 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("Registry.NPMJS.org");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().Be("net:registry.npmjs.org");
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsEqualTo("net:registry.npmjs.org");
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_NeverAsk_RefusesAnUnlistedHost()
+    [Test]
+    public async Task EvaluateNetworkHost_NeverAsk_RefusesAnUnlistedHost()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
@@ -32,11 +32,11 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("example.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_NeverAskWithAllowRule_Allows()
+    [Test]
+    public async Task EvaluateNetworkHost_NeverAskWithAllowRule_Allows()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
@@ -46,11 +46,11 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("registry.npmjs.org");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_DenyRuleBeatsAnAllowRuleAndAGrant()
+    [Test]
+    public async Task EvaluateNetworkHost_DenyRuleBeatsAnAllowRuleAndAGrant()
     {
         // Arrange
         _sut.Remember("net:evil.example.com");
@@ -64,11 +64,11 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("evil.example.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_AskRule_AsksEveryTimeEvenAfterAGrant()
+    [Test]
+    public async Task EvaluateNetworkHost_AskRule_AsksEveryTimeEvenAfterAGrant()
     {
         // Arrange
         _sut.Remember("net:example.com");
@@ -78,12 +78,12 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("example.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
-        decision.GrantKey.Should().BeNull();
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert.That(decision.GrantKey).IsNull();
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_AskRuleWhenNeverAsk_Refuses()
+    [Test]
+    public async Task EvaluateNetworkHost_AskRuleWhenNeverAsk_Refuses()
     {
         // Arrange
         _sut.Settings = new PermissionSettings(AccessLevel.WriteInFolder, ApprovalMode.NeverAsk);
@@ -93,11 +93,11 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("example.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Deny);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Deny);
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_AfterRemember_Allows()
+    [Test]
+    public async Task EvaluateNetworkHost_AfterRemember_Allows()
     {
         // Arrange
         _sut.Remember("net:example.com");
@@ -106,11 +106,11 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("EXAMPLE.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Allow);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Allow);
     }
 
-    [Fact]
-    public void EvaluateNetworkHost_WebHostRule_DoesNotApply()
+    [Test]
+    public async Task EvaluateNetworkHost_WebHostRule_DoesNotApply()
     {
         // Arrange
         _sut.Rules = () => [new PermissionRule(RuleTarget.WebHost, PermissionVerdict.Allow, "example.com")];
@@ -119,6 +119,6 @@ public sealed class PermissionEngineNetworkTests
         var decision = _sut.EvaluateNetworkHost("example.com");
 
         // Assert
-        decision.Verdict.Should().Be(PermissionVerdict.Ask);
+        await Assert.That(decision.Verdict).IsEqualTo(PermissionVerdict.Ask);
     }
 }

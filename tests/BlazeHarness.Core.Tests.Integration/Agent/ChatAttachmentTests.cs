@@ -11,7 +11,7 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Integration.Agent;
 
-public sealed class ChatAttachmentTests : IDisposable
+internal sealed class ChatAttachmentTests : IDisposable
 {
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
 
@@ -31,7 +31,7 @@ public sealed class ChatAttachmentTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WithATextFile_PutsItInTheMessageAndRecordsTheDelivery()
     {
         // Arrange
@@ -44,13 +44,13 @@ public sealed class ChatAttachmentTests : IDisposable
 
         // Assert
         var request = client.Requests.Single().Single(m => m.Role == ChatRole.User);
-        request.Text.Should().Be("read this\n\nAttached file a.txt:\n```\nhello file\n```");
-        sut.Entries[0].Text.Should().Be("read this");
-        sut.Entries[0].Attachments.Should().Equal(new SentAttachment(file, AttachmentDelivery.Inline));
-        _log.Events.OfType<UserMessageEvent>().Single().Attachments.Should().Equal(new SentAttachment(file, AttachmentDelivery.Inline));
+        await Assert.That(request.Text).IsEqualTo("read this\n\nAttached file a.txt:\n```\nhello file\n```");
+        await Assert.That(sut.Entries[0].Text).IsEqualTo("read this");
+        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) });
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Single().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) });
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WithOnlyAFile_StillSends()
     {
         // Arrange
@@ -62,11 +62,11 @@ public sealed class ChatAttachmentTests : IDisposable
         await sut.SendAsync(string.Empty, [file], TestTargets.Create());
 
         // Assert
-        sut.Entries.Should().HaveCount(2);
-        sut.Entries[0].Text.Should().BeEmpty();
+        await Assert.That(sut.Entries).Count().IsEqualTo(2);
+        await Assert.That(sut.Entries[0].Text).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WithAnImageForAnImageModel_SendsImageContent()
     {
         // Arrange
@@ -78,10 +78,10 @@ public sealed class ChatAttachmentTests : IDisposable
         await sut.SendAsync("what is it?", [file], TestTargets.Create(input: InputTypes.Text | InputTypes.Image));
 
         // Assert
-        client.Requests.Single().Single(m => m.Role == ChatRole.User).Contents.OfType<DataContent>().Should().ContainSingle();
+        await Assert.That(client.Requests.Single().Single(m => m.Role == ChatRole.User).Contents.OfType<DataContent>()).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_WithAnImageForATextOnlyModel_SendsANoteInsteadAndKeepsTheHistoryIntact()
     {
         // Arrange
@@ -94,12 +94,12 @@ public sealed class ChatAttachmentTests : IDisposable
 
         // Assert
         var sent = client.Requests.Single().Single(m => m.Role == ChatRole.User);
-        sent.Contents.OfType<DataContent>().Should().BeEmpty();
-        sent.Text.Should().Contain("this model can't view images");
-        sut.GetHistory()[0].Contents.OfType<DataContent>().Should().ContainSingle();
+        await Assert.That(sent.Contents.OfType<DataContent>()).IsEmpty();
+        await Assert.That(sent.Text).Contains("this model can't view images");
+        await Assert.That(sut.GetHistory()[0].Contents.OfType<DataContent>()).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ToolReturnsAnImage_KeepsACopyThatRestoreSendsAgain()
     {
         // Arrange
@@ -113,17 +113,17 @@ public sealed class ChatAttachmentTests : IDisposable
         restored.Restore(_log.Events);
 
         // Assert
-        var kept = first.Entries[1].ToolCalls.Single().Images.Should().ContainSingle().Subject;
-        _attachments.Find(kept.Id).Should().NotBeNull();
-        _log.Events.OfType<ToolResultEvent>().Single().Images.Should().Equal(kept);
-        first.GetHistory()[3].Text.Should().Contain($"attachment {kept.Id}");
-        client.Requests[1][^1].Contents.OfType<DataContent>().Single().Data.ToArray().Should().Equal(PngBytes);
+        var kept = await Assert.That(first.Entries[1].ToolCalls.Single().Images).HasSingleItem();
+        await Assert.That(_attachments.Find(kept.Id)).IsNotNull();
+        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Images).IsEquivalentTo(new[] { kept });
+        await Assert.That(first.GetHistory()[3].Text).Contains($"attachment {kept.Id}");
+        await Assert.That(client.Requests[1][^1].Contents.OfType<DataContent>().Single().Data.ToArray()).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
         var picture = restored.GetHistory()[3];
-        picture.Text.Should().Be(first.GetHistory()[3].Text);
-        picture.Contents.OfType<DataContent>().Single().Data.ToArray().Should().Equal(PngBytes);
+        await Assert.That(picture.Text).IsEqualTo(first.GetHistory()[3].Text);
+        await Assert.That(picture.Contents.OfType<DataContent>().Single().Data.ToArray()).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_ToolReturnsAnImageForATextOnlyModel_SendsANoteInsteadAndKeepsTheHistoryIntact()
     {
         // Arrange
@@ -136,12 +136,12 @@ public sealed class ChatAttachmentTests : IDisposable
 
         // Assert
         var sent = client.Requests[1][^1];
-        sent.Contents.OfType<DataContent>().Should().BeEmpty();
-        sent.Text.Should().Contain("this model can't view images");
-        sut.GetHistory()[3].Contents.OfType<DataContent>().Should().ContainSingle();
+        await Assert.That(sent.Contents.OfType<DataContent>()).IsEmpty();
+        await Assert.That(sent.Text).Contains("this model can't view images");
+        await Assert.That(sut.GetHistory()[3].Contents.OfType<DataContent>()).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_TooManyFiles_Throws()
     {
         // Act
@@ -154,10 +154,11 @@ public sealed class ChatAttachmentTests : IDisposable
         };
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*at most*");
+        var error = await Assert.That(act).Throws<ArgumentException>();
+        await Assert.That(error!.Message).Contains("at most", StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_FileFromAnotherChat_Throws()
     {
         // Act
@@ -169,10 +170,11 @@ public sealed class ChatAttachmentTests : IDisposable
         };
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*not saved*");
+        var error = await Assert.That(act).Throws<ArgumentException>();
+        await Assert.That(error!.Message).Contains("not saved", StringComparison.Ordinal);
     }
 
-    [Fact]
+    [Test]
     public async Task Restore_MessageWithAttachments_RebuildsTheSameHistoryMessage()
     {
         // Arrange
@@ -186,11 +188,11 @@ public sealed class ChatAttachmentTests : IDisposable
         restored.Restore(_log.Events);
 
         // Assert
-        restored.Entries[0].Attachments.Should().Equal(first.Entries[0].Attachments);
-        restored.GetHistory()[0].Text.Should().Be(first.GetHistory()[0].Text);
+        await Assert.That(restored.Entries[0].Attachments).IsEquivalentTo(first.Entries[0].Attachments, CollectionOrdering.Matching);
+        await Assert.That(restored.GetHistory()[0].Text).IsEqualTo(first.GetHistory()[0].Text);
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_KeepsTheAttachmentsOfTheEditedMessage()
     {
         // Arrange
@@ -203,12 +205,14 @@ public sealed class ChatAttachmentTests : IDisposable
         await sut.EditAsync(sut.Entries[0].Id, "second", TestTargets.Create());
 
         // Assert
-        sut.Entries[0].Attachments.Should().ContainSingle().Which.File.Should().Be(file);
-        client.Requests[1].Single(m => m.Role == ChatRole.User).Text.Should().Contain("second").And.Contain("hello file");
-        _log.Events.OfType<UserMessageEvent>().Last().Attachments.Should().ContainSingle();
+        var attachment = await Assert.That(sut.Entries[0].Attachments).HasSingleItem();
+        await Assert.That(attachment.File).IsEqualTo(file);
+        await Assert.That(client.Requests[1].Single(m => m.Role == ChatRole.User).Text).Contains("second");
+        await Assert.That(client.Requests[1].Single(m => m.Role == ChatRole.User).Text).Contains("hello file");
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Attachments).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task SendAsync_FilesAddUpToMoreThanTheMessageLimit_Throws()
     {
         // Arrange
@@ -221,11 +225,12 @@ public sealed class ChatAttachmentTests : IDisposable
         var act = async () => await sut.SendAsync("x", [half, other], TestTargets.Create());
 
         // Assert
-        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*at most 50 MB*");
-        sut.Entries.Should().BeEmpty();
+        var error = await Assert.That(act).Throws<ArgumentException>();
+        await Assert.That(error!.Message).Contains("at most 50 MB", StringComparison.Ordinal);
+        await Assert.That(sut.Entries).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task EditAsync_ToAModelWithASmallerWindow_PlansTheFilesAgainForTheNewModel()
     {
         // Arrange
@@ -238,13 +243,16 @@ public sealed class ChatAttachmentTests : IDisposable
         await sut.EditAsync(sut.Entries[0].Id, "second", TestTargets.Create("p", "m", contextWindow: 8000));
 
         // Assert
-        sut.Entries[0].Attachments.Should().Equal(new SentAttachment(file, AttachmentDelivery.OnDemand));
-        client.Requests[1].Single(m => m.Role == ChatRole.User).Text.Should().Contain("read_attachment").And.NotContain("xxxxxxxxxx");
-        _log.Events.OfType<UserMessageEvent>().Last().Attachments.Should().Equal(new SentAttachment(file, AttachmentDelivery.OnDemand));
+        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) });
+        var sent = client.Requests[1].Single(m => m.Role == ChatRole.User).Text;
+        await Assert.That(sent).Contains("read_attachment");
+        await Assert.That(sent).DoesNotContain("xxxxxxxxxx");
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) });
     }
 
-    [Fact(Skip = "Needs a named pipe, which Windows cannot make with mkfifo.", SkipWhen = nameof(IsWindows))]
-    public async Task SendAsync_WhileAFileIsBeingRead_DoesNotBlockReadersOfTheChat()
+    [Test]
+    [SkipWhen("Needs a named pipe, which Windows cannot make with mkfifo.", nameof(IsWindows))]
+    public async Task SendAsync_WhileAFileIsBeingRead_DoesNotBlockReadersOfTheChat(CancellationToken cancellationToken)
     {
         // Arrange
         using var client = new ScriptedChatClient([ScriptedChatClient.Text("ok")]);
@@ -253,29 +261,29 @@ public sealed class ChatAttachmentTests : IDisposable
         var path = _attachments.Find(file.Id)!.Path;
         File.Delete(path);
 #pragma warning disable IDISP013 // The process is only disposed after the awaits that wait for it.
-        using var mkfifo = System.Diagnostics.Process.Start("mkfifo", path);
-        await mkfifo.WaitForExitAsync(TestContext.Current.CancellationToken).WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        using var mkfifo = System.Diagnostics.Process.Start("/usr/bin/mkfifo", path);
+        await mkfifo.WaitForExitAsync(cancellationToken).WaitAsync(TestTimeouts.Default, cancellationToken);
 
         var target = TestTargets.Create();
-        var send = Task.Run(() => sut.SendAsync("read", [file], target), TestContext.Current.CancellationToken);
+        var send = Task.Run(() => sut.SendAsync("read", [file], target), cancellationToken);
 
         // Opening the write end only returns once the chat has started reading the file.
-        await using var writer = await Task.Run(() => new FileStream(path, FileMode.Open, FileAccess.Write), TestContext.Current.CancellationToken)
-            .WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await using var writer = await Task.Run(() => new FileStream(path, FileMode.Open, FileAccess.Write), cancellationToken)
+            .WaitAsync(TestTimeouts.Default, cancellationToken);
 #pragma warning restore IDISP013
 
         // Act
-        var status = await Task.Run(() => sut.GetContextStatus(target), TestContext.Current.CancellationToken)
-            .WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        var status = await Task.Run(() => sut.GetContextStatus(target), cancellationToken)
+            .WaitAsync(TestTimeouts.Default, cancellationToken);
         await writer.DisposeAsync();
-        await send.WaitAsync(TestTimeouts.Default, TestContext.Current.CancellationToken);
+        await send.WaitAsync(TestTimeouts.Default, cancellationToken);
 
         // Assert
-        status.Should().NotBeNull();
-        sut.Entries.Should().HaveCount(2);
+        await Assert.That(status).IsNotNull();
+        await Assert.That(sut.Entries).Count().IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task Queue_SteerWithAttachment_InjectsFileIntoModelRequestEntryAndLog()
     {
         // Arrange
@@ -297,20 +305,25 @@ public sealed class ChatAttachmentTests : IDisposable
         await turn.Bounded();
 
         // Assert
-        queuedText.Should().BeTrue();
-        queuedImageOnly.Should().BeTrue();
+        await Assert.That(queuedText).IsTrue();
+        await Assert.That(queuedImageOnly).IsTrue();
         var injectedEntry = sut.Entries.Single(e => e.Origin == UserMessageOrigin.Steer);
-        injectedEntry.Text.Should().Be("check this");
-        injectedEntry.Attachments.Should().Equal(
-            new SentAttachment(textFile, AttachmentDelivery.Inline),
-            new SentAttachment(imageFile, AttachmentDelivery.Image));
+        await Assert.That(injectedEntry.Text).IsEqualTo("check this");
+        await Assert.That(injectedEntry.Attachments).IsEquivalentTo(
+            new[]
+            {
+                new SentAttachment(textFile, AttachmentDelivery.Inline),
+                new SentAttachment(imageFile, AttachmentDelivery.Image),
+            },
+            CollectionOrdering.Matching);
         var injectedRequest = client.Requests[1][^1];
-        injectedRequest.Text.Should().Contain("check this").And.Contain("steer content");
-        injectedRequest.Contents.OfType<DataContent>().Should().ContainSingle();
-        _log.Events.OfType<UserMessageEvent>().Single(e => e.Origin == UserMessageOrigin.Steer).Attachments.Should().HaveCount(2);
+        await Assert.That(injectedRequest.Text).Contains("check this");
+        await Assert.That(injectedRequest.Text).Contains("steer content");
+        await Assert.That(injectedRequest.Contents.OfType<DataContent>()).HasSingleItem();
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Single(e => e.Origin == UserMessageOrigin.Steer).Attachments).Count().IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
     public async Task TakeQueued_AfterStopWithQueuedAttachment_ReturnsAttachmentInfo()
     {
         // Arrange
@@ -322,7 +335,7 @@ public sealed class ChatAttachmentTests : IDisposable
         var file = await _attachments.SaveAsync("a.txt", "keep");
         var turn = sut.SendAsync("start", TestTargets.Create());
         await started.Task.Bounded();
-        sut.Queue("waiting", [file]).Should().BeTrue();
+        await Assert.That(sut.Queue("waiting", [file])).IsTrue();
 
         // Act
         sut.Stop();
@@ -330,12 +343,12 @@ public sealed class ChatAttachmentTests : IDisposable
         var returned = sut.TakeQueued();
 
         // Assert
-        returned.Should().ContainSingle();
-        returned[0].Text.Should().Be("waiting");
-        returned[0].Attachments.Should().Equal(file);
+        await Assert.That(returned).HasSingleItem();
+        await Assert.That(returned[0].Text).IsEqualTo("waiting");
+        await Assert.That(returned[0].Attachments).IsEquivalentTo(new[] { file });
     }
 
-    [Fact]
+    [Test]
     public async Task RemoveQueued_StaleIdOfConsumedAttachmentOnlyMessage_KeepsRemainingAttachmentOnlyMessage()
     {
         // Arrange
@@ -348,37 +361,37 @@ public sealed class ChatAttachmentTests : IDisposable
         var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var secondRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var calls = 0;
-        var hold = Substitute.For<ITool>();
+        var hold = ITool.Mock();
         hold.Name.Returns("hold");
         hold.Description.Returns("hold");
         hold.InputSchema.Returns("""{"type":"object","properties":{}}""");
         hold.IsReadOnly.Returns(true);
         hold.PathArguments.Returns([]);
         hold.Timeout.Returns(TimeSpan.FromSeconds(10));
-        hold.Summarize(Arg.Any<System.Text.Json.JsonElement>()).Returns("hold");
-        hold.ExecuteAsync(Arg.Any<ToolArguments>(), Arg.Any<ToolContext>(), Arg.Any<CancellationToken>())
-            .Returns(async call =>
+        hold.Summarize(Any<System.Text.Json.JsonElement>()).Returns("hold");
+        hold.ExecuteAsync(Any<ToolArguments>(), Any<ToolContext>(), Any<CancellationToken>())
+            .Returns(async (ToolArguments _, ToolContext _, CancellationToken ct) =>
             {
                 if (Interlocked.Increment(ref calls) == 1)
                 {
                     firstStarted.SetResult();
-                    await firstRelease.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                    await firstRelease.Task.WaitAsync(TestTimeouts.Default, ct);
                 }
                 else
                 {
                     secondStarted.SetResult();
-                    await secondRelease.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                    await secondRelease.Task.WaitAsync(TestTimeouts.Default, ct);
                 }
 
                 return ToolResult.Ok("ok");
             });
-        using var sut = Create(client, hold);
+        using var sut = Create(client, hold.Object);
         var firstFile = await _attachments.SaveAsync("a.txt", "first");
         var secondFile = await _attachments.SaveAsync("b.txt", "second");
         var turn = sut.SendAsync("start", TestTargets.Create());
         await firstStarted.Task.Bounded();
-        sut.Queue(string.Empty, [firstFile], QueueMode.Steer).Should().BeTrue();
-        sut.Queue(string.Empty, [secondFile], QueueMode.AfterReply).Should().BeTrue();
+        await Assert.That(sut.Queue(string.Empty, [firstFile], QueueMode.Steer)).IsTrue();
+        await Assert.That(sut.Queue(string.Empty, [secondFile], QueueMode.AfterReply)).IsTrue();
         var staleId = sut.GetQueued()[0].Id;
 
         // Act
@@ -390,43 +403,43 @@ public sealed class ChatAttachmentTests : IDisposable
         await turn.Bounded();
 
         // Assert
-        removed.Should().BeFalse();
-        remaining.Should().ContainSingle();
-        remaining[0].Attachments.Should().Equal(secondFile);
+        await Assert.That(removed).IsFalse();
+        await Assert.That(remaining).HasSingleItem();
+        await Assert.That(remaining[0].Attachments).IsEquivalentTo(new[] { secondFile });
     }
 
     private static ITool HoldTool(TaskCompletionSource started, TaskCompletionSource release)
     {
-        var tool = Substitute.For<ITool>();
+        var tool = ITool.Mock();
         tool.Name.Returns("hold");
         tool.Description.Returns("Holds.");
         tool.InputSchema.Returns("""{"type":"object","properties":{}}""");
         tool.IsReadOnly.Returns(true);
         tool.PathArguments.Returns([]);
         tool.Timeout.Returns(TimeSpan.FromSeconds(10));
-        tool.Summarize(Arg.Any<System.Text.Json.JsonElement>()).Returns("hold");
-        tool.ExecuteAsync(Arg.Any<ToolArguments>(), Arg.Any<ToolContext>(), Arg.Any<CancellationToken>())
-            .Returns(async call =>
+        tool.Summarize(Any<System.Text.Json.JsonElement>()).Returns("hold");
+        tool.ExecuteAsync(Any<ToolArguments>(), Any<ToolContext>(), Any<CancellationToken>())
+            .Returns(async (ToolArguments _, ToolContext _, CancellationToken ct) =>
             {
                 started.TrySetResult();
-                await release.Task.WaitAsync(TestTimeouts.Default, call.ArgAt<CancellationToken>(2));
+                await release.Task.WaitAsync(TestTimeouts.Default, ct);
                 return ToolResult.Ok("done");
             });
-        return tool;
+        return tool.Object;
     }
 
     private static ITool ImageTool()
     {
-        var tool = Substitute.For<ITool>();
+        var tool = ITool.Mock();
         tool.Name.Returns("shot");
         tool.Description.Returns("Takes a picture.");
         tool.InputSchema.Returns("""{"type":"object","properties":{}}""");
         tool.IsReadOnly.Returns(true);
         tool.PathArguments.Returns([]);
         tool.Timeout.Returns(TestTimeouts.Default);
-        tool.Summarize(default).ReturnsForAnyArgs("shot");
-        tool.ExecuteAsync(default!, default!, default).ReturnsForAnyArgs(ToolResult.WithImage("saved", new DataContent(PngBytes, "image/png")));
-        return tool;
+        tool.Summarize(Any<System.Text.Json.JsonElement>()).Returns("shot");
+        tool.ExecuteAsync(Any<ToolArguments>(), Any<ToolContext>(), Any<CancellationToken>()).Returns(ToolResult.WithImage("saved", new DataContent(PngBytes, "image/png")));
+        return tool.Object;
     }
 
     private Chat Create(ScriptedChatClient client, params ITool[] tools)

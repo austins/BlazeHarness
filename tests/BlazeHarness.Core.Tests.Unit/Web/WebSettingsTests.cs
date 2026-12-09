@@ -2,21 +2,21 @@ using BlazeHarness.Core.Web;
 
 namespace BlazeHarness.Core.Tests.Unit.Web;
 
-public sealed class WebSettingsTests
+internal sealed class WebSettingsTests
 {
-    [Fact]
-    public void ResolveProviders_Default_AllKnownEnabledInOrder()
+    [Test]
+    public async Task ResolveProviders_Default_AllKnownEnabledInOrder()
     {
         // Act
         var result = new WebSettings().ResolveProviders();
 
         // Assert
-        result.Select(p => p.Id).Should().Equal(WebProviders.All.Select(i => i.Id));
-        result.Should().OnlyContain(p => p.Enabled);
+        await Assert.That(result.Select(p => p.Id)).IsEquivalentTo(WebProviders.All.Select(i => i.Id), CollectionOrdering.Matching);
+        await Assert.That(result).All(p => p.Enabled);
     }
 
-    [Fact]
-    public void ResolveProviders_SavedOrderWithUnknownAndMissing_KeepsSavedAndAppendsNew()
+    [Test]
+    public async Task ResolveProviders_SavedOrderWithUnknownAndMissing_KeepsSavedAndAppendsNew()
     {
         // Arrange
         var sut = new WebSettings { Providers = [new WebProviderSetting(WebProviders.Exa, false), new WebProviderSetting("gone"), new WebProviderSetting(WebProviders.Exa)] };
@@ -25,18 +25,18 @@ public sealed class WebSettingsTests
         var result = sut.ResolveProviders();
 
         // Assert
-        result[0].Should().Be(new WebProviderSetting(WebProviders.Exa, false));
-        result.Should().NotContain(p => p.Id == "gone");
-        result.Should().HaveCount(WebProviders.All.Count);
+        await Assert.That(result[0]).IsEqualTo(new WebProviderSetting(WebProviders.Exa, false));
+        await Assert.That(result).DoesNotContain(p => p.Id == "gone");
+        await Assert.That(result).Count().IsEqualTo(WebProviders.All.Count);
     }
 
-    [Fact]
-    public void SearchMode_Default_IsParallel()
+    [Test]
+    public async Task SearchMode_Default_IsParallel()
     {
         // Act
         var mode = new WebSettings().SearchMode;
 
         // Assert
-        mode.Should().Be(WebSearchMode.Parallel);
+        await Assert.That(mode).IsEqualTo(WebSearchMode.Parallel);
     }
 }

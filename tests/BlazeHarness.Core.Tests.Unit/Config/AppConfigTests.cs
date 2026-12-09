@@ -3,10 +3,10 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Unit.Config;
 
-public sealed class AppConfigTests
+internal sealed class AppConfigTests
 {
-    [Fact]
-    public void RoundTrip_UnrecognizedSettings_ArePreserved()
+    [Test]
+    public async Task RoundTrip_UnrecognizedSettings_ArePreserved()
     {
         // Arrange
         const string json = """{"sideTaskModel":"provider/model","futureSetting":42}""";
@@ -17,9 +17,9 @@ public sealed class AppConfigTests
         using var document = JsonDocument.Parse(written);
 
         // Assert
-        config.Extra!["sideTaskModel"].GetString().Should().Be("provider/model");
-        document.RootElement.GetProperty("sideTaskModel").GetString().Should().Be("provider/model");
-        document.RootElement.GetProperty("futureSetting").GetInt32().Should().Be(42);
-        document.RootElement.GetProperty("todosEnabled").GetBoolean().Should().BeFalse();
+        await Assert.That(config.Extra!["sideTaskModel"].GetString()).IsEqualTo("provider/model");
+        await Assert.That(document.RootElement.GetProperty("sideTaskModel").GetString()).IsEqualTo("provider/model");
+        await Assert.That(document.RootElement.GetProperty("futureSetting").GetInt32()).IsEqualTo(42);
+        await Assert.That(document.RootElement.GetProperty("todosEnabled").GetBoolean()).IsFalse();
     }
 }

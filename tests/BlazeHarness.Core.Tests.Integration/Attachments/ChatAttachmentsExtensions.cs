@@ -25,7 +25,7 @@ internal static class ChatAttachmentsExtensions
         public async Task<AttachmentInfo> SaveAsync(string name, byte[] content)
         {
             await using var stream = new MemoryStream(content);
-            return await attachments.SaveAsync(name, stream, TestContext.Current.CancellationToken);
+            return await attachments.SaveAsync(name, stream, TestContext.Current!.Execution.CancellationToken);
         }
     }
 }

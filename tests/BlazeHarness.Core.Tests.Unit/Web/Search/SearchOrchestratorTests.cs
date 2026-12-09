@@ -1,18 +1,17 @@
 using BlazeHarness.Core.Web;
 using BlazeHarness.Core.Web.Search;
 using BlazeHarness.Core.Web.Search.Providers;
-using BlazeHarness.Tests.Shared;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Search;
 
-public sealed class SearchOrchestratorTests
+internal sealed class SearchOrchestratorTests
 {
     private readonly FakeTimeProvider _time = new();
-    private readonly LoggerFake<SearchOrchestrator> _log = new();
+    private readonly MockLogger<SearchOrchestrator> _log = Mock.Logger<SearchOrchestrator>();
 
-    [Fact]
-    public async Task SearchAsync_OneProviderThrowsUnexpectedly_KeepsOtherResults()
+    [Test]
+    public async Task SearchAsync_OneProviderThrowsUnexpectedly_KeepsOtherResults(CancellationToken cancellationToken)
     {
         // Arrange
         var good = new FakeProvider(WebProviders.Exa, () => [new SearchResult("T", "https://a.com/", "s")]);
@@ -21,15 +20,15 @@ public sealed class SearchOrchestratorTests
         var settings = new WebSettings { Providers = [new WebProviderSetting(WebProviders.DuckDuckGo), new WebProviderSetting(WebProviders.Exa)] };
 
         // Act
-        var outcome = await sut.SearchAsync("q", 5, settings, TestContext.Current.CancellationToken);
+        var outcome = await sut.SearchAsync("q", 5, settings, cancellationToken);
 
         // Assert
-        outcome.Results.Should().ContainSingle();
-        outcome.Reports.Single(r => r.Id == WebProviders.DuckDuckGo).Failure.Should().Be(SearchFailure.BadResponse);
+        await Assert.That(outcome.Results).HasSingleItem();
+        await Assert.That(outcome.Reports.Single(r => r.Id == WebProviders.DuckDuckGo).Failure).IsEqualTo(SearchFailure.BadResponse);
     }
 
-    [Fact]
-    public async Task SearchAsync_Sequential_StopsAtFirstProviderWithResults()
+    [Test]
+    public async Task SearchAsync_Sequential_StopsAtFirstProviderWithResults(CancellationToken cancellationToken)
     {
         // Arrange
         var first = new FakeProvider(WebProviders.DuckDuckGo, () => [new SearchResult("T", "https://a.com/", "s")]);
@@ -42,11 +41,11 @@ public sealed class SearchOrchestratorTests
         };
 
         // Act
-        var outcome = await sut.SearchAsync("q", 5, settings, TestContext.Current.CancellationToken);
+        var outcome = await sut.SearchAsync("q", 5, settings, cancellationToken);
 
         // Assert
-        outcome.Reports.Should().ContainSingle();
-        second.Calls.Should().Be(0);
+        await Assert.That(outcome.Reports).HasSingleItem();
+        await Assert.That(second.Calls).IsEqualTo(0);
     }
 
     private sealed class FakeProvider(string id, Func<IReadOnlyList<SearchResult>> results) : ISearchProvider

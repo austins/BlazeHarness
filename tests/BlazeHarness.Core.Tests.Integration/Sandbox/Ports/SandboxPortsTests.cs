@@ -10,7 +10,7 @@ using System.Net.Sockets;
 
 namespace BlazeHarness.Core.Tests.Integration.Sandbox.Ports;
 
-public sealed class SandboxPortsTests : IDisposable
+internal sealed class SandboxPortsTests : IDisposable
 {
     private const string SkipReason = "Needs Linux with the sandbox, socat, nsenter, python3 and curl.";
 
@@ -23,7 +23,7 @@ public sealed class SandboxPortsTests : IDisposable
     {
         if (ForwardingTools.Find() is { } tools)
         {
-            _background.Ports = new SandboxPorts(tools, TimeProvider.System, new LoggerFake<SandboxPorts>());
+            _background.Ports = new SandboxPorts(tools, TimeProvider.System, Mock.Logger<SandboxPorts>());
         }
 
         var shell = ShellInfo.DetectCurrent() ?? new ShellInfo("sh", "/bin/sh", IsPowerShell: false);
@@ -43,7 +43,8 @@ public sealed class SandboxPortsTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact(Skip = SkipReason, SkipUnless = nameof(CanForward))]
+    [Test]
+    [SkipUnless(SkipReason, nameof(CanForward))]
     public async Task ExecuteAsync_ServerInABackgroundCommand_IsReachedFromThisComputerAndFromLaterCommands()
     {
         // Arrange
@@ -57,10 +58,10 @@ public sealed class SandboxPortsTests : IDisposable
         var fromSandbox = await RunAsync($"curl -sS --max-time 5 {url}", background: false);
 
         // Assert
-        started.IsError.Should().BeFalse(started.Output);
-        fromHost.Should().Be("from the sandbox");
-        fromSandbox.Output.Should().StartWith("from the sandbox");
-        _background.Find("bg1")!.Ports.Should().Equal(new ForwardedPort(port, OnHost: true));
+        await Assert.That(started.IsError).IsFalse().Because(started.Output);
+        await Assert.That(fromHost).IsEqualTo("from the sandbox");
+        await Assert.That(fromSandbox.Output).StartsWith("from the sandbox");
+        await Assert.That(_background.Find("bg1")!.Ports).IsEquivalentTo(new[] { new ForwardedPort(port, OnHost: true) });
     }
 
     private static int FreePort()
@@ -73,7 +74,7 @@ public sealed class SandboxPortsTests : IDisposable
     private static async Task<string> GetAsync(string url)
     {
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
         giveUp.CancelAfter(TestTimeouts.Default);
         while (true)
         {
@@ -95,6 +96,6 @@ public sealed class SandboxPortsTests : IDisposable
         return await _shell.ExecuteAsync(
             TempRoot.Args(new { command, background, timeout_seconds = 60 }),
             _root.Context.WithShell(ShellMode.Writable),
-            TestContext.Current.CancellationToken);
+            TestContext.Current!.Execution.CancellationToken);
     }
 }

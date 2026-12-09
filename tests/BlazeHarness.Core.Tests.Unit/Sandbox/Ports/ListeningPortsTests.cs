@@ -2,12 +2,12 @@ using BlazeHarness.Core.Sandbox.Ports;
 
 namespace BlazeHarness.Core.Tests.Unit.Sandbox.Ports;
 
-public sealed class ListeningPortsTests
+internal sealed class ListeningPortsTests
 {
     private const string Header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
 
-    [Fact]
-    public void Parse_Ipv4Table_KeepsListeningLoopbackAndAnyAddressPorts()
+    [Test]
+    public async Task Parse_Ipv4Table_KeepsListeningLoopbackAndAnyAddressPorts()
     {
         // Arrange
         var table = Header +
@@ -20,11 +20,11 @@ public sealed class ListeningPortsTests
         var ports = ListeningPorts.Parse(table, ipv6: false).ToList();
 
         // Assert
-        ports.Should().Equal(new ListeningPort(8766, true), new ListeningPort(3000, true));
+        await Assert.That(ports).IsEquivalentTo(new[] { new ListeningPort(8766, true), new ListeningPort(3000, true) }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Parse_Ipv6Table_TellsLoopbackOnlyFromAnyAddress()
+    [Test]
+    public async Task Parse_Ipv6Table_TellsLoopbackOnlyFromAnyAddress()
     {
         // Arrange
         var table = Header +
@@ -36,16 +36,16 @@ public sealed class ListeningPortsTests
         var ports = ListeningPorts.Parse(table, ipv6: true).ToList();
 
         // Assert
-        ports.Should().Equal(new ListeningPort(5173, false), new ListeningPort(80, true), new ListeningPort(81, true));
+        await Assert.That(ports).IsEquivalentTo(new[] { new ListeningPort(5173, false), new ListeningPort(80, true), new ListeningPort(81, true) }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Merge_SamePortOverBothFamilies_IsReachedOverIpv4()
+    [Test]
+    public async Task Merge_SamePortOverBothFamilies_IsReachedOverIpv4()
     {
         // Act
         var ports = ListeningPorts.Merge([new ListeningPort(5173, false), new ListeningPort(5173, true), new ListeningPort(3000, false)]);
 
         // Assert
-        ports.Should().BeEquivalentTo([new ListeningPort(3000, false), new ListeningPort(5173, true)]);
+        await Assert.That(ports).IsEquivalentTo([new ListeningPort(3000, false), new ListeningPort(5173, true)]);
     }
 }

@@ -9,8 +9,10 @@ using ChatStore = BlazeHarness.Core.Chats.ChatStore;
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
-public sealed class ChatStoreTests : IDisposable
+internal sealed class ChatStoreTests : IDisposable
 {
+    private static readonly string[] ChatJsonOnly = ["chat.json"];
+
     private readonly TempFolder _temp = new("bh-chats-");
     private readonly AppPaths _paths;
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
@@ -30,173 +32,172 @@ public sealed class ChatStoreTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public async Task CreateAsync_WritesMetadataAndIndexesTheChat()
+    [Test]
+    public async Task CreateAsync_WritesMetadataAndIndexesTheChat(CancellationToken cancellationToken)
     {
         // Act
-        var info = await _sut.CreateAsync("/work/app", TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync("/work/app", cancellationToken);
 
         // Assert
-        File.Exists(Path.Combine(_paths.ChatDirectory(info.Id), "chat.json")).Should().BeTrue();
-        new FileInfo(Path.Combine(_paths.ChatDirectory(info.Id), "chat.json")).ShouldBeOwnerOnly();
-        info.CreatedAt.Should().Be(_time.GetUtcNow());
-        info.FolderPath.Should().Be("/work/app");
-        _sut.Find(info.Id).Should().Be(info);
+        await Assert.That(File.Exists(Path.Combine(_paths.ChatDirectory(info.Id), "chat.json"))).IsTrue();
+        await new FileInfo(Path.Combine(_paths.ChatDirectory(info.Id), "chat.json")).ShouldBeOwnerOnly();
+        await Assert.That(info.CreatedAt).IsEqualTo(_time.GetUtcNow());
+        await Assert.That(info.FolderPath).IsEqualTo("/work/app");
+        await Assert.That(_sut.Find(info.Id)).IsEqualTo(info);
     }
 
-    [Fact]
-    public async Task Constructor_ExistingChats_AreLoadedFromDisk()
+    [Test]
+    public async Task Constructor_ExistingChats_AreLoadedFromDisk(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
-        await _sut.RenameAsync(info.Id, "Saved", TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _sut.RenameAsync(info.Id, "Saved", cancellationToken);
 
         // Act
         using var reopened = Create();
 
         // Assert
-        reopened.List().Should().ContainSingle().Which.Title.Should().Be("Saved");
+        var single = await Assert.That(reopened.List()).HasSingleItem();
+        await Assert.That(single.Title).IsEqualTo("Saved");
     }
 
-    [Fact]
-    public async Task Constructor_UnreadableMetadata_SkipsThatChat()
+    [Test]
+    public async Task Constructor_UnreadableMetadata_SkipsThatChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var good = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var good = await _sut.CreateAsync(cancellationToken: cancellationToken);
         var bad = Path.Combine(_paths.ChatsDirectory, "broken");
         Directory.CreateDirectory(bad);
-        await File.WriteAllTextAsync(Path.Combine(bad, "chat.json"), "{ not json", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(bad, "chat.json"), "{ not json", cancellationToken);
 
         // Act
         using var reopened = Create();
 
         // Assert
-        reopened.List().Should().ContainSingle().Which.Id.Should().Be(good.Id);
+        var single = await Assert.That(reopened.List()).HasSingleItem();
+        await Assert.That(single.Id).IsEqualTo(good.Id);
     }
 
-    [Fact]
-    public async Task List_OrdersByMostRecentActivity()
+    [Test]
+    public async Task List_OrdersByMostRecentActivity(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var first = await _sut.CreateAsync(cancellationToken: ct);
+        var first = await _sut.CreateAsync(cancellationToken: cancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
-        var second = await _sut.CreateAsync(cancellationToken: ct);
+        var second = await _sut.CreateAsync(cancellationToken: cancellationToken);
         _time.Advance(TimeSpan.FromMinutes(1));
 
         // Act
-        await _sut.UpdateAsync(first.Id, s => s, touch: true, ct);
+        await _sut.UpdateAsync(first.Id, s => s, touch: true, cancellationToken);
 
         // Assert
-        _sut.List().Select(s => s.Id).Should().Equal(first.Id, second.Id);
+        await Assert.That(_sut.List().Select(s => s.Id)).IsEquivalentTo(new[] { first.Id, second.Id }, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public async Task List_WithTitleFilter_MatchesCaseInsensitively()
+    [Test]
+    public async Task List_WithTitleFilter_MatchesCaseInsensitively(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var apples = await _sut.CreateAsync(cancellationToken: ct);
-        var pears = await _sut.CreateAsync(cancellationToken: ct);
-        await _sut.RenameAsync(apples.Id, "Apple pie recipe", ct);
-        await _sut.RenameAsync(pears.Id, "Pears", ct);
+        var apples = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        var pears = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _sut.RenameAsync(apples.Id, "Apple pie recipe", cancellationToken);
+        await _sut.RenameAsync(pears.Id, "Pears", cancellationToken);
 
         // Act
         var matches = _sut.List("  APPLE ");
 
         // Assert
-        matches.Should().ContainSingle().Which.Id.Should().Be(apples.Id);
+        var single = await Assert.That(matches).HasSingleItem();
+        await Assert.That(single.Id).IsEqualTo(apples.Id);
     }
 
-    [Fact]
-    public async Task RenameAsync_SetsTheTitleAsUserChosen()
+    [Test]
+    public async Task RenameAsync_SetsTheTitleAsUserChosen(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var renamed = await _sut.RenameAsync(info.Id, "  My chat  ", TestContext.Current.CancellationToken);
+        var renamed = await _sut.RenameAsync(info.Id, "  My chat  ", cancellationToken);
 
         // Assert
-        renamed.Should().NotBeNull();
-        renamed.Title.Should().Be("My chat");
-        renamed.TitleSource.Should().Be(TitleSource.User);
+        await Assert.That(renamed).IsNotNull();
+        await Assert.That(renamed.Title).IsEqualTo("My chat");
+        await Assert.That(renamed.TitleSource).IsEqualTo(TitleSource.User);
     }
 
-    [Fact]
-    public async Task UpdateAsync_CannotChangeTheId()
+    [Test]
+    public async Task UpdateAsync_CannotChangeTheId(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
-        var updated = await _sut.UpdateAsync(info.Id, s => s with { Id = "other" }, cancellationToken: TestContext.Current.CancellationToken);
+        var updated = await _sut.UpdateAsync(info.Id, s => s with { Id = "other" }, cancellationToken: cancellationToken);
 
         // Assert
-        updated.Should().NotBeNull();
-        updated.Id.Should().Be(info.Id);
-        _sut.Find("other").Should().BeNull();
+        await Assert.That(updated).IsNotNull();
+        await Assert.That(updated.Id).IsEqualTo(info.Id);
+        await Assert.That(_sut.Find("other")).IsNull();
     }
 
-    [Fact]
-    public async Task UpdateAsync_UnknownChat_ReturnsNull()
+    [Test]
+    public async Task UpdateAsync_UnknownChat_ReturnsNull(CancellationToken cancellationToken)
     {
         // Act
-        var updated = await _sut.UpdateAsync("missing", s => s, cancellationToken: TestContext.Current.CancellationToken);
+        var updated = await _sut.UpdateAsync("missing", s => s, cancellationToken: cancellationToken);
 
         // Assert
-        updated.Should().BeNull();
+        await Assert.That(updated).IsNull();
     }
 
-    [Fact]
-    public async Task UpdateAsync_Concurrent_DoesNotLoseUpdatesOrLeaveTempFiles()
-    {
-        // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var info = await _sut.CreateAsync(cancellationToken: ct);
-
-        // Act
-        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => _sut.UpdateAsync(info.Id, s => s with { Title = s.Title + "x" }, cancellationToken: ct)));
-
-        // Assert
-        _sut.Find(info.Id)!.Title.Should().Be(new string('x', 20));
-        Directory.GetFiles(_paths.ChatDirectory(info.Id)).Select(Path.GetFileName).Should().BeEquivalentTo("chat.json");
-    }
-
-    [Fact]
-    public async Task DeleteAsync_RemovesTheWholeChatFolderAndIndexEntry()
+    [Test]
+    public async Task UpdateAsync_Concurrent_DoesNotLoseUpdatesOrLeaveTempFiles(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var info = await _sut.CreateAsync(cancellationToken: ct);
-        await _sut.GetLog(info.Id).AppendAsync([new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "hi")], ct);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
+
+        // Act
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => _sut.UpdateAsync(info.Id, s => s with { Title = s.Title + "x" }, cancellationToken: cancellationToken)));
+
+        // Assert
+        await Assert.That(_sut.Find(info.Id)!.Title).IsEqualTo(new string('x', 20));
+        await Assert.That(Directory.GetFiles(_paths.ChatDirectory(info.Id)).Select(f => Path.GetFileName(f))).IsEquivalentTo(ChatJsonOnly);
+    }
+
+    [Test]
+    public async Task DeleteAsync_RemovesTheWholeChatFolderAndIndexEntry(CancellationToken cancellationToken)
+    {
+        // Arrange
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _sut.GetLog(info.Id).AppendAsync([new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "hi")], cancellationToken);
         Directory.CreateDirectory(Path.Combine(_paths.ChatDirectory(info.Id), "outputs"));
 
         // Act
-        await _sut.DeleteAsync(info.Id, ct);
+        await _sut.DeleteAsync(info.Id, cancellationToken);
 
         // Assert
-        _sut.Find(info.Id).Should().BeNull();
-        Directory.GetDirectories(_paths.ChatsDirectory).Should().BeEmpty();
+        await Assert.That(_sut.Find(info.Id)).IsNull();
+        await Assert.That(Directory.GetDirectories(_paths.ChatsDirectory)).IsEmpty();
     }
 
-    [Fact(Skip = "Needs POSIX directory permissions that the user is subject to.", SkipUnless = nameof(CanRestrictDirectories))]
+    [Test]
+    [SkipUnless("Needs POSIX directory permissions that the user is subject to.", nameof(CanRestrictDirectories))]
     [UnsupportedOSPlatform("windows")]
-    public async Task DeleteAsync_MoveFails_KeepsTheChatListed()
+    public async Task DeleteAsync_MoveFails_KeepsTheChatListed(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
-        var info = await _sut.CreateAsync(cancellationToken: ct);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
         File.SetUnixFileMode(_paths.ChatsDirectory, UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
         try
         {
             // Act
-            var act = async () => await _sut.DeleteAsync(info.Id, ct);
+            var act = async () => await _sut.DeleteAsync(info.Id, cancellationToken);
 
             // Assert
-            await act.Should().ThrowAsync<Exception>();
-            _sut.Find(info.Id).Should().NotBeNull();
+            await Assert.That(act).Throws<Exception>();
+            await Assert.That(_sut.Find(info.Id)).IsNotNull();
         }
         finally
         {
@@ -204,44 +205,43 @@ public sealed class ChatStoreTests : IDisposable
         }
     }
 
-    [Fact]
-    public async Task Constructor_LeftoverTrashFolder_IsRemoved()
+    [Test]
+    public async Task Constructor_LeftoverTrashFolder_IsRemoved(CancellationToken cancellationToken)
     {
         // Arrange
         var trash = Path.Combine(_paths.ChatsDirectory, ".trash-abc");
         Directory.CreateDirectory(trash);
-        await File.WriteAllTextAsync(Path.Combine(trash, "chat.json"), "{}", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(trash, "chat.json"), "{}", cancellationToken);
 
         // Act
         using var reopened = Create();
 
         // Assert
-        Directory.Exists(trash).Should().BeFalse();
-        reopened.List().Should().BeEmpty();
+        await Assert.That(Directory.Exists(trash)).IsFalse();
+        await Assert.That(reopened.List()).IsEmpty();
     }
 
-    [Fact]
-    public async Task Changed_IsRaisedForCreateUpdateAndDelete()
+    [Test]
+    public async Task Changed_IsRaisedForCreateUpdateAndDelete(CancellationToken cancellationToken)
     {
         // Arrange
-        var ct = TestContext.Current.CancellationToken;
         var raised = 0;
         _sut.Changed += (_, _) => raised++;
 
         // Act
-        var info = await _sut.CreateAsync(cancellationToken: ct);
-        await _sut.RenameAsync(info.Id, "x", ct);
-        await _sut.DeleteAsync(info.Id, ct);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
+        await _sut.RenameAsync(info.Id, "x", cancellationToken);
+        await _sut.DeleteAsync(info.Id, cancellationToken);
 
         // Assert
-        raised.Should().Be(3);
+        await Assert.That(raised).IsEqualTo(3);
     }
 
-    [Fact]
-    public async Task GetLog_ReturnsTheSameInstanceForAChat()
+    [Test]
+    public async Task GetLog_ReturnsTheSameInstanceForAChat(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _sut.CreateAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
 #pragma warning disable IDISP001 // The store owns the log.
@@ -249,38 +249,38 @@ public sealed class ChatStoreTests : IDisposable
 #pragma warning restore IDISP001
 
         // Assert
-        _sut.GetLog(info.Id).Should().BeSameAs(log);
+        await Assert.That(_sut.GetLog(info.Id)).IsSameReferenceAs(log);
     }
 
-    [Fact]
-    public async Task RepointFolderAsync_MovesOnlyTheChatsInThatFolder()
+    [Test]
+    public async Task RepointFolderAsync_MovesOnlyTheChatsInThatFolder(CancellationToken cancellationToken)
     {
         // Arrange
-        var inOld = await _sut.CreateAsync("/work/old", TestContext.Current.CancellationToken);
-        var elsewhere = await _sut.CreateAsync("/work/other", TestContext.Current.CancellationToken);
+        var inOld = await _sut.CreateAsync("/work/old", cancellationToken);
+        var elsewhere = await _sut.CreateAsync("/work/other", cancellationToken);
 
         // Act
-        var moved = await _sut.RepointFolderAsync("/work/old", "/work/new", TestContext.Current.CancellationToken);
+        var moved = await _sut.RepointFolderAsync("/work/old", "/work/new", cancellationToken);
 
         // Assert
-        moved.Should().Be(1);
-        _sut.Find(inOld.Id)!.FolderPath.Should().Be("/work/new");
-        _sut.Find(elsewhere.Id)!.FolderPath.Should().Be("/work/other");
+        await Assert.That(moved).IsEqualTo(1);
+        await Assert.That(_sut.Find(inOld.Id)!.FolderPath).IsEqualTo("/work/new");
+        await Assert.That(_sut.Find(elsewhere.Id)!.FolderPath).IsEqualTo("/work/other");
     }
 
-    [Fact]
-    public async Task RepointFolderAsync_NullTarget_DetachesTheChatsAndSavesThat()
+    [Test]
+    public async Task RepointFolderAsync_NullTarget_DetachesTheChatsAndSavesThat(CancellationToken cancellationToken)
     {
         // Arrange
-        var info = await _sut.CreateAsync("/work/old", TestContext.Current.CancellationToken);
+        var info = await _sut.CreateAsync("/work/old", cancellationToken);
 
         // Act
-        await _sut.RepointFolderAsync("/work/old", null, TestContext.Current.CancellationToken);
+        await _sut.RepointFolderAsync("/work/old", null, cancellationToken);
 
         // Assert
-        _sut.Find(info.Id)!.FolderPath.Should().BeNull();
+        await Assert.That(_sut.Find(info.Id)!.FolderPath).IsNull();
         using var reopened = Create();
-        reopened.Find(info.Id)!.FolderPath.Should().BeNull();
+        await Assert.That(reopened.Find(info.Id)!.FolderPath).IsNull();
     }
 
     private ChatStore Create()

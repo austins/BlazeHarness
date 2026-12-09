@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace BlazeHarness.Core.Tests.Integration.Web.Browser;
 
-public sealed class PuppeteerBrowserEngineTests : IDisposable
+internal sealed class PuppeteerBrowserEngineTests : IDisposable
 {
     private const string Chat = "chat1";
     private const string Reason = "Couldn't download Chrome (offline?); set BLAZEHARNESS_TEST_CHROME to a Chrome program.";
@@ -37,76 +37,78 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         _folder.Dispose();
     }
 
-    [Fact]
-    public async Task IsInstalledAsync_NothingDownloaded_ReturnsFalse()
+    [Test]
+    public async Task IsInstalledAsync_NothingDownloaded_ReturnsFalse(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(executablePath: null);
 
         // Act
-        var result = await sut.IsInstalledAsync(TestContext.Current.CancellationToken);
+        var result = await sut.IsInstalledAsync(cancellationToken);
 
         // Assert
-        result.Should().BeFalse();
+        await Assert.That(result).IsFalse();
     }
 
-    [Fact]
-    public async Task NavigateAsync_NotInstalled_ExplainsHowToInstall()
+    [Test]
+    public async Task NavigateAsync_NotInstalled_ExplainsHowToInstall(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(executablePath: null);
 
         // Act
-        var act = async () => await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken);
+        var act = async () => { await sut.NavigateAsync(Chat, Url("/"), cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*Install browser*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("Install browser", StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task NavigateAsync_AppPort_Refused()
+    [Test]
+    public async Task NavigateAsync_AppPort_Refused(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(executablePath: null, appPort: _port);
 
         // Act
-        var act = async () => await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken);
+        var act = async () => { await sut.NavigateAsync(Chat, Url("/"), cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage($"*{AppConstants.AppName}*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining(AppConstants.AppName, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task SnapshotAsync_NothingOpened_Throws()
+    [Test]
+    public async Task SnapshotAsync_NothingOpened_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var act = async () => await sut.SnapshotAsync(Chat, TestContext.Current.CancellationToken);
+        var act = async () => { await sut.SnapshotAsync(Chat, cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_navigate*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("browser_navigate", StringComparison.Ordinal);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_Page_ReadsTitleStatusAndOutline()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_Page_ReadsTitleStatusAndOutline(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
 
         // Assert
-        view.Title.Should().Be("Demo page");
-        view.Status.Should().Be(200);
-        view.Snapshot.Should().Contain("heading \"Welcome\" [level=1]").And.Contain("button \"Save\"").And.Contain("link \"Docs\"");
-        view.Problems.Should().BeEmpty();
+        await Assert.That(view.Title).IsEqualTo("Demo page");
+        await Assert.That(view.Status).IsEqualTo(200);
+        await Assert.That(view.Snapshot).Contains("heading \"Welcome\" [level=1]").And.Contains("button \"Save\"").And.Contains("link \"Docs\"");
+        await Assert.That(view.Problems).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_Page_PublishesJpegFrame()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_Page_PublishesJpegFrame(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
@@ -114,26 +116,28 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         sut.FrameChanged += (_, args) => first.TrySetResult(args);
 
         // Act
-        await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
         var args = await first.Task.Bounded();
 
         // Assert
-        args.ChatId.Should().Be(Chat);
-        args.Frame.Should().NotBeNull();
-        args.Frame.Jpeg.Span[..2].ToArray().Should().Equal(0xFF, 0xD8);
-        args.Frame.Url.Should().Be(Url("/"));
-        sut.LatestFrame(Chat).Should().NotBeNull();
+        await Assert.That(args.ChatId).IsEqualTo(Chat);
+        await Assert.That(args.Frame).IsNotNull();
+        byte[] jpegStart = [0xFF, 0xD8];
+        await Assert.That(args.Frame.Jpeg.Span[..2].ToArray()).IsEquivalentTo(jpegStart, CollectionOrdering.Matching);
+        await Assert.That(args.Frame.Url).IsEqualTo(Url("/"));
+        await Assert.That(sut.LatestFrame(Chat)).IsNotNull();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task Forget_PageOpen_PublishesClosedAndClearsLatestFrame()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task Forget_PageOpen_PublishesClosedAndClearsLatestFrame(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
         var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         sut.FrameChanged += (_, args) => (args.Frame is null ? closed : shown).TrySetResult();
-        await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
 
         // Act
         await shown.Task.Bounded();
@@ -141,53 +145,57 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         await closed.Task.Bounded();
 
         // Assert
-        sut.LatestFrame(Chat).Should().BeNull();
+        await Assert.That(sut.LatestFrame(Chat)).IsNull();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_ScriptRendersContent_ShowsRenderedText()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_ScriptRendersContent_ShowsRenderedText(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url("/script"), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/script"), cancellationToken).Bounded();
 
         // Assert
-        view.Snapshot.Should().Contain("Rendered by script");
+        await Assert.That(view.Snapshot).Contains("Rendered by script");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_PageWithErrors_ReportsThem()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_PageWithErrors_ReportsThem(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url("/broken"), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/broken"), cancellationToken).Bounded();
 
         // Assert
-        view.Problems.Should().Contain(problem => problem.Contains("console error: boom", StringComparison.Ordinal))
-            .And.Contain(problem => problem.StartsWith("404 GET", StringComparison.Ordinal));
+        await Assert.That(view.Problems).Contains(problem => problem.Contains("console error: boom", StringComparison.Ordinal))
+            .And.Contains(problem => problem.StartsWith("404 GET", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task SnapshotAsync_AfterNavigate_ReadsSamePage()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task SnapshotAsync_AfterNavigate_ReadsSamePage(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
 
         // Act
-        var view = await sut.SnapshotAsync(Chat, TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.SnapshotAsync(Chat, cancellationToken).Bounded();
 
         // Assert
-        view.Title.Should().Be("Demo page");
-        view.Status.Should().BeNull();
+        await Assert.That(view.Title).IsEqualTo("Demo page");
+        await Assert.That(view.Status).IsNull();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_NothingListening_ExplainsWhy()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_NothingListening_ExplainsWhy(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
@@ -197,356 +205,381 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         probe.Stop();
 
         // Act
-        var act = async () => await sut.NavigateAsync(Chat, new Uri($"http://127.0.0.1:{closedPort}/"), TestContext.Current.CancellationToken).Bounded();
+        var act = async () => { await sut.NavigateAsync(Chat, new Uri($"http://127.0.0.1:{closedPort}/"), cancellationToken).Bounded(); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*ERR_CONNECTION_REFUSED*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("ERR_CONNECTION_REFUSED", StringComparison.Ordinal);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_RedirectToOtherOrigin_Blocked()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_RedirectToOtherOrigin_Blocked(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var act = async () => await sut.NavigateAsync(Chat, Url("/redirect"), TestContext.Current.CancellationToken).Bounded();
+        var act = async () => { await sut.NavigateAsync(Chat, Url("/redirect"), cancellationToken).Bounded(); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*may not open*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("may not open", StringComparison.Ordinal);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_SubresourceOutsideLocalhost_Blocked()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_SubresourceOutsideLocalhost_Blocked(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url("/external"), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/external"), cancellationToken).Bounded();
 
         // Assert
-        view.Problems.Should().Contain(problem => problem.Contains("192.0.2.1:81", StringComparison.Ordinal));
+        await Assert.That(view.Problems).Contains(problem => problem.Contains("192.0.2.1:81", StringComparison.Ordinal));
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_UnapprovedLocalhostSubframeAndFetch_Blocked()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_UnapprovedLocalhostSubframeAndFetch_Blocked(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url("/cross-local"), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/cross-local"), cancellationToken).Bounded();
 
         // Assert
-        view.Problems.Should().Contain(problem => problem.Contains($"localhost:{_port}", StringComparison.Ordinal));
+        await Assert.That(view.Problems).Contains(problem => problem.Contains($"localhost:{_port}", StringComparison.Ordinal));
     }
 
-    [Theory(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    [InlineData("/worker", "worker: blocked")]
-    [InlineData("/shared-worker", "worker: unavailable")]
-    [InlineData("/service-worker", "worker: blocked")]
-    public async Task NavigateAsync_WorkerFetchesUnapprovedLocalhostAtStart_Blocked(string path, string expected)
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    [Arguments("/worker", "worker: blocked")]
+    [Arguments("/shared-worker", "worker: unavailable")]
+    [Arguments("/service-worker", "worker: blocked")]
+    public async Task NavigateAsync_WorkerFetchesUnapprovedLocalhostAtStart_Blocked(string path, string expected, CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var view = await sut.NavigateAsync(Chat, Url(path), TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url(path), cancellationToken).Bounded();
         using var timeout = new CancellationTokenSource(TestTimeouts.Default);
         while (!view.Snapshot.Contains("worker:", StringComparison.Ordinal))
         {
             await Task.Delay(50, timeout.Token);
-            view = await sut.SnapshotAsync(Chat, TestContext.Current.CancellationToken).Bounded();
+            view = await sut.SnapshotAsync(Chat, cancellationToken).Bounded();
         }
 
         // Assert
-        view.Snapshot.Should().Contain(expected);
-        Volatile.Read(ref _workerHits).Should().Be(0);
+        await Assert.That(view.Snapshot).Contains(expected);
+        await Assert.That(Volatile.Read(ref _workerHits)).IsEqualTo(0);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_TwoChats_ShareNoCookies()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_TwoChats_ShareNoCookies(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync("first", Url("/cookie"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync("first", Url("/cookie"), cancellationToken).Bounded();
 
         // Act
-        var second = await sut.NavigateAsync("second", Url("/whoami"), TestContext.Current.CancellationToken).Bounded();
-        var first = await sut.NavigateAsync("first", Url("/whoami"), TestContext.Current.CancellationToken).Bounded();
+        var second = await sut.NavigateAsync("second", Url("/whoami"), cancellationToken).Bounded();
+        var first = await sut.NavigateAsync("first", Url("/whoami"), cancellationToken).Bounded();
 
         // Assert
-        second.Snapshot.Should().Contain("cookie: none");
-        first.Snapshot.Should().Contain("cookie: seen=1");
+        await Assert.That(second.Snapshot).Contains("cookie: none");
+        await Assert.That(first.Snapshot).Contains("cookie: seen=1");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task NavigateAsync_Controls_ShowRefs()
-    {
-        // Arrange
-        using var sut = Create();
-
-        // Act
-        var view = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        view.Snapshot.Should().MatchRegex("button \"Greet\" \\[ref=e\\d+\\]").And.MatchRegex("textbox \"Name\" \\[ref=e\\d+\\]");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ClickAsync_Button_RunsItsScriptAndShowsTheResult()
-    {
-        // Arrange
-        using var sut = Create();
-        var page = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
-
-        // Act
-        var view = await sut.ClickAsync(Chat, RefOf(page, "button \"Greet\""), TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        view.Snapshot.Should().Contain("Hello r");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task TypeAsync_FieldAndDropDown_FillsThemForTheNextClick()
-    {
-        // Arrange
-        using var sut = Create();
-        var page = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
-
-        // Act
-        await sut.TypeAsync(Chat, RefOf(page, "textbox \"Name\""), "Ada", submit: false, TestContext.Current.CancellationToken).Bounded();
-        await sut.TypeAsync(Chat, RefOf(page, "combobox \"Color\""), "Green", submit: false, TestContext.Current.CancellationToken).Bounded();
-        var view = await sut.ClickAsync(Chat, RefOf(page, "button \"Greet\""), TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        view.Snapshot.Should().Contain("Hello Ada g");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task TypeAsync_Button_ExplainsItDoesNotTakeText()
-    {
-        // Arrange
-        using var sut = Create();
-        var page = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
-
-        // Act
-        var act = async () => await sut.TypeAsync(Chat, RefOf(page, "button \"Greet\""), "x", submit: false, TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_click*");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ClickAsync_RefOfRemovedElement_AsksForFreshRefs()
-    {
-        // Arrange
-        using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
-
-        // Act
-        var act = async () => await sut.ClickAsync(Chat, "e99999", TestContext.Current.CancellationToken).Bounded();
-
-        // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_snapshot*");
-    }
-
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ClickAsync_NotARef_Throws()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task NavigateAsync_Controls_ShowRefs(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var act = async () => await sut.ClickAsync(Chat, "button", TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*not an element ref*");
+        await Assert.That(view.Snapshot).Matches("button \"Greet\" \\[ref=e\\d+\\]");
+        await Assert.That(view.Snapshot).Matches("textbox \"Name\" \\[ref=e\\d+\\]");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ScreenshotAsync_Page_ReturnsPng()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ClickAsync_Button_RunsItsScriptAndShowsTheResult(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        var page = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
 
         // Act
-        var png = await sut.ScreenshotAsync(Chat, fullPage: true, TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.ClickAsync(Chat, RefOf(page, "button \"Greet\""), cancellationToken).Bounded();
 
         // Assert
-        png.AsSpan(0, 4).ToArray().Should().Equal(0x89, 0x50, 0x4E, 0x47);
+        await Assert.That(view.Snapshot).Contains("Hello r");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task DownloadAsync_FileLink_SavesTheFileAndLeavesNoTemporaryFolder()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task TypeAsync_FieldAndDropDown_FillsThemForTheNextClick(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        var page = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
+        var page = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
+
+        // Act
+        await sut.TypeAsync(Chat, RefOf(page, "textbox \"Name\""), "Ada", submit: false, cancellationToken).Bounded();
+        await sut.TypeAsync(Chat, RefOf(page, "combobox \"Color\""), "Green", submit: false, cancellationToken).Bounded();
+        var view = await sut.ClickAsync(Chat, RefOf(page, "button \"Greet\""), cancellationToken).Bounded();
+
+        // Assert
+        await Assert.That(view.Snapshot).Contains("Hello Ada g");
+    }
+
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task TypeAsync_Button_ExplainsItDoesNotTakeText(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+        var page = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
+
+        // Act
+        var act = async () => { await sut.TypeAsync(Chat, RefOf(page, "button \"Greet\""), "x", submit: false, cancellationToken).Bounded(); };
+
+        // Assert
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("browser_click", StringComparison.Ordinal);
+    }
+
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ClickAsync_RefOfRemovedElement_AsksForFreshRefs(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+        await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
+
+        // Act
+        var act = async () => { await sut.ClickAsync(Chat, "e99999", cancellationToken).Bounded(); };
+
+        // Assert
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("browser_snapshot", StringComparison.Ordinal);
+    }
+
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ClickAsync_NotARef_Throws(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+
+        // Act
+        var act = async () => { await sut.ClickAsync(Chat, "button", cancellationToken).Bounded(); };
+
+        // Assert
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("not an element ref", StringComparison.Ordinal);
+    }
+
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ScreenshotAsync_Page_ReturnsPng(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+        await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
+
+        // Act
+        var png = await sut.ScreenshotAsync(Chat, fullPage: true, cancellationToken).Bounded();
+
+        // Assert
+        byte[] pngSignature = [0x89, 0x50, 0x4E, 0x47];
+        await Assert.That(png.AsSpan(0, 4).ToArray()).IsEquivalentTo(pngSignature, CollectionOrdering.Matching);
+    }
+
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task DownloadAsync_FileLink_SavesTheFileAndLeavesNoTemporaryFolder(CancellationToken cancellationToken)
+    {
+        // Arrange
+        using var sut = Create();
+        var page = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
         var destination = Path.Combine(_folder.Root, "out", "saved.txt");
 
         // Act
-        var download = await sut.DownloadAsync(Chat, RefOf(page, "link \"Get file\""), destination, TestContext.Current.CancellationToken).Bounded();
+        var download = await sut.DownloadAsync(Chat, RefOf(page, "link \"Get file\""), destination, cancellationToken).Bounded();
 
         // Assert
-        download.FileName.Should().Be("report.txt");
-        download.Bytes.Should().Be(5);
-        (await File.ReadAllTextAsync(destination, TestContext.Current.CancellationToken)).Should().Be("hello");
-        Directory.GetDirectories(Path.Combine(_folder.Root, "downloads")).Should().BeEmpty();
+        await Assert.That(download.FileName).IsEqualTo("report.txt");
+        await Assert.That(download.Bytes).IsEqualTo(5);
+        await Assert.That(await File.ReadAllTextAsync(destination, cancellationToken)).IsEqualTo("hello");
+        await Assert.That(Directory.GetDirectories(Path.Combine(_folder.Root, "downloads"))).IsEmpty();
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task DownloadAsync_ElementOffersNoFile_ExplainsNothingWasDownloaded()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task DownloadAsync_ElementOffersNoFile_ExplainsNothingWasDownloaded(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(time: TimeProvider.System, downloadTimeout: TimeSpan.FromSeconds(1));
-        var page = await sut.NavigateAsync(Chat, Url("/form"), TestContext.Current.CancellationToken).Bounded();
+        var page = await sut.NavigateAsync(Chat, Url("/form"), cancellationToken).Bounded();
 
         // Act
-        var act = async () => await sut.DownloadAsync(Chat, RefOf(page, "button \"Greet\""), Path.Combine(_folder.Root, "x.txt"), TestContext.Current.CancellationToken).Bounded();
+        var act = async () => { await sut.DownloadAsync(Chat, RefOf(page, "button \"Greet\""), Path.Combine(_folder.Root, "x.txt"), cancellationToken).Bounded(); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*Nothing was downloaded*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("Nothing was downloaded", StringComparison.Ordinal);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task UserClickAndKey_FieldAndButton_ReachThePage()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task UserClickAndKey_FieldAndButton_ReachThePage(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/click"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/click"), cancellationToken).Bounded();
 
         // Act
-        await sut.UserClickAsync(Chat, 0.5, 0.5, TestContext.Current.CancellationToken).Bounded();
-        await sut.UserKeyAsync(Chat, "A", TestContext.Current.CancellationToken).Bounded();
-        await sut.UserKeyAsync(Chat, "Enter", TestContext.Current.CancellationToken).Bounded();
-        var view = await sut.SnapshotAsync(Chat, TestContext.Current.CancellationToken).Bounded();
+        await sut.UserClickAsync(Chat, 0.5, 0.5, cancellationToken).Bounded();
+        await sut.UserKeyAsync(Chat, "A", cancellationToken).Bounded();
+        await sut.UserKeyAsync(Chat, "Enter", cancellationToken).Bounded();
+        var view = await sut.SnapshotAsync(Chat, cancellationToken).Bounded();
 
         // Assert
-        view.Snapshot.Should().Contain("clicked").And.Contain("typed A").And.Contain("enter");
+        await Assert.That(view.Snapshot).Contains("clicked").And.Contains("typed A").And.Contains("enter");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task UserMoveAsync_OverElement_ShowsItsHoverEffect()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task UserMoveAsync_OverElement_ShowsItsHoverEffect(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/hover"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/hover"), cancellationToken).Bounded();
 
         // Act
-        await sut.UserMoveAsync(Chat, 0.5, 0.5, TestContext.Current.CancellationToken).Bounded();
-        var view = await sut.SnapshotAsync(Chat, TestContext.Current.CancellationToken).Bounded();
+        await sut.UserMoveAsync(Chat, 0.5, 0.5, cancellationToken).Bounded();
+        var view = await sut.SnapshotAsync(Chat, cancellationToken).Bounded();
 
         // Assert
-        view.Snapshot.Should().Contain("hovered");
+        await Assert.That(view.Snapshot).Contains("hovered");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ScrollAsync_DownAndUp_MovesThePageByAScreen()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ScrollAsync_DownAndUp_MovesThePageByAScreen(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/scroll"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/scroll"), cancellationToken).Bounded();
 
         // Act
-        var down = await sut.ScrollAsync(Chat, BrowserScrollDirection.Down, TestContext.Current.CancellationToken).Bounded();
-        var up = await sut.ScrollAsync(Chat, BrowserScrollDirection.Up, TestContext.Current.CancellationToken).Bounded();
+        var down = await sut.ScrollAsync(Chat, BrowserScrollDirection.Down, cancellationToken).Bounded();
+        var up = await sut.ScrollAsync(Chat, BrowserScrollDirection.Up, cancellationToken).Bounded();
 
         // Assert
-        down.Snapshot.Should().Contain("scrolled 640");
-        up.Snapshot.Should().Contain("scrolled 0");
+        await Assert.That(down.Snapshot).Contains("scrolled 640");
+        await Assert.That(up.Snapshot).Contains("scrolled 0");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ScrollAsync_BottomThenTop_ReachesBothEnds()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ScrollAsync_BottomThenTop_ReachesBothEnds(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
-        await sut.NavigateAsync(Chat, Url("/scroll"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/scroll"), cancellationToken).Bounded();
 
         // Act
-        var bottom = await sut.ScrollAsync(Chat, BrowserScrollDirection.Bottom, TestContext.Current.CancellationToken).Bounded();
-        var top = await sut.ScrollAsync(Chat, BrowserScrollDirection.Top, TestContext.Current.CancellationToken).Bounded();
+        var bottom = await sut.ScrollAsync(Chat, BrowserScrollDirection.Bottom, cancellationToken).Bounded();
+        var top = await sut.ScrollAsync(Chat, BrowserScrollDirection.Top, cancellationToken).Bounded();
 
         // Assert
-        bottom.Snapshot.Should().MatchRegex("scrolled [1-9]\\d{3}");
-        top.Snapshot.Should().Contain("scrolled 0");
+        await Assert.That(bottom.Snapshot).Matches("scrolled [1-9]\\d{3}");
+        await Assert.That(top.Snapshot).Contains("scrolled 0");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task ScrollAsync_NothingOpened_Throws()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task ScrollAsync_NothingOpened_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create();
 
         // Act
-        var act = async () => await sut.ScrollAsync(Chat, BrowserScrollDirection.Down, TestContext.Current.CancellationToken);
+        var act = async () => { await sut.ScrollAsync(Chat, BrowserScrollDirection.Down, cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_navigate*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("browser_navigate", StringComparison.Ordinal);
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task WaitAsync_TextAppearsLater_ReturnsThePageWithIt()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task WaitAsync_TextAppearsLater_ReturnsThePageWithIt(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(time: TimeProvider.System);
-        await sut.NavigateAsync(Chat, Url("/delayed"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/delayed"), cancellationToken).Bounded();
 
         // Act
-        var view = await sut.WaitAsync(Chat, TimeSpan.FromSeconds(10), "Finally ready", TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.WaitAsync(Chat, TimeSpan.FromSeconds(10), "Finally ready", cancellationToken).Bounded();
 
         // Assert
-        view.Snapshot.Should().Contain("Finally ready");
+        await Assert.That(view.Snapshot).Contains("Finally ready");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task WaitAsync_TextNeverAppears_ReturnsThePageAfterTheLimit()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task WaitAsync_TextNeverAppears_ReturnsThePageAfterTheLimit(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(time: TimeProvider.System);
-        await sut.NavigateAsync(Chat, Url("/"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/"), cancellationToken).Bounded();
 
         // Act
-        var view = await sut.WaitAsync(Chat, TimeSpan.FromMilliseconds(300), "never shown", TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.WaitAsync(Chat, TimeSpan.FromMilliseconds(300), "never shown", cancellationToken).Bounded();
 
         // Assert
-        view.Title.Should().Be("Demo page");
-        view.Snapshot.Should().NotContain("never shown");
+        await Assert.That(view.Title).IsEqualTo("Demo page");
+        await Assert.That(view.Snapshot).DoesNotContain("never shown");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task WaitAsync_NoText_WaitsThenReadsThePage()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task WaitAsync_NoText_WaitsThenReadsThePage(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(time: TimeProvider.System);
-        await sut.NavigateAsync(Chat, Url("/delayed"), TestContext.Current.CancellationToken).Bounded();
+        await sut.NavigateAsync(Chat, Url("/delayed"), cancellationToken).Bounded();
 
         // Act
-        var view = await sut.WaitAsync(Chat, TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken).Bounded();
+        var view = await sut.WaitAsync(Chat, TimeSpan.FromSeconds(1), null, cancellationToken).Bounded();
 
         // Assert
-        view.Snapshot.Should().Contain("Finally ready");
+        await Assert.That(view.Snapshot).Contains("Finally ready");
     }
 
-    [Fact(Skip = Reason, SkipUnless = nameof(TestChrome.IsAvailable), SkipType = typeof(TestChrome))]
-    public async Task WaitAsync_NothingOpened_Throws()
+    [Test]
+    [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
+    public async Task WaitAsync_NothingOpened_Throws(CancellationToken cancellationToken)
     {
         // Arrange
         using var sut = Create(time: TimeProvider.System);
 
         // Act
-        var act = async () => await sut.WaitAsync(Chat, TimeSpan.FromMilliseconds(100), null, TestContext.Current.CancellationToken);
+        var act = async () => { await sut.WaitAsync(Chat, TimeSpan.FromMilliseconds(100), null, cancellationToken); };
 
         // Assert
-        await act.Should().ThrowAsync<BrowserException>().WithMessage("*browser_navigate*");
+        await Assert.That(act).Throws<BrowserException>().WithMessageContaining("browser_navigate", StringComparison.Ordinal);
     }
 
     private static string RefOf(BrowserPageView view, string line)
     {
-        return Regex.Match(view.Snapshot, Regex.Escape(line) + @" .*?\[ref=(e\d+)\]").Groups[1].Value;
+        return Regex.Match(view.Snapshot, Regex.Escape(line) + @" .*?\[ref=(e\d+)\]", RegexOptions.None, TimeSpan.FromSeconds(5)).Groups[1].Value;
     }
 
     private static string Html(string title, string body)
@@ -559,7 +592,7 @@ public sealed class PuppeteerBrowserEngineTests : IDisposable
         return new(
             appPort,
             _folder.Root,
-            new LoggerFake<PuppeteerBrowserEngine>(),
+            Mock.Logger<PuppeteerBrowserEngine>(),
             time ?? new FakeTimeProvider(),
             executablePath: executablePath == "default" ? TestChrome.Path : executablePath,
             downloadTimeout: downloadTimeout);

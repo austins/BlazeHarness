@@ -1,12 +1,11 @@
 using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Skills;
-using BlazeHarness.Tests.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Skills;
 
-public sealed class SkillCatalogTests : IDisposable
+internal sealed class SkillCatalogTests : IDisposable
 {
     private readonly SkillFolders _folders = new();
     private readonly FakeTimeProvider _time = new();
@@ -18,7 +17,7 @@ public sealed class SkillCatalogTests : IDisposable
     {
         _paths = new AppPaths(Path.Combine(_folders.Root, "home"), Path.Combine(_folders.Root, "user"));
         _config = new JsonFileStore<AppConfig>(_paths.ConfigFile, NullLogger<JsonFileStore<AppConfig>>.Instance, TimeProvider.System, watch: false);
-        _sut = new SkillCatalog(_paths, _config, new LoggerFake<SkillCatalog>(), _time, watch: false);
+        _sut = new SkillCatalog(_paths, _config, Mock.Logger<SkillCatalog>(), _time, watch: false);
     }
 
     public void Dispose()
@@ -28,8 +27,8 @@ public sealed class SkillCatalogTests : IDisposable
         _folders.Dispose();
     }
 
-    [Fact]
-    public void Resolve_SkillsInEveryFolder_AppliesPrecedence()
+    [Test]
+    public async Task Resolve_SkillsInEveryFolder_AppliesPrecedence()
     {
         // Arrange
         _folders.Add("user/.agents/skills", "review", "From the user folder.");
@@ -43,16 +42,16 @@ public sealed class SkillCatalogTests : IDisposable
         var result = _sut.Resolve(project);
 
         // Assert
-        result.Skills.Select(s => (s.Name, s.Description)).Should().Equal(("only-user", "Just the user."), ("review", "From the project."));
-        result.Shadowed.Should().HaveCount(2);
+        await Assert.That(result.Skills.Select(s => (s.Name, s.Description))).IsEquivalentTo(new[] { ("only-user", "Just the user."), ("review", "From the project.") }, CollectionOrdering.Matching);
+        await Assert.That(result.Shadowed).Count().IsEqualTo(2);
     }
 
-    [Fact]
+    [Test]
 #pragma warning disable IDISP016, IDISP017 // Using the catalog after disposal is the point of the test.
-    public void Refresh_AfterDispose_DoesNothing()
+    public async Task Refresh_AfterDispose_DoesNothing()
     {
         // Arrange
-        var sut = new SkillCatalog(_paths, _config, new LoggerFake<SkillCatalog>(), TimeProvider.System, watch: false);
+        var sut = new SkillCatalog(_paths, _config, Mock.Logger<SkillCatalog>(), TimeProvider.System, watch: false);
         var raised = 0;
         sut.Changed += (_, _) => raised++;
         sut.Dispose();
@@ -61,12 +60,12 @@ public sealed class SkillCatalogTests : IDisposable
         sut.Refresh();
 
         // Assert
-        raised.Should().Be(0);
+        await Assert.That(raised).IsEqualTo(0);
     }
 #pragma warning restore IDISP016, IDISP017
 
-    [Fact]
-    public void Resolve_NoFolder_UsesTheGlobalSkillsOnly()
+    [Test]
+    public async Task Resolve_NoFolder_UsesTheGlobalSkillsOnly()
     {
         // Arrange
         _folders.Add("home/skills", "global", "Everywhere.");
@@ -76,16 +75,17 @@ public sealed class SkillCatalogTests : IDisposable
         var result = _sut.Resolve(null);
 
         // Assert
-        result.Skills.Should().ContainSingle().Which.Name.Should().Be("global");
+        await Assert.That(result.Skills).HasSingleItem();
+        await Assert.That(result.Skills.Single().Name).IsEqualTo("global");
     }
 
-    [Fact]
-    public void Resolve_ProjectSkillAddedLater_IsFoundAfterTheCacheExpires()
+    [Test]
+    public async Task Resolve_ProjectSkillAddedLater_IsFoundAfterTheCacheExpires()
     {
         // Arrange
         var project = Path.Combine(_folders.Root, "project");
         Directory.CreateDirectory(project);
-        _sut.Resolve(project).Skills.Should().BeEmpty();
+        await Assert.That(_sut.Resolve(project).Skills).IsEmpty();
         _folders.Add("project/.agents/skills", "late", "Added after the first look.");
         _time.Advance(TimeSpan.FromSeconds(6));
 
@@ -93,11 +93,12 @@ public sealed class SkillCatalogTests : IDisposable
         var result = _sut.Resolve(project);
 
         // Assert
-        result.Skills.Should().ContainSingle().Which.Name.Should().Be("late");
+        await Assert.That(result.Skills).HasSingleItem();
+        await Assert.That(result.Skills.Single().Name).IsEqualTo("late");
     }
 
-    [Fact]
-    public void Resolve_ProjectAskedAgainSoon_ReusesTheEarlierScan()
+    [Test]
+    public async Task Resolve_ProjectAskedAgainSoon_ReusesTheEarlierScan()
     {
         // Arrange
         var project = Path.Combine(_folders.Root, "project");
@@ -110,11 +111,11 @@ public sealed class SkillCatalogTests : IDisposable
         var result = _sut.Resolve(project);
 
         // Assert
-        result.Skills.Should().BeEmpty();
+        await Assert.That(result.Skills).IsEmpty();
     }
 
-    [Fact]
-    public void Refresh_ProjectScanCached_IsDropped()
+    [Test]
+    public async Task Refresh_ProjectScanCached_IsDropped()
     {
         // Arrange
         var project = Path.Combine(_folders.Root, "project");
@@ -126,11 +127,11 @@ public sealed class SkillCatalogTests : IDisposable
         _sut.Refresh();
 
         // Assert
-        _sut.Resolve(project).Skills.Should().ContainSingle();
+        await Assert.That(_sut.Resolve(project).Skills).HasSingleItem();
     }
 
-    [Fact]
-    public void Refresh_GlobalSkillAdded_IsFoundAndRaisesChanged()
+    [Test]
+    public async Task Refresh_GlobalSkillAdded_IsFoundAndRaisesChanged()
     {
         // Arrange
         var raised = 0;
@@ -141,12 +142,12 @@ public sealed class SkillCatalogTests : IDisposable
         _sut.Refresh();
 
         // Assert
-        raised.Should().Be(1);
-        _sut.Resolve(null).Skills.Should().ContainSingle();
+        await Assert.That(raised).IsEqualTo(1);
+        await Assert.That(_sut.Resolve(null).Skills).HasSingleItem();
     }
 
-    [Fact]
-    public async Task SetDisabledAsync_Disable_RemovesTheSkillFromNewSetsAndPersists()
+    [Test]
+    public async Task SetDisabledAsync_Disable_RemovesTheSkillFromNewSetsAndPersists(CancellationToken cancellationToken)
     {
         // Arrange
         _folders.Add("home/skills", "noisy", "Too chatty.");
@@ -154,50 +155,50 @@ public sealed class SkillCatalogTests : IDisposable
         _sut.Refresh();
 
         // Act
-        await _sut.SetDisabledAsync("noisy", true, TestContext.Current.CancellationToken);
+        await _sut.SetDisabledAsync("noisy", true, cancellationToken);
 
         // Assert
-        _sut.IsDisabledGlobally("noisy").Should().BeTrue();
-        _sut.For(null, null).Skills.Select(s => s.Name).Should().Equal("useful");
-        _config.Current.DisabledSkills.Should().Equal("noisy");
+        await Assert.That(_sut.IsDisabledGlobally("noisy")).IsTrue();
+        await Assert.That(_sut.For(null, null).Skills.Select(s => s.Name)).IsEquivalentTo(["useful"]);
+        await Assert.That(_config.Current.DisabledSkills).IsEquivalentTo(["noisy"]);
     }
 
-    [Fact]
-    public async Task SetDisabledAsync_EnableAgain_RemovesItFromTheList()
+    [Test]
+    public async Task SetDisabledAsync_EnableAgain_RemovesItFromTheList(CancellationToken cancellationToken)
     {
         // Arrange
-        await _sut.SetDisabledAsync("noisy", true, TestContext.Current.CancellationToken);
+        await _sut.SetDisabledAsync("noisy", true, cancellationToken);
 
         // Act
-        await _sut.SetDisabledAsync("noisy", false, TestContext.Current.CancellationToken);
+        await _sut.SetDisabledAsync("noisy", false, cancellationToken);
 
         // Assert
-        _sut.IsDisabledGlobally("noisy").Should().BeFalse();
+        await Assert.That(_sut.IsDisabledGlobally("noisy")).IsFalse();
     }
 
-    [Fact]
-    public async Task For_ChatOverrides_BeatTheGlobalChoice()
+    [Test]
+    public async Task For_ChatOverrides_BeatTheGlobalChoice(CancellationToken cancellationToken)
     {
         // Arrange
         _folders.Add("home/skills", "off-globally", "Disabled for everyone.");
         _folders.Add("home/skills", "on-globally", "Enabled for everyone.");
         _sut.Refresh();
-        await _sut.SetDisabledAsync("off-globally", true, TestContext.Current.CancellationToken);
+        await _sut.SetDisabledAsync("off-globally", true, cancellationToken);
         var overrides = new Dictionary<string, bool> { ["off-globally"] = true, ["on-globally"] = false };
 
         // Act
         var set = _sut.For(null, overrides);
 
         // Assert
-        set.Skills.Select(s => s.Name).Should().Equal("off-globally");
+        await Assert.That(set.Skills.Select(s => s.Name)).IsEquivalentTo(["off-globally"]);
     }
 
-    [Theory]
-    [InlineData(false, null, true)]
-    [InlineData(true, null, false)]
-    [InlineData(true, true, true)]
-    [InlineData(false, false, false)]
-    public void IsEnabled_GlobalStateAndOverride_Combine(bool disabledEverywhere, bool? chosen, bool expected)
+    [Test]
+    [Arguments(false, null, true)]
+    [Arguments(true, null, false)]
+    [Arguments(true, true, true)]
+    [Arguments(false, false, false)]
+    public async Task IsEnabled_GlobalStateAndOverride_Combine(bool disabledEverywhere, bool? chosen, bool expected)
     {
         // Arrange
         IReadOnlyDictionary<string, bool>? overrides = chosen is { } value ? new Dictionary<string, bool> { ["a"] = value } : null;
@@ -206,6 +207,6 @@ public sealed class SkillCatalogTests : IDisposable
         var enabled = SkillCatalog.IsEnabled("a", disabledEverywhere, overrides);
 
         // Assert
-        enabled.Should().Be(expected);
+        await Assert.That(enabled).IsEqualTo(expected);
     }
 }

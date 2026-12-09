@@ -8,7 +8,7 @@ using System.Globalization;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Shell;
 
-public sealed class BackgroundShellTests : IDisposable
+internal sealed class BackgroundShellTests : IDisposable
 {
     private static readonly TimeSpan Step = TimeSpan.FromSeconds(1);
 
@@ -37,54 +37,59 @@ public sealed class BackgroundShellTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandThatEndsRightAway_ReturnsItsOutputAndExitCode()
     {
         // Act
         var result = await RunShellAsync(new { command = "echo hello; exit 3", background = true });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().StartWith("hello").And.Contain("bg1 ended right after it started: exited with code 3");
-        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Exited);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).StartsWith("hello").And.Contains("bg1 ended right after it started: exited with code 3");
+        var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
+        await Assert.That(listed.Status).IsEqualTo(BackgroundShellStatus.Exited);
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandThatKeepsRunning_ReturnsTheIdAndTheTimeLimit()
     {
         // Act
         var result = await StartSleepAsync(timeoutSeconds: 120);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith("up").And.Contain("Started in the background as bg1").And.Contain("120 seconds").And.NotContain("own network");
-        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Running);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith("up").And.Contains("Started in the background as bg1").And.Contains("120 seconds").And.DoesNotContain("own network");
+        var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
+        await Assert.That(listed.Status).IsEqualTo(BackgroundShellStatus.Running);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithoutForwarding_WarnsThatItsPortsAreNotReachable()
     {
         // Act
         var result = await StartInFakeSandboxAsync();
 
         // Assert
-        result.Output.Should().Contain("own network").And.Contain("Unrestricted");
+        await Assert.That(result.Output).Contains("own network").And.Contains("Unrestricted");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_BackgroundCommandInTheSandboxWithForwarding_SaysItsPortsAreForwarded()
     {
         // Arrange
-        _background.Ports = new SandboxPorts(new ForwardingTools("nsenter", "socat"), _time, new LoggerFake<SandboxPorts>());
+        _background.Ports = new SandboxPorts(new ForwardingTools("nsenter", "socat"), _time, Mock.Logger<SandboxPorts>());
 
         // Act
         var result = await StartInFakeSandboxAsync();
 
         // Assert
-        result.Output.Should().Contain("forwarded to localhost").And.NotContain("own network");
+        await Assert.That(result.Output).Contains("forwarded to localhost").And.DoesNotContain("own network");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandPastItsTimeLimit_IsStoppedAndReportedAsTimedOut()
     {
         // Arrange
@@ -95,21 +100,24 @@ public sealed class BackgroundShellTests : IDisposable
         await _time.AdvanceUntilAsync(EndAsync(job), Step);
 
         // Assert
-        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.TimedOut);
-        job.Describe().Should().Contain("10-second time limit");
+        var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
+        await Assert.That(listed.Status).IsEqualTo(BackgroundShellStatus.TimedOut);
+        await Assert.That(job.Describe()).Contains("10-second time limit");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundWithTimeoutOutOfRange_Throws()
     {
         // Act
-        var act = () => RunShellAsync(new { command = "true", background = true, timeout_seconds = 100000 });
+        var act = async () => { await RunShellAsync(new { command = "true", background = true, timeout_seconds = 100000 }); };
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundWhenTheLimitIsReached_RefusesToStartAnother()
     {
         // Arrange
@@ -122,12 +130,13 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await RunShellAsync(new { command = "true", background = true });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("This command was not run").And.Contain("shell_jobs");
-        _background.GetJobs().Should().HaveCount(BackgroundShells.MaxRunning);
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("This command was not run").And.Contains("shell_jobs");
+        await Assert.That(_background.GetJobs()).Count().IsEqualTo(BackgroundShells.MaxRunning);
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Dispose_WithRunningCommand_StopsIt()
     {
         // Arrange
@@ -139,10 +148,12 @@ public sealed class BackgroundShellTests : IDisposable
         await _time.AdvanceUntilAsync(EndAsync(job), Step);
 
         // Assert
-        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
+        var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
+        await Assert.That(listed.Status).IsEqualTo(BackgroundShellStatus.Stopped);
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Start_AfterDispose_RunsNothing()
     {
         // Arrange
@@ -152,12 +163,13 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await RunShellAsync(new { command = "sleep 300", background = true });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("closing");
-        _background.GetJobs().Should().BeEmpty();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("closing");
+        await Assert.That(_background.GetJobs()).IsEmpty();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Stop_RunningCommand_RaisesChangedWhenItEnds()
     {
         // Arrange
@@ -176,12 +188,13 @@ public sealed class BackgroundShellTests : IDisposable
         await _time.AdvanceUntilAsync(ended.Task, Step);
 
         // Assert
-        stopped.Should().BeTrue();
-        _background.Stop("bg1").Should().BeFalse();
-        _background.Stop("nope").Should().BeFalse();
+        await Assert.That(stopped).IsTrue();
+        await Assert.That(_background.Stop("bg1")).IsFalse();
+        await Assert.That(_background.Stop("nope")).IsFalse();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Start_MoreThanTheKeptLimit_DropsTheOldestFinishedCommands()
     {
         // Arrange
@@ -194,12 +207,13 @@ public sealed class BackgroundShellTests : IDisposable
         var jobs = _background.GetJobs();
 
         // Assert
-        jobs.Should().HaveCount(BackgroundShells.MaxKept);
-        jobs[0].Id.Should().Be("bg4");
-        jobs[^1].Id.Should().Be("bg23");
+        await Assert.That(jobs).Count().IsEqualTo(BackgroundShells.MaxKept);
+        await Assert.That(jobs[0].Id).IsEqualTo("bg4");
+        await Assert.That(jobs[^1].Id).IsEqualTo("bg23");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsList_ShowsStatusAndCommand()
     {
         // Arrange
@@ -209,21 +223,22 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await RunJobsAsync(new { action = "list" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith("bg1  running").And.Contain("sleep 300");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith("bg1  running").And.Contains("sleep 300");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_JobsListWithNothingStarted_SaysSo()
     {
         // Act
         var result = await RunJobsAsync(new { action = "list" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("No background commands."));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("No background commands."));
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsOutputOfRunningCommand_ReturnsWhatItPrintedSoFar()
     {
         // Arrange
@@ -233,10 +248,11 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await RunJobsAsync(new { action = "output", id = "bg1" });
 
         // Assert
-        result.Output.Should().StartWith("up").And.EndWith("[bg1: running]");
+        await Assert.That(result.Output).StartsWith("up").And.EndsWith("[bg1: running]");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsOutputWithWait_ReturnsWhenTheCommandEnds()
     {
         // Arrange
@@ -247,10 +263,11 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await _time.AdvanceUntilAsync(run, Step);
 
         // Assert
-        result.Output.Should().Contain("20-second time limit");
+        await Assert.That(result.Output).Contains("20-second time limit");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsStop_StopsTheCommandAndReportsIt()
     {
         // Arrange
@@ -261,12 +278,14 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await _time.AdvanceUntilAsync(run, Step);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().StartWith("Stopped bg1.").And.EndWith("[bg1: stopped]");
-        _background.GetJobs().Should().ContainSingle().Which.Status.Should().Be(BackgroundShellStatus.Stopped);
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).StartsWith("Stopped bg1.").And.EndsWith("[bg1: stopped]");
+        var listed = await Assert.That(_background.GetJobs()).HasSingleItem();
+        await Assert.That(listed.Status).IsEqualTo(BackgroundShellStatus.Stopped);
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsStopOfEndedCommand_SaysItHadEnded()
     {
         // Arrange
@@ -276,50 +295,51 @@ public sealed class BackgroundShellTests : IDisposable
         var result = await RunJobsAsync(new { action = "stop", id = "bg1" });
 
         // Assert
-        result.IsError.Should().BeFalse();
-        result.Output.Should().Contain("had already ended");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(result.Output).Contains("had already ended");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_JobsUnknownId_ReturnsAnErrorNamingTheKnownIds()
     {
         // Act
         var result = await RunJobsAsync(new { action = "stop", id = "bg9" });
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("no background command 'bg9'").And.Contain("none");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("no background command 'bg9'").And.Contains("none");
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_JobsUnknownAction_ReturnsAnError()
     {
         // Act
         var result = await RunJobsAsync(new { action = "restart" });
 
         // Assert
-        result.IsError.Should().BeTrue();
+        await Assert.That(result.IsError).IsTrue();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsWaitOutOfRange_Throws()
     {
         // Arrange
         await RunShellAsync(new { command = "true", background = true });
 
         // Act
-        var act = () => RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 1000 });
+        var act = async () => { await RunJobsAsync(new { action = "output", id = "bg1", wait_seconds = 1000 }); };
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact]
-    public void Properties_Always_AllowStoppingWithoutApproval()
+    [Test]
+    public async Task Properties_Always_AllowStoppingWithoutApproval()
     {
         // Assert
-        _jobs.Name.Should().Be("shell_jobs");
-        _jobs.IsReadOnly.Should().BeTrue();
+        await Assert.That(_jobs.Name).IsEqualTo("shell_jobs");
+        await Assert.That(_jobs.IsReadOnly).IsTrue();
     }
 
     private static async Task EndAsync(BackgroundShell job)
@@ -331,15 +351,12 @@ public sealed class BackgroundShellTests : IDisposable
 
     private async Task<ToolResult> StartInFakeSandboxAsync()
     {
-        var sandbox = Substitute.For<IShellSandbox>();
-        var process = Substitute.For<IShellProcess>();
-        process.Output.Returns(Stream.Null);
-        process.Error.Returns(Stream.Null);
+        var sandbox = IShellSandbox.Mock();
         var never = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        process.WaitAsync(Arg.Any<CancellationToken>()).Returns(never.Task);
-        sandbox.StartAsync(Arg.Any<ShellLaunch>(), Arg.Any<CancellationToken>()).Returns(process);
-        var sut = new ShellTool(Sh, sandbox, _root.Root, _background, _time);
-        var run = sut.ExecuteAsync(TempRoot.Args(new { command = "server", background = true }), _root.Context.WithShell(ShellMode.Writable), TestContext.Current.CancellationToken);
+        using var process = new SilentShellProcess(never);
+        sandbox.StartAsync(Any<ShellLaunch>(), Any<CancellationToken>()).Returns(process);
+        var sut = new ShellTool(Sh, sandbox.Object, _root.Root, _background, _time);
+        var run = sut.ExecuteAsync(TempRoot.Args(new { command = "server", background = true }), _root.Context.WithShell(ShellMode.Writable), TestContext.Current!.Execution.CancellationToken);
         var result = await _time.AdvanceUntilAsync(run, Step);
         never.SetResult(0);
         return result;
@@ -364,11 +381,36 @@ public sealed class BackgroundShellTests : IDisposable
 
     private Task<ToolResult> RunShellAsync(object args)
     {
-        return _shell.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+        return _shell.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
     }
 
     private Task<ToolResult> RunJobsAsync(object args)
     {
-        return _jobs.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+        return _jobs.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
+    }
+
+    /// <summary>
+    /// A process that stays running until the test completes its exit task, so the background job outlives the start call.
+    /// </summary>
+    private sealed class SilentShellProcess(TaskCompletionSource<int> exit) : IShellProcess
+    {
+        public Stream Output { get; } = Stream.Null;
+
+        public Stream Error { get; } = Stream.Null;
+
+        public Task<int> WaitAsync(CancellationToken cancellationToken)
+        {
+            return exit.Task.WaitAsync(cancellationToken);
+        }
+
+        public void Kill()
+        {
+            // The test ends the process through its exit task, so killing it changes nothing here.
+        }
+
+        public void Dispose()
+        {
+            // Nothing is held open, so there is nothing to release.
+        }
     }
 }

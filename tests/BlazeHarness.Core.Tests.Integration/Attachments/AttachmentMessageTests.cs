@@ -6,7 +6,7 @@ using Microsoft.Extensions.AI;
 
 namespace BlazeHarness.Core.Tests.Integration.Attachments;
 
-public sealed class AttachmentMessageTests : IDisposable
+internal sealed class AttachmentMessageTests : IDisposable
 {
     private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
 
@@ -23,19 +23,19 @@ public sealed class AttachmentMessageTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
-    public void Build_NoAttachments_IsPlainText()
+    [Test]
+    public async Task Build_NoAttachments_IsPlainText()
     {
         // Act
         var message = AttachmentMessage.Build("hello", [], _store);
 
         // Assert
-        message.Role.Should().Be(ChatRole.User);
-        message.Text.Should().Be("hello");
-        message.Contents.Should().ContainSingle();
+        await Assert.That(message.Role).IsEqualTo(ChatRole.User);
+        await Assert.That(message.Text).IsEqualTo("hello");
+        await Assert.That(message.Contents).HasSingleItem();
     }
 
-    [Fact]
+    [Test]
     public async Task Build_InlineText_AddsAFencedBlockNamingTheFile()
     {
         // Arrange
@@ -45,10 +45,10 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.Build("look", [new SentAttachment(info, AttachmentDelivery.Inline)], _store);
 
         // Assert
-        message.Text.Should().Be("look\n\nAttached file a.cs:\n```\nint x;\n```");
+        await Assert.That(message.Text).IsEqualTo("look\n\nAttached file a.cs:\n```\nint x;\n```");
     }
 
-    [Fact]
+    [Test]
     public async Task Build_InlineTextWithBackticks_UsesALongerFence()
     {
         // Arrange
@@ -58,10 +58,11 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.Build(string.Empty, [new SentAttachment(info, AttachmentDelivery.Inline)], _store);
 
         // Assert
-        message.Text.Should().StartWith("Attached file doc.md:\n````\n```js").And.EndWith("```\n````");
+        await Assert.That(message.Text).StartsWith("Attached file doc.md:\n````\n```js");
+        await Assert.That(message.Text).EndsWith("```\n````");
     }
 
-    [Fact]
+    [Test]
     public async Task Build_OnDemandText_NamesTheFileAndTheTool()
     {
         // Arrange
@@ -71,13 +72,17 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.Build("see", [new SentAttachment(info, AttachmentDelivery.OnDemand)], _store);
 
         // Assert
-        message.Text.Should().Contain($"id {info.Id}").And.Contain("300 lines").And.Contain("read_attachment").And.StartWith("see\n\n");
+        await Assert.That(message.Text)
+            .Contains($"id {info.Id}")
+            .And.Contains("300 lines")
+            .And.Contains("read_attachment")
+            .And.StartsWith("see\n\n");
 
         // The id is random hex, so look for the line rather than the digits.
-        message.Text.Should().NotContain("\n299");
+        await Assert.That(message.Text).DoesNotContain("\n299");
     }
 
-    [Fact]
+    [Test]
     public async Task Build_Image_AddsImageContentAndANote()
     {
         // Arrange
@@ -87,14 +92,14 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.Build("what is this?", [new SentAttachment(info, AttachmentDelivery.Image)], _store);
 
         // Assert
-        message.Text.Should().Contain($"[Attached image: pic.png, id {info.Id}, path {_store.Find(info.Id)!.Path}]");
-        var image = message.Contents.OfType<DataContent>().Should().ContainSingle().Subject;
-        image.MediaType.Should().Be("image/png");
-        image.Data.ToArray().Should().Equal(PngBytes);
+        await Assert.That(message.Text).Contains($"[Attached image: pic.png, id {info.Id}, path {_store.Find(info.Id)!.Path}]");
+        var image = await Assert.That(message.Contents.OfType<DataContent>()).HasSingleItem();
+        await Assert.That(image.MediaType).IsEqualTo("image/png");
+        await Assert.That(image.Data.ToArray()).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Build_FileThatIsGone_SaysSo()
+    [Test]
+    public async Task Build_FileThatIsGone_SaysSo()
     {
         // Arrange
         var gone = new AttachmentInfo("0123abcd", "gone.txt", "text/plain", 3, 1);
@@ -103,10 +108,10 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.Build("x", [new SentAttachment(gone, AttachmentDelivery.Inline)], _store);
 
         // Assert
-        message.Text.Should().Contain("'gone.txt' is no longer available");
+        await Assert.That(message.Text).Contains("'gone.txt' is no longer available");
     }
 
-    [Fact]
+    [Test]
     public async Task OmitImages_ReplacesImageContentWithANoteAndKeepsTheRest()
     {
         // Arrange
@@ -121,23 +126,24 @@ public sealed class AttachmentMessageTests : IDisposable
         AttachmentMessage.OmitImages(messages);
 
         // Assert
-        messages[0].Text.Should().Be("sys");
-        messages[1].Contents.OfType<DataContent>().Should().BeEmpty();
-        messages[1].Text.Should().Contain("look").And.Contain("this model can't view images");
+        await Assert.That(messages[0].Text).IsEqualTo("sys");
+        await Assert.That(messages[1].Contents.OfType<DataContent>()).IsEmpty();
+        await Assert.That(messages[1].Text).Contains("look");
+        await Assert.That(messages[1].Text).Contains("this model can't view images");
     }
 
-    [Fact]
-    public void ForToolImages_NoCallHasAnImage_ReturnsNull()
+    [Test]
+    public async Task ForToolImages_NoCallHasAnImage_ReturnsNull()
     {
         // Act
         var message = AttachmentMessage.ForToolImages([("read", "c1", [])]);
 
         // Assert
-        message.Should().BeNull();
+        await Assert.That(message).IsNull();
     }
 
-    [Fact]
-    public void ForToolImages_PictureNoLongerSaved_SaysSo()
+    [Test]
+    public async Task ForToolImages_PictureNoLongerSaved_SaysSo()
     {
         // Arrange
         var call = new ToolCallEntry("c1", "browser_screenshot", "{}", "x") { Images = [new AttachmentInfo("0123abcd", "browser_screenshot.png", "image/png", 3, 0)] };
@@ -146,13 +152,13 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.ForToolImages([call], _store);
 
         // Assert
-        message!.Text.Should().Be("<tool_response>\n[Picture from browser_screenshot call c1, attachment 0123abcd is no longer available.]\n</tool_response>");
-        StepMessage.Is(message).Should().BeTrue();
-        message.Contents.OfType<DataContent>().Should().BeEmpty();
+        await Assert.That(message!.Text).IsEqualTo("<tool_response>\n[Picture from browser_screenshot call c1, attachment 0123abcd is no longer available.]\n</tool_response>");
+        await Assert.That(StepMessage.Is(message)).IsTrue();
+        await Assert.That(message.Contents.OfType<DataContent>()).IsEmpty();
     }
 
-    [Fact]
-    public void ForToolImages_PicturesPastTheCallBudget_NamesThemWithTheirIds()
+    [Test]
+    public async Task ForToolImages_PicturesPastTheCallBudget_NamesThemWithTheirIds()
     {
         // Arrange
         const long Size = 4L * 1024 * 1024;
@@ -164,13 +170,13 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.ForToolImages([("shot", "c1", pictures)]);
 
         // Assert
-        message!.Contents.OfType<DataContent>().Should().HaveCount(5);
-        message.Text.Should().Contain("[Picture 1 of 6 from shot call c1, attachment 00000000:]")
-            .And.Contain("[Picture 6 of 6 from shot call c1, attachment 00000005 was not shown, to keep the pictures of one call under 20 MB. Read it with read_attachment and the id 00000005 if you need it.]");
+        await Assert.That(message!.Contents.OfType<DataContent>()).Count().IsEqualTo(5);
+        await Assert.That(message.Text).Contains("[Picture 1 of 6 from shot call c1, attachment 00000000:]");
+        await Assert.That(message.Text).Contains("[Picture 6 of 6 from shot call c1, attachment 00000005 was not shown, to keep the pictures of one call under 20 MB. Read it with read_attachment and the id 00000005 if you need it.]");
     }
 
-    [Fact]
-    public void ForToolImages_PictureTooLargeToView_IsNamedInstead()
+    [Test]
+    public async Task ForToolImages_PictureTooLargeToView_IsNamedInstead()
     {
         // Arrange
         var info = new AttachmentInfo("0123abcd", "shot.png", "image/png", ImageFiles.MaxViewableBytes + 1, 0);
@@ -179,12 +185,13 @@ public sealed class AttachmentMessageTests : IDisposable
         var message = AttachmentMessage.ForToolImages([("shot", "c1", [new ToolImage(new DataContent(new byte[] { 1 }, "image/png"), info)])]);
 
         // Assert
-        message!.Contents.OfType<DataContent>().Should().BeEmpty();
-        message.Text.Should().Contain("[Picture from shot call c1, attachment 0123abcd was not shown:").And.Contain("larger than the 5 MB a picture can be.]");
+        await Assert.That(message!.Contents.OfType<DataContent>()).IsEmpty();
+        await Assert.That(message.Text).Contains("[Picture from shot call c1, attachment 0123abcd was not shown:");
+        await Assert.That(message.Text).Contains("larger than the 5 MB a picture can be.]");
     }
 
-    [Fact]
-    public void WithoutToolImages_PictureWithoutAnAttachment_KeepsTheLabelInANote()
+    [Test]
+    public async Task WithoutToolImages_PictureWithoutAnAttachment_KeepsTheLabelInANote()
     {
         // Arrange
         var message = AttachmentMessage.ForToolImages([("shot", "c1", [new ToolImage(new DataContent(PngBytes, "image/png"))])])!;
@@ -193,13 +200,13 @@ public sealed class AttachmentMessageTests : IDisposable
         var stripped = AttachmentMessage.WithoutToolImages(message);
 
         // Assert
-        stripped!.Contents.OfType<DataContent>().Should().BeEmpty();
-        stripped.Text.Should().Be("<tool_response>\n[Picture from shot call c1 was removed to save context.]\n</tool_response>");
-        StepMessage.Is(stripped).Should().BeTrue();
+        await Assert.That(stripped!.Contents.OfType<DataContent>()).IsEmpty();
+        await Assert.That(stripped.Text).IsEqualTo("<tool_response>\n[Picture from shot call c1 was removed to save context.]\n</tool_response>");
+        await Assert.That(StepMessage.Is(stripped)).IsTrue();
     }
 
-    [Fact]
-    public void WithoutToolImages_UserMessage_ReturnsNull()
+    [Test]
+    public async Task WithoutToolImages_UserMessage_ReturnsNull()
     {
         // Arrange
         var message = new ChatMessage(ChatRole.User, [new TextContent("look"), new DataContent(PngBytes, "image/png")]);
@@ -208,6 +215,6 @@ public sealed class AttachmentMessageTests : IDisposable
         var stripped = AttachmentMessage.WithoutToolImages(message);
 
         // Assert
-        stripped.Should().BeNull();
+        await Assert.That(stripped).IsNull();
     }
 }

@@ -6,35 +6,36 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Shell;
 
-public sealed class ShellToolRefusedFilesTests : IDisposable
+internal sealed class ShellToolRefusedFilesTests : IDisposable
 {
     private readonly TempRoot _root = new();
-    private readonly IShellSandbox _sandbox = Substitute.For<IShellSandbox>();
+    private readonly Mock<IShellSandbox> _sandbox = IShellSandbox.Mock();
     private readonly BackgroundShells _background = new(TimeProvider.System);
     private readonly ShellTool _sut;
+    private readonly Mock<IShellProcess> _process = IShellProcess.Mock();
     private ShellLaunch? _launch;
 
     public ShellToolRefusedFilesTests()
     {
-        _sandbox.StartAsync(Arg.Any<ShellLaunch>(), Arg.Any<CancellationToken>()).Returns(call =>
+        _sandbox.StartAsync(Any<ShellLaunch>(), Any<CancellationToken>()).Returns((ShellLaunch launch, CancellationToken token) =>
         {
-            _launch = call.Arg<ShellLaunch>();
-            var process = Substitute.For<IShellProcess>();
-            process.Output.Returns(Stream.Null);
-            process.Error.Returns(Stream.Null);
-            process.WaitAsync(Arg.Any<CancellationToken>()).Returns(0);
-            return Task.FromResult(process);
+            _launch = launch;
+            _process.Output.Returns(Stream.Null);
+            _process.Error.Returns(Stream.Null);
+            _process.WaitAsync(Any<CancellationToken>()).Returns(0);
+            return Task.FromResult(_process.Object);
         });
-        _sut = new ShellTool(new ShellInfo("sh", "/bin/sh", IsPowerShell: false), _sandbox, _root.Root, _background, new FakeTimeProvider());
+        _sut = new ShellTool(new ShellInfo("sh", "/bin/sh", IsPowerShell: false), _sandbox.Object, _root.Root, _background, new FakeTimeProvider());
     }
 
     public void Dispose()
     {
         _background.Dispose();
         _root.Dispose();
+        _process.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_SandboxedWithARefusingRule_StartsTheCommandWithTheRefusedFiles()
     {
         // Arrange
@@ -45,10 +46,11 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
         await RunAsync(ShellMode.Writable, RefuseEnv());
 
         // Assert
-        _launch!.DeniedPaths.Should().ContainSingle().Which.Should().Be(env);
+        var denied = await Assert.That(_launch!.DeniedPaths).HasSingleItem();
+        await Assert.That(denied).IsEqualTo(env);
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_Unconfined_StartsTheCommandWithoutLookingForRefusedFiles()
     {
         // Arrange
@@ -58,10 +60,10 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
         await RunAsync(ShellMode.Unconfined, RefuseEnv());
 
         // Assert
-        _launch!.DeniedPaths.Should().BeNull();
+        await Assert.That(_launch!.DeniedPaths).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_NoRefusingRule_StartsTheCommandWithoutLookingForRefusedFiles()
     {
         // Arrange
@@ -71,10 +73,10 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
         await RunAsync(ShellMode.Writable, RefusedPaths.None);
 
         // Assert
-        _launch!.DeniedPaths.Should().BeNull();
+        await Assert.That(_launch!.DeniedPaths).IsNull();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_TooManyRefusedFiles_ReturnsAnErrorNamingTheRuleWithoutStartingTheCommand()
     {
         // Arrange
@@ -89,9 +91,9 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
         var result = await RunAsync(ShellMode.Writable, refused);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("**/*.env");
-        _launch.Should().BeNull();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("**/*.env");
+        await Assert.That(_launch).IsNull();
     }
 
     private RefusedPaths RefuseEnv()
@@ -101,6 +103,6 @@ public sealed class ShellToolRefusedFilesTests : IDisposable
 
     private async Task<ToolResult> RunAsync(ShellMode mode, RefusedPaths refused)
     {
-        return await _sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), _root.Context.WithShell(mode).WithRefused(refused), TestContext.Current.CancellationToken);
+        return await _sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), _root.Context.WithShell(mode).WithRefused(refused), TestContext.Current!.Execution.CancellationToken);
     }
 }

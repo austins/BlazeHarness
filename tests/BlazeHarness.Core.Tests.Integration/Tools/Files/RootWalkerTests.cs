@@ -3,7 +3,7 @@ using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Files;
 
-public sealed class RootWalkerTests : IDisposable
+internal sealed class RootWalkerTests : IDisposable
 {
     private readonly TempRoot _root = new();
 
@@ -12,8 +12,8 @@ public sealed class RootWalkerTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact]
-    public void Walk_Recursive_ListsFoldersBeforeTheirContentsSortedByName()
+    [Test]
+    public async Task Walk_Recursive_ListsFoldersBeforeTheirContentsSortedByName()
     {
         // Arrange
         _root.Write("b/z.txt", "x");
@@ -24,11 +24,11 @@ public sealed class RootWalkerTests : IDisposable
         var result = Walk(_root.Root, recursive: true, respectIgnore: true);
 
         // Assert
-        result.Should().Equal("a.txt", "b", "b/a.txt", "b/z.txt");
+        await Assert.That(result).IsEquivalentTo(["a.txt", "b", "b/a.txt", "b/z.txt"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Walk_NotRecursive_ListsOnlyTheStartFolder()
+    [Test]
+    public async Task Walk_NotRecursive_ListsOnlyTheStartFolder()
     {
         // Arrange
         _root.Write("b/a.txt", "x");
@@ -38,11 +38,11 @@ public sealed class RootWalkerTests : IDisposable
         var result = Walk(_root.Root, recursive: false, respectIgnore: true);
 
         // Assert
-        result.Should().Equal("a.txt", "b");
+        await Assert.That(result).IsEquivalentTo(["a.txt", "b"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Walk_StartBelowTheRoot_AppliesTheIgnoreFilesAboveIt()
+    [Test]
+    public async Task Walk_StartBelowTheRoot_AppliesTheIgnoreFilesAboveIt()
     {
         // Arrange
         _root.Write(".gitignore", "*.log\n");
@@ -53,11 +53,11 @@ public sealed class RootWalkerTests : IDisposable
         var result = Walk(Path.Combine(_root.Root, "src"), recursive: true, respectIgnore: true);
 
         // Assert
-        result.Should().Equal("src/app.cs");
+        await Assert.That(result).IsEquivalentTo(["src/app.cs"]);
     }
 
-    [Fact]
-    public void Walk_IgnoreFilesNotRespected_ListsIgnoredEntriesButNotGit()
+    [Test]
+    public async Task Walk_IgnoreFilesNotRespected_ListsIgnoredEntriesButNotGit()
     {
         // Arrange
         _root.Write(".gitignore", "*.log\n");
@@ -68,11 +68,11 @@ public sealed class RootWalkerTests : IDisposable
         var result = Walk(_root.Root, recursive: true, respectIgnore: false);
 
         // Assert
-        result.Should().Equal(".gitignore", "app.log");
+        await Assert.That(result).IsEquivalentTo([".gitignore", "app.log"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Walk_NestedIgnoreFile_AppliesOnlyInsideItsFolder()
+    [Test]
+    public async Task Walk_NestedIgnoreFile_AppliesOnlyInsideItsFolder()
     {
         // Arrange
         _root.Write("a/.gitignore", "gen.cs\n");
@@ -83,26 +83,27 @@ public sealed class RootWalkerTests : IDisposable
         var result = Walk(_root.Root, recursive: true, respectIgnore: true);
 
         // Assert
-        result.Should().Equal("a", "a/.gitignore", "b", "b/gen.cs");
+        await Assert.That(result).IsEquivalentTo(["a", "a/.gitignore", "b", "b/gen.cs"], CollectionOrdering.Matching);
     }
 
-    [Fact(Skip = SymlinkSupport.Reason, SkipUnless = nameof(SymlinkSupport.CanCreate), SkipType = typeof(SymlinkSupport))]
-    public void Walk_LinkedFolder_IsListedButNotEntered()
+    [Test]
+    [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
+    public async Task Walk_LinkedFolder_IsListedButNotEntered(CancellationToken cancellationToken)
     {
         // Arrange
         _root.Write("real/inner.txt", "x");
         Directory.CreateSymbolicLink(Path.Combine(_root.Root, "link"), Path.Combine(_root.Root, "real"));
 
         // Act
-        var entries = RootWalker.Walk(_root.Context, _root.Root, recursive: true, respectIgnore: true, TestContext.Current.CancellationToken).ToList();
+        var entries = RootWalker.Walk(_root.Context, _root.Root, recursive: true, respectIgnore: true, cancellationToken).ToList();
 
         // Assert
-        entries.Select(e => e.RelativePath).Should().Equal("link", "real", "real/inner.txt");
-        entries[0].IsLink.Should().BeTrue();
+        await Assert.That(entries.Select(e => e.RelativePath)).IsEquivalentTo(["link", "real", "real/inner.txt"], CollectionOrdering.Matching);
+        await Assert.That(entries[0].IsLink).IsTrue();
     }
 
     private List<string> Walk(string start, bool recursive, bool respectIgnore)
     {
-        return [.. RootWalker.Walk(_root.Context, start, recursive, respectIgnore, TestContext.Current.CancellationToken).Select(e => e.RelativePath)];
+        return [.. RootWalker.Walk(_root.Context, start, recursive, respectIgnore, TestContext.Current!.Execution.CancellationToken).Select(e => e.RelativePath)];
     }
 }

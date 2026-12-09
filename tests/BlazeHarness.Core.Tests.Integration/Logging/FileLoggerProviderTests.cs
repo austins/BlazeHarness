@@ -5,7 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Integration.Logging;
 
-public sealed class FileLoggerProviderTests : IDisposable
+internal sealed class FileLoggerProviderTests : IDisposable
 {
     private readonly TempFolder _temp = new("bh-log-");
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 3, 10, 8, 30, 15, 123, TimeSpan.Zero));
@@ -17,7 +17,7 @@ public sealed class FileLoggerProviderTests : IDisposable
         _temp.Dispose();
     }
 
-    [Fact]
+    [Test]
     public async Task Log_Warning_WritesALineInTodaysFileAndCreatesTheFolder()
     {
         // Arrange
@@ -29,11 +29,11 @@ public sealed class FileLoggerProviderTests : IDisposable
 
         // Assert
         var text = await ReadLogAsync("blazeharness-20260310.log");
-        text.Should().Be("2026-03-10T08:30:15.123Z WRN Some.Category Could not read config.json.\n");
-        new FileInfo(Path.Combine(Logs, "blazeharness-20260310.log")).ShouldBeOwnerOnly();
+        await Assert.That(text).IsEqualTo("2026-03-10T08:30:15.123Z WRN Some.Category Could not read config.json.\n");
+        await new FileInfo(Path.Combine(Logs, "blazeharness-20260310.log")).ShouldBeOwnerOnly();
     }
 
-    [Fact]
+    [Test]
     public async Task Log_Exception_WritesItsTypeButNotItsMessage()
     {
         // Arrange
@@ -45,10 +45,11 @@ public sealed class FileLoggerProviderTests : IDisposable
 
         // Assert
         var text = await ReadLogAsync("blazeharness-20260310.log");
-        text.Should().StartWith("2026-03-10T08:30:15.123Z ERR C Failed\nSystem.InvalidOperationException\n").And.NotContain("secret prompt text");
+        await Assert.That(text).StartsWith("2026-03-10T08:30:15.123Z ERR C Failed\nSystem.InvalidOperationException\n");
+        await Assert.That(text).DoesNotContain("secret prompt text");
     }
 
-    [Fact]
+    [Test]
     public async Task Log_MessageWithNewLines_StaysOnOneLine()
     {
         // Arrange
@@ -60,10 +61,10 @@ public sealed class FileLoggerProviderTests : IDisposable
 
         // Assert
         var text = await ReadLogAsync("blazeharness-20260310.log");
-        text.Should().EndWith("INF C one two\n");
+        await Assert.That(text).EndsWith("INF C one two\n");
     }
 
-    [Fact]
+    [Test]
     public async Task Log_NextDay_StartsANewFile()
     {
         // Arrange
@@ -76,32 +77,34 @@ public sealed class FileLoggerProviderTests : IDisposable
         Write(logger, LogLevel.Information, "tomorrow");
 
         // Assert
-        Directory.GetFiles(Logs).Select(Path.GetFileName).Order(StringComparer.Ordinal)
-            .Should().Equal("blazeharness-20260310.log", "blazeharness-20260311.log");
-        (await ReadLogAsync("blazeharness-20260311.log")).Should().Contain("tomorrow").And.NotContain("today");
-        new FileInfo(Path.Combine(Logs, "blazeharness-20260311.log")).ShouldBeOwnerOnly();
+        await Assert.That(Directory.GetFiles(Logs).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["blazeharness-20260310.log", "blazeharness-20260311.log"], CollectionOrdering.Matching);
+        var tomorrow = await ReadLogAsync("blazeharness-20260311.log");
+        await Assert.That(tomorrow).Contains("tomorrow");
+        await Assert.That(tomorrow).DoesNotContain("today");
+        await new FileInfo(Path.Combine(Logs, "blazeharness-20260311.log")).ShouldBeOwnerOnly();
     }
 
-    [Fact]
-    public void Log_FirstEntryOfADay_DeletesFilesPastTheRetentionOnly()
+    [Test]
+    public async Task Log_FirstEntryOfADay_DeletesFilesPastTheRetentionOnly(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateDirectory(Logs);
-        File.WriteAllText(Path.Combine(Logs, "blazeharness-20260303.log"), "old");
-        File.WriteAllText(Path.Combine(Logs, "blazeharness-20260304.log"), "kept");
-        File.WriteAllText(Path.Combine(Logs, "other.log"), "not ours");
+        await File.WriteAllTextAsync(Path.Combine(Logs, "blazeharness-20260303.log"), "old", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(Logs, "blazeharness-20260304.log"), "kept", cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(Logs, "other.log"), "not ours", cancellationToken);
         using var sut = new FileLoggerProvider(Logs, _time);
 
         // Act
         Write(sut.CreateLogger("C"), LogLevel.Information, "now");
 
         // Assert
-        Directory.GetFiles(Logs).Select(Path.GetFileName).Order(StringComparer.Ordinal)
-            .Should().Equal("blazeharness-20260304.log", "blazeharness-20260310.log", "other.log");
+        await Assert.That(Directory.GetFiles(Logs).Select(f => Path.GetFileName(f)).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["blazeharness-20260304.log", "blazeharness-20260310.log", "other.log"], CollectionOrdering.Matching);
     }
 
-    [Fact]
-    public void Log_FileAtTheSizeCap_IsNotGrown()
+    [Test]
+    public async Task Log_FileAtTheSizeCap_IsNotGrown()
     {
         // Arrange
         Directory.CreateDirectory(Logs);
@@ -117,10 +120,10 @@ public sealed class FileLoggerProviderTests : IDisposable
         Write(sut.CreateLogger("C"), LogLevel.Error, "more");
 
         // Assert
-        new FileInfo(path).Length.Should().Be(FileLoggerProvider.MaxFileBytes);
+        await Assert.That(new FileInfo(path).Length).IsEqualTo(FileLoggerProvider.MaxFileBytes);
     }
 
-    [Fact]
+    [Test]
     public async Task Log_ExceptionWithStatusCode_WritesTheStatusAndInnerType()
     {
         // Arrange
@@ -132,10 +135,11 @@ public sealed class FileLoggerProviderTests : IDisposable
 
         // Assert
         var text = await ReadLogAsync("blazeharness-20260310.log");
-        text.Should().Contain("System.Net.Http.HttpRequestException (HTTP 429)").And.NotContain("echoed body");
+        await Assert.That(text).Contains("System.Net.Http.HttpRequestException (HTTP 429)");
+        await Assert.That(text).DoesNotContain("echoed body");
     }
 
-    [Fact]
+    [Test]
     public async Task Log_EntryFillsTheFile_WritesOneFullMarkerAndDropsTheRest()
     {
         // Arrange
@@ -149,23 +153,24 @@ public sealed class FileLoggerProviderTests : IDisposable
 
         // Assert
         var text = await ReadLogAsync("blazeharness-20260310.log");
-        text.Should().NotContain("dropped one").And.NotContain("dropped two");
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(line => line.Contains("Log file is full", StringComparison.Ordinal)).Should().Be(1);
+        await Assert.That(text).DoesNotContain("dropped one");
+        await Assert.That(text).DoesNotContain("dropped two");
+        await Assert.That(text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Count(line => line.Contains("Log file is full", StringComparison.Ordinal))).IsEqualTo(1);
     }
 
-    [Fact]
-    public void Log_FolderCannotBeCreated_DoesNotThrow()
+    [Test]
+    public async Task Log_FolderCannotBeCreated_DoesNotThrow(CancellationToken cancellationToken)
     {
         // Arrange
         Directory.CreateDirectory(Path.GetDirectoryName(Logs)!);
-        File.WriteAllText(Logs, "a file where the folder should be");
+        await File.WriteAllTextAsync(Logs, "a file where the folder should be", cancellationToken);
         using var sut = new FileLoggerProvider(Logs, _time);
 
         // Act
         var act = () => Write(sut.CreateLogger("C"), LogLevel.Error, "lost");
 
         // Assert
-        act.Should().NotThrow();
+        await Assert.That(act).ThrowsNothing();
     }
 
     private static void Write(ILogger logger, LogLevel level, string message, Exception? exception = null)
@@ -177,6 +182,6 @@ public sealed class FileLoggerProviderTests : IDisposable
     {
         await using var stream = new FileStream(Path.Combine(Logs, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
         using var reader = new StreamReader(stream);
-        return await reader.ReadToEndAsync(TestContext.Current.CancellationToken);
+        return await reader.ReadToEndAsync(TestContext.Current!.Execution.CancellationToken);
     }
 }

@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace BlazeHarness.Core.Tests.Integration.Tools.Shell;
 
-public sealed class ShellToolTests : IDisposable
+internal sealed class ShellToolTests : IDisposable
 {
     private readonly TempRoot _root = new();
     private readonly FakeTimeProvider _time = new();
@@ -33,27 +33,30 @@ public sealed class ShellToolTests : IDisposable
         _root.Dispose();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_SuccessfulCommand_ReturnsOutputAndExitCode()
     {
         // Act
         var result = await RunAsync(new { command = "echo hello" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("hello\n[exit code 0]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("hello\n[exit code 0]"));
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_FailingCommand_ReturnsAnErrorWithTheExitCode()
     {
         // Act
         var result = await RunAsync(new { command = "echo oops >&2; exit 3" });
 
         // Assert
-        result.Should().Be(ToolResult.Error("oops\n[exit code 3]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Error("oops\n[exit code 3]"));
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_Command_RunsInTheWorkingFolder()
     {
         // Arrange
@@ -63,20 +66,22 @@ public sealed class ShellToolTests : IDisposable
         var result = await RunAsync(new { command = "pwd; ls" });
 
         // Assert
-        result.Output.Should().Contain(_root.Root).And.Contain("marker.txt");
+        await Assert.That(result.Output).Contains(_root.Root).And.Contains("marker.txt");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_CommandThatReadsInput_SeesEndOfInputInsteadOfWaiting()
     {
         // Act
         var result = await RunAsync(new { command = "cat; echo done" });
 
         // Assert
-        result.Should().Be(ToolResult.Ok("done\n[exit code 0]"));
+        await Assert.That(result).IsEqualTo(ToolResult.Ok("done\n[exit code 0]"));
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_LongRunningCommand_StopsAtTheTimeoutAndKeepsOutputSoFar()
     {
         // Arrange
@@ -88,11 +93,12 @@ public sealed class ShellToolTests : IDisposable
         var result = await _time.AdvanceUntilAsync(run, TimeSpan.FromSeconds(1));
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().StartWith("started").And.Contain("ran longer than 1 seconds");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).StartsWith("started").And.Contains("ran longer than 1 seconds");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_Cancelled_KillsTheWholeProcessTree()
     {
         // Arrange
@@ -101,49 +107,52 @@ public sealed class ShellToolTests : IDisposable
 
         // Act
         // The clock never advances, so the grace period for output can't end: the call only returns when the child that holds the output pipe is gone.
-        var act = () => RunUntilCancelledAsync(command, ready);
+        var act = async () => { await RunUntilCancelledAsync(command, ready); };
 
         // Assert
-        await act.Should().ThrowAsync<OperationCanceledException>();
+        await Assert.That(act).Throws<OperationCanceledException>();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_HugeOutput_KeepsTheStartAndTheEnd()
     {
         // Act
         var result = await RunAsync(new { command = "seq 1 100000" });
 
         // Assert
-        result.Output.Length.Should().BeLessThan(ToolSet.MaxOutputCharacters);
-        result.Output.Should().StartWith("1\n2\n").And.Contain("characters left out").And.EndWith("100000\n[exit code 0]");
+        await Assert.That(result.Output.Length).IsLessThan(ToolSet.MaxOutputCharacters);
+        await Assert.That(result.Output).StartsWith("1\n2\n").And.Contains("characters left out").And.EndsWith("100000\n[exit code 0]");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_TimeoutOutOfRange_Throws()
     {
         // Act
-        var act = () => RunAsync(new { command = "true", timeout_seconds = 100000 });
+        var act = async () => { await RunAsync(new { command = "true", timeout_seconds = 100000 }); };
 
         // Assert
-        await act.Should().ThrowAsync<ToolArgumentException>();
+        await Assert.That(act).Throws<ToolArgumentException>();
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
-    public async Task ExecuteAsync_ShellThatCannotStart_ReturnsAnError()
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
+    public async Task ExecuteAsync_ShellThatCannotStart_ReturnsAnError(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new ShellTool(new ShellInfo("bash", Path.Combine(_root.Root, "missing-shell"), IsPowerShell: false), new NoShellSandbox("none"), _root.Root, _background, _time);
 
         // Act
-        var result = await sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), Context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(TempRoot.Args(new { command = "true" }), Context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().StartWith("Could not start bash");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).StartsWith("Could not start bash");
     }
 
-    [Fact]
-    public void Summarize_MultiLineCommand_ShowsTheFirstLine()
+    [Test]
+    public async Task Summarize_MultiLineCommand_ShowsTheFirstLine()
     {
         // Arrange
         using var document = JsonDocument.Parse("""{"command":"cd src\nmake"}""");
@@ -152,33 +161,34 @@ public sealed class ShellToolTests : IDisposable
         var summary = _sut.Summarize(document.RootElement);
 
         // Assert
-        summary.Should().Be("cd src …");
+        await Assert.That(summary).IsEqualTo("cd src …");
     }
 
-    [Fact]
-    public void Properties_Always_RequireApprovalAndNameTheShell()
+    [Test]
+    public async Task Properties_Always_RequireApprovalAndNameTheShell()
     {
         // Assert
-        _sut.IsReadOnly.Should().BeFalse();
-        _sut.Name.Should().Be("shell");
-        _sut.Description.Should().Contain(Sh.Name);
+        await Assert.That(_sut.IsReadOnly).IsFalse();
+        await Assert.That(_sut.Name).IsEqualTo("shell");
+        await Assert.That(_sut.Description).Contains(Sh.Name);
         using var schema = JsonDocument.Parse(_sut.InputSchema);
-        schema.RootElement.GetProperty("required")[0].GetString().Should().Be("command");
+        await Assert.That(schema.RootElement.GetProperty("required")[0].GetString()).IsEqualTo("command");
     }
 
-    [Fact(Skip = "These tests use POSIX shell syntax.", SkipWhen = nameof(IsWindows))]
-    public async Task ExecuteAsync_ContextWithLineReceiver_ReportsEachLineAsItIsPrinted()
+    [Test]
+    [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
+    public async Task ExecuteAsync_ContextWithLineReceiver_ReportsEachLineAsItIsPrinted(CancellationToken cancellationToken)
     {
         // Arrange
         ConcurrentQueue<string> seen = new();
         var context = Context.WithOutputLine(seen.Enqueue);
 
         // Act
-        var result = await _sut.ExecuteAsync(TempRoot.Args(new { command = "echo one; echo two" }), context, TestContext.Current.CancellationToken);
+        var result = await _sut.ExecuteAsync(TempRoot.Args(new { command = "echo one; echo two" }), context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeFalse();
-        seen.Should().Equal("one", "two");
+        await Assert.That(result.IsError).IsFalse();
+        await Assert.That(seen).IsEquivalentTo(["one", "two"], CollectionOrdering.Matching);
     }
 
     private static async Task WaitForFileAsync(string path)
@@ -192,7 +202,7 @@ public sealed class ShellToolTests : IDisposable
 
     private async Task<ToolResult> RunUntilCancelledAsync(string command, string readyFile)
     {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current!.Execution.CancellationToken);
         var run = _sut.ExecuteAsync(TempRoot.Args(new { command }), Context, cts.Token);
         await WaitForFileAsync(readyFile);
         await cts.CancelAsync();
@@ -201,6 +211,6 @@ public sealed class ShellToolTests : IDisposable
 
     private Task<ToolResult> RunAsync(object args)
     {
-        return _sut.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(TempRoot.Args(args), Context, TestContext.Current!.Execution.CancellationToken);
     }
 }

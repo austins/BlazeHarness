@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 
 namespace BlazeHarness.Web.Tests.Unit.Scripts;
 
-public sealed class ChatScriptsTests
+internal sealed class ChatScriptsTests
 {
     private readonly RecordingJsRuntime _js = new();
     private readonly ChatScripts _sut;
@@ -13,7 +13,7 @@ public sealed class ChatScriptsTests
         _sut = new ChatScripts(_js);
     }
 
-    [Fact]
+    [Test]
     public async Task CopyTextAsync_ScriptSucceeds_ReturnsTrue()
     {
         // Arrange
@@ -23,11 +23,13 @@ public sealed class ChatScriptsTests
         var copied = await _sut.CopyTextAsync("hello");
 
         // Assert
-        copied.Should().BeTrue();
-        _js.Calls.Should().ContainSingle().Which.Should().BeEquivalentTo(("bhChat.copyText", new object?[] { "hello" }));
+        await Assert.That(copied).IsTrue();
+        var call = await Assert.That(_js.Calls).HasSingleItem();
+        await Assert.That(call.Identifier).IsEqualTo("bhChat.copyText");
+        await Assert.That(call.Args).IsEquivalentTo(new object?[] { "hello" }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task CopyTextAsync_CircuitIsGone_ReturnsFalse()
     {
         // Arrange
@@ -37,10 +39,10 @@ public sealed class ChatScriptsTests
         var copied = await _sut.CopyTextAsync("hello");
 
         // Assert
-        copied.Should().BeFalse();
+        await Assert.That(copied).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task HighlightAsync_EntryId_PassesItAsText()
     {
         // Arrange
@@ -50,10 +52,11 @@ public sealed class ChatScriptsTests
         await _sut.HighlightAsync(default, "query", id);
 
         // Assert
-        _js.Calls.Should().ContainSingle().Which.Args.Should().EndWith(["query", id.ToString()]);
+        var call = await Assert.That(_js.Calls).HasSingleItem();
+        await Assert.That(call.Args.TakeLast(2)).IsEquivalentTo(new object?[] { "query", id.ToString() }, CollectionOrdering.Matching);
     }
 
-    [Fact]
+    [Test]
     public async Task ClearHighlightAsync_CallIsCanceled_DoesNotThrow()
     {
         // Arrange
@@ -63,6 +66,6 @@ public sealed class ChatScriptsTests
         var act = async () => await _sut.ClearHighlightAsync();
 
         // Assert
-        await act.Should().NotThrowAsync();
+        await Assert.That(act).ThrowsNothing();
     }
 }

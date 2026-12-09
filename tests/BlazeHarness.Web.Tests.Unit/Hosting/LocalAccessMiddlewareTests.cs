@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Http;
 
 namespace BlazeHarness.Web.Tests.Unit.Hosting;
 
-public sealed class LocalAccessMiddlewareTests
+internal sealed class LocalAccessMiddlewareTests
 {
     private const int Port = 5555;
 
@@ -21,7 +21,7 @@ public sealed class LocalAccessMiddlewareTests
             new AccessPolicy(AllowAnyHost: false));
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_ValidHost_CallsNext()
     {
         // Arrange
@@ -31,11 +31,11 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        _nextCalled.Should().BeTrue();
-        context.Response.StatusCode.Should().Be(200);
+        await Assert.That(_nextCalled).IsTrue();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(200);
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_ValidRequest_SetsSecurityHeaders()
     {
         // Arrange
@@ -46,19 +46,20 @@ public sealed class LocalAccessMiddlewareTests
 
         // Assert
         var headers = context.Response.Headers;
-        headers.ContentSecurityPolicy.ToString().Should().Be(LocalAccessMiddleware.PageContentSecurityPolicy).And.Contain("frame-ancestors 'none'");
-        headers.XContentTypeOptions.ToString().Should().Be("nosniff");
-        headers.XFrameOptions.ToString().Should().Be("DENY");
-        headers["Referrer-Policy"].ToString().Should().Be("no-referrer");
+        await Assert.That(headers.ContentSecurityPolicy.ToString()).IsEqualTo(LocalAccessMiddleware.PageContentSecurityPolicy);
+        await Assert.That(headers.ContentSecurityPolicy.ToString()).Contains("frame-ancestors 'none'");
+        await Assert.That(headers.XContentTypeOptions.ToString()).IsEqualTo("nosniff");
+        await Assert.That(headers.XFrameOptions.ToString()).IsEqualTo("DENY");
+        await Assert.That(headers["Referrer-Policy"].ToString()).IsEqualTo("no-referrer");
     }
 
-    [Theory]
-    [InlineData("evil.com")]
-    [InlineData("127.0.0.1:9999")]
-    [InlineData("localhost")]
-    [InlineData("127.0.0.1.evil.com:5555")]
-    [InlineData("192.168.1.20:5555")]
-    [InlineData("[::1]:5555")]
+    [Test]
+    [Arguments("evil.com")]
+    [Arguments("127.0.0.1:9999")]
+    [Arguments("localhost")]
+    [Arguments("127.0.0.1.evil.com:5555")]
+    [Arguments("192.168.1.20:5555")]
+    [Arguments("[::1]:5555")]
     public async Task InvokeAsync_UnexpectedHost_Returns403(string host)
     {
         // Arrange
@@ -68,15 +69,17 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
-        _nextCalled.Should().BeFalse();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
+        await Assert.That(_nextCalled).IsFalse();
     }
 
-    [Theory]
-    [InlineData("http://evil.com")]
-    [InlineData("null")]
-    [InlineData("https://127.0.0.1:5555")]
-    [InlineData("http://127.0.0.1:5556")]
+    [Test]
+#pragma warning disable S5332 // The middleware under test must handle plain http origins.
+    [Arguments("http://evil.com")]
+#pragma warning restore S5332
+    [Arguments("null")]
+    [Arguments("https://127.0.0.1:5555")]
+    [Arguments("http://127.0.0.1:5556")]
     public async Task InvokeAsync_ForeignOrigin_Returns403(string origin)
     {
         // Arrange
@@ -86,11 +89,11 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
-        _nextCalled.Should().BeFalse();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
+        await Assert.That(_nextCalled).IsFalse();
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_SameOrigin_CallsNext()
     {
         // Arrange
@@ -100,10 +103,10 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        _nextCalled.Should().BeTrue();
+        await Assert.That(_nextCalled).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_SignalRNegotiateWithoutOrigin_Returns403()
     {
         // Arrange
@@ -113,10 +116,10 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_BlazorInitializersGetWithoutOrigin_CallsNext()
     {
         // Arrange
@@ -126,13 +129,13 @@ public sealed class LocalAccessMiddlewareTests
         await _sut.InvokeAsync(context);
 
         // Assert
-        _nextCalled.Should().BeTrue();
+        await Assert.That(_nextCalled).IsTrue();
     }
 
-    [Theory]
-    [InlineData("192.168.1.20:5555")]
-    [InlineData("[fe80::1]:5555")]
-    [InlineData("localhost:5555")]
+    [Test]
+    [Arguments("192.168.1.20:5555")]
+    [Arguments("[fe80::1]:5555")]
+    [Arguments("localhost:5555")]
     public async Task InvokeAsync_IpHostWhenAllInterfaces_CallsNext(string host)
     {
         // Arrange
@@ -143,17 +146,17 @@ public sealed class LocalAccessMiddlewareTests
         await sut.InvokeAsync(context);
 
         // Assert
-        _nextCalled.Should().BeTrue();
+        await Assert.That(_nextCalled).IsTrue();
     }
 
-    [Theory]
-    [InlineData("evil.com:5555")]
-    [InlineData("other:5555")]
-    [InlineData("mypc.evil.com:5555")]
-    [InlineData("mypc.lan.evil.com:5555")]
-    [InlineData("evil.lan:5555")]
-    [InlineData("192.168.1.20:9999")]
-    [InlineData("192.168.1.20")]
+    [Test]
+    [Arguments("evil.com:5555")]
+    [Arguments("other:5555")]
+    [Arguments("mypc.evil.com:5555")]
+    [Arguments("mypc.lan.evil.com:5555")]
+    [Arguments("evil.lan:5555")]
+    [Arguments("192.168.1.20:9999")]
+    [Arguments("192.168.1.20")]
     public async Task InvokeAsync_DomainOrWrongPortWhenAllInterfaces_Returns403(string host)
     {
         // Arrange
@@ -164,16 +167,16 @@ public sealed class LocalAccessMiddlewareTests
         await sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
-        _nextCalled.Should().BeFalse();
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
+        await Assert.That(_nextCalled).IsFalse();
     }
 
-    [Theory]
-    [InlineData("mypc:5555")]
-    [InlineData("MyPC:5555")]
-    [InlineData("mypc.lan:5555")]
-    [InlineData("mypc.local:5555")]
-    [InlineData("mypc.home.arpa:5555")]
+    [Test]
+    [Arguments("mypc:5555")]
+    [Arguments("MyPC:5555")]
+    [Arguments("mypc.lan:5555")]
+    [Arguments("mypc.local:5555")]
+    [Arguments("mypc.home.arpa:5555")]
     public async Task InvokeAsync_MachineNameWhenAllInterfaces_CallsNext(string host)
     {
         // Arrange
@@ -184,10 +187,10 @@ public sealed class LocalAccessMiddlewareTests
         await sut.InvokeAsync(context);
 
         // Assert
-        _nextCalled.Should().BeTrue();
+        await Assert.That(_nextCalled).IsTrue();
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_MachineNameWhenLoopbackOnly_Returns403()
     {
         // Arrange
@@ -198,21 +201,23 @@ public sealed class LocalAccessMiddlewareTests
         await sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
     }
 
-    [Fact]
+    [Test]
     public async Task InvokeAsync_OriginDiffersFromHostWhenAllInterfaces_Returns403()
     {
         // Arrange
         var sut = CreateAllInterfaces();
+#pragma warning disable S5332 // The middleware under test must handle plain http origins.
         var context = CreateContext("192.168.1.20:5555", origin: "http://192.168.1.21:5555");
+#pragma warning restore S5332
 
         // Act
         await sut.InvokeAsync(context);
 
         // Assert
-        context.Response.StatusCode.Should().Be(403);
+        await Assert.That(context.Response.StatusCode).IsEqualTo(403);
     }
 
     private static DefaultHttpContext CreateContext(

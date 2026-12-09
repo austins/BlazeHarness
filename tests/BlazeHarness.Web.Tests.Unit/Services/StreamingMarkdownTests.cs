@@ -2,32 +2,32 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class StreamingMarkdownTests
+internal sealed class StreamingMarkdownTests
 {
     private const string Document = "# Title\n\nFirst paragraph with **bold**.\n\n```csharp\nvar a = 1;\n\nvar b = 2;\n```\n\n- one\n- two\n\nLast paragraph.";
 
     private readonly MarkdownRenderer _renderer = new();
 
-    [Fact]
-    public void Render_TextArrivingInChunks_MatchesParsingTheWholeText()
+    [Test]
+    public async Task Render_TextArrivingInChunks_MatchesParsingTheWholeText()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
-        var text = string.Empty;
+        var text = new System.Text.StringBuilder();
 
         // Act
         foreach (var chunk in Document.Chunk(7))
         {
-            text += new string(chunk);
-            sut.Render(text);
+            text.Append(chunk);
+            sut.Render(text.ToString());
         }
 
         // Assert
-        (sut.Settled + sut.Tail).Should().Be(_renderer.ToHtml(Document));
+        await Assert.That(sut.Settled + sut.Tail).IsEqualTo(_renderer.ToHtml(Document));
     }
 
-    [Fact]
-    public void Render_BlankLineInsideCodeFence_DoesNotSplitTheBlock()
+    [Test]
+    public async Task Render_BlankLineInsideCodeFence_DoesNotSplitTheBlock()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -37,12 +37,13 @@ public sealed class StreamingMarkdownTests
         var html = sut.Settled + sut.Tail;
 
         // Assert
-        html.Should().Contain("line one").And.Contain("line two");
-        html.Split("<pre>").Length.Should().Be(2);
+        await Assert.That(html).Contains("line one");
+        await Assert.That(html).Contains("line two");
+        await Assert.That(html.Split("<pre>").Length).IsEqualTo(2);
     }
 
-    [Fact]
-    public void Render_TextThatShrinks_StartsOver()
+    [Test]
+    public async Task Render_TextThatShrinks_StartsOver()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -52,11 +53,11 @@ public sealed class StreamingMarkdownTests
         sut.Render("fresh");
 
         // Assert
-        (sut.Settled + sut.Tail).Should().Be(_renderer.ToHtml("fresh"));
+        await Assert.That(sut.Settled + sut.Tail).IsEqualTo(_renderer.ToHtml("fresh"));
     }
 
-    [Fact]
-    public void Render_BlankLineAfterWhichTextContinues_KeepsSettledHtmlStable()
+    [Test]
+    public async Task Render_BlankLineAfterWhichTextContinues_KeepsSettledHtmlStable()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -67,12 +68,13 @@ public sealed class StreamingMarkdownTests
         sut.Render("first\n\nsecond word");
 
         // Assert
-        sut.Settled.Should().BeSameAs(settled).And.Contain("first");
-        sut.Tail.Should().Contain("second word");
+        await Assert.That(sut.Settled).IsSameReferenceAs(settled);
+        await Assert.That(sut.Settled).Contains("first");
+        await Assert.That(sut.Tail).Contains("second word");
     }
 
-    [Fact]
-    public void Render_FenceOfOtherKindInsideFence_DoesNotEndTheBlock()
+    [Test]
+    public async Task Render_FenceOfOtherKindInsideFence_DoesNotEndTheBlock()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -81,12 +83,12 @@ public sealed class StreamingMarkdownTests
         sut.Render("```\n~~~\n\nstill code\n");
 
         // Assert
-        sut.Settled.Should().BeEmpty();
-        sut.Tail.Should().Contain("still code");
+        await Assert.That(sut.Settled).IsEmpty();
+        await Assert.That(sut.Tail).Contains("still code");
     }
 
-    [Fact]
-    public void Render_ShorterFenceInsideLongerFence_DoesNotEndTheBlock()
+    [Test]
+    public async Task Render_ShorterFenceInsideLongerFence_DoesNotEndTheBlock()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -95,11 +97,11 @@ public sealed class StreamingMarkdownTests
         sut.Render("````\n```\n\nstill code\n");
 
         // Assert
-        sut.Settled.Should().BeEmpty();
+        await Assert.That(sut.Settled).IsEmpty();
     }
 
-    [Fact]
-    public void Render_ClosedFence_AllowsSettlingAfterIt()
+    [Test]
+    public async Task Render_ClosedFence_AllowsSettlingAfterIt()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -108,12 +110,12 @@ public sealed class StreamingMarkdownTests
         sut.Render("~~~\ncode\n~~~\n\nafter");
 
         // Assert
-        sut.Settled.Should().Contain("code");
-        sut.Tail.Should().Contain("after");
+        await Assert.That(sut.Settled).Contains("code");
+        await Assert.That(sut.Tail).Contains("after");
     }
 
-    [Fact]
-    public void Render_InlineTripleBackticksWithMoreBackticksOnSameLine_DoesNotOpenCodeFence()
+    [Test]
+    public async Task Render_InlineTripleBackticksWithMoreBackticksOnSameLine_DoesNotOpenCodeFence()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -123,12 +125,12 @@ public sealed class StreamingMarkdownTests
         sut.Render(Markdown);
 
         // Assert
-        sut.Settled.Should().Contain("<code>inline</code> text");
-        (sut.Settled + sut.Tail).Should().Be(_renderer.ToHtml(Markdown));
+        await Assert.That(sut.Settled).Contains("<code>inline</code> text");
+        await Assert.That(sut.Settled + sut.Tail).IsEqualTo(_renderer.ToHtml(Markdown));
     }
 
-    [Fact]
-    public void Render_IndentedBackticksAndThreeSpaceFences_FollowCommonMarkFenceRules()
+    [Test]
+    public async Task Render_IndentedBackticksAndThreeSpaceFences_FollowCommonMarkFenceRules()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -138,13 +140,13 @@ public sealed class StreamingMarkdownTests
         sut.Render(Markdown);
 
         // Assert
-        sut.Settled.Should().Contain("still inside");
-        sut.Tail.Should().Contain("outside");
-        (sut.Settled + sut.Tail).Should().Be(_renderer.ToHtml(Markdown));
+        await Assert.That(sut.Settled).Contains("still inside");
+        await Assert.That(sut.Tail).Contains("outside");
+        await Assert.That(sut.Settled + sut.Tail).IsEqualTo(_renderer.ToHtml(Markdown));
     }
 
-    [Fact]
-    public void Render_FenceIndentedUnderAListItem_StaysOneBlockAcrossItsBlankLine()
+    [Test]
+    public async Task Render_FenceIndentedUnderAListItem_StaysOneBlockAcrossItsBlankLine()
     {
         // Arrange
         var sut = new StreamingMarkdown(_renderer);
@@ -154,8 +156,9 @@ public sealed class StreamingMarkdownTests
         sut.Render(Markdown);
 
         // Assert
-        sut.Settled.Should().Contain("one").And.Contain("two");
-        sut.Tail.Should().Contain("after");
-        (sut.Settled + sut.Tail).Should().Be(_renderer.ToHtml(Markdown));
+        await Assert.That(sut.Settled).Contains("one");
+        await Assert.That(sut.Settled).Contains("two");
+        await Assert.That(sut.Tail).Contains("after");
+        await Assert.That(sut.Settled + sut.Tail).IsEqualTo(_renderer.ToHtml(Markdown));
     }
 }

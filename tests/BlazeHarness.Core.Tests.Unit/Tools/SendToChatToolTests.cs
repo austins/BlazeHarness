@@ -2,7 +2,7 @@ using BlazeHarness.Core.Tools;
 
 namespace BlazeHarness.Core.Tests.Unit.Tools;
 
-public sealed class SendToChatToolTests
+internal sealed class SendToChatToolTests
 {
     private readonly ToolContext _context = new(Path.GetTempPath());
     private readonly List<(string Chat, string? Folder, string Message)> _resolved = [];
@@ -24,33 +24,35 @@ public sealed class SendToChatToolTests
             });
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_ValidArguments_ResolvesAndDelivers()
     {
         // Act
         var result = await RunAsync("""{"chat":"Story 2","message":"go","folder":"none"}""");
 
         // Assert
-        result.IsError.Should().BeFalse();
-        _resolved.Should().ContainSingle().Which.Should().Be(("Story 2", "none", "go"));
-        _delivered.Should().ContainSingle().Which.Message.Should().Be("go");
+        await Assert.That(result.IsError).IsFalse();
+        var resolved = await Assert.That(_resolved).HasSingleItem();
+        await Assert.That(resolved).IsEqualTo(("Story 2", "none", "go"));
+        var delivered = await Assert.That(_delivered).HasSingleItem();
+        await Assert.That(delivered.Message).IsEqualTo("go");
     }
 
-    [Theory]
-    [InlineData("""{"chat":"","message":"go"}""")]
-    [InlineData("""{"chat":"abc","message":"  "}""")]
-    [InlineData("""{"message":"go"}""")]
+    [Test]
+    [Arguments("""{"chat":"","message":"go"}""")]
+    [Arguments("""{"chat":"abc","message":"  "}""")]
+    [Arguments("""{"message":"go"}""")]
     public async Task ExecuteAsync_MissingArguments_ReturnsAnErrorAndDeliversNothing(string json)
     {
         // Act
         var result = await RunAsync(json);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        _delivered.Should().BeEmpty();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(_delivered).IsEmpty();
     }
 
-    [Fact]
+    [Test]
     public async Task ExecuteAsync_MessageOverTheLimit_ReturnsAnError()
     {
         // Arrange
@@ -60,27 +62,27 @@ public sealed class SendToChatToolTests
         var result = await RunAsync($$"""{"chat":"abc","message":"{{message}}"}""");
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Contain("shorten");
-        _delivered.Should().BeEmpty();
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).Contains("shorten");
+        await Assert.That(_delivered).IsEmpty();
     }
 
-    [Fact]
-    public async Task ExecuteAsync_UnresolvedChat_ReturnsTheResolverError()
+    [Test]
+    public async Task ExecuteAsync_UnresolvedChat_ReturnsTheResolverError(CancellationToken cancellationToken)
     {
         // Arrange
         var sut = new SendToChatTool((_, _, _) => new SendToChatResolution(null, "No such chat."), (_, _) => throw new InvalidOperationException());
 
         // Act
-        var result = await sut.ExecuteAsync(ToolArguments.Parse("""{"chat":"x","message":"go"}"""), _context, TestContext.Current.CancellationToken);
+        var result = await sut.ExecuteAsync(ToolArguments.Parse("""{"chat":"x","message":"go"}"""), _context, cancellationToken);
 
         // Assert
-        result.IsError.Should().BeTrue();
-        result.Output.Should().Be("No such chat.");
+        await Assert.That(result.IsError).IsTrue();
+        await Assert.That(result.Output).IsEqualTo("No such chat.");
     }
 
-    [Fact]
-    public void Reason_NewChat_NamesTheFolderAndLeavesTheMessageToTheArguments()
+    [Test]
+    public async Task Reason_NewChat_NamesTheFolderAndLeavesTheMessageToTheArguments()
     {
         // Arrange
         var plan = new SendToChatPlan(null, null, "/work", SameScope: true, "line one\nline two");
@@ -89,12 +91,15 @@ public sealed class SendToChatToolTests
         var reason = plan.Reason;
 
         // Assert
-        plan.Creates.Should().BeTrue();
-        reason.Should().Contain("a new chat").And.Contain("/work").And.NotContain("line one");
+        await Assert.That(plan.Creates).IsTrue();
+        await Assert.That(reason)
+            .Contains("a new chat")
+            .And.Contains("/work")
+            .And.DoesNotContain("line one");
     }
 
     private Task<ToolResult> RunAsync(string json)
     {
-        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current.CancellationToken);
+        return _sut.ExecuteAsync(ToolArguments.Parse(json), _context, TestContext.Current!.Execution.CancellationToken);
     }
 }

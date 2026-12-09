@@ -4,10 +4,10 @@ using System.Text.Json;
 
 namespace BlazeHarness.Web.Tests.Unit.Settings;
 
-public sealed class SamplingEditModelTests
+internal sealed class SamplingEditModelTests
 {
-    [Fact]
-    public void ToConfig_NothingSet_ReturnsNull()
+    [Test]
+    public async Task ToConfig_NothingSet_ReturnsNull()
     {
         // Arrange
         var sut = new SamplingEditModel();
@@ -16,12 +16,12 @@ public sealed class SamplingEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        sut.IsEmpty.Should().BeTrue();
-        result.Should().BeNull();
+        await Assert.That(sut.IsEmpty).IsTrue();
+        await Assert.That(result).IsNull();
     }
 
-    [Fact]
-    public void ToConfig_RoundTrip_PreservesValuesAndExtras()
+    [Test]
+    public async Task ToConfig_RoundTrip_PreservesValuesAndExtras()
     {
         // Arrange
         var original = new SamplingParams
@@ -35,15 +35,15 @@ public sealed class SamplingEditModelTests
         var result = SamplingEditModel.FromConfig(original).ToConfig();
 
         // Assert
-        result.Should().NotBeNull();
-        result.Temperature.Should().Be(0.6);
-        result.TopK.Should().Be(20);
-        result.TopP.Should().BeNull();
-        result.Extra!["mirostat"].GetRawText().Should().Be("2");
+        await Assert.That(result).IsNotNull();
+        await Assert.That(result!.Temperature).IsEqualTo(0.6);
+        await Assert.That(result.TopK).IsEqualTo(20);
+        await Assert.That(result.TopP).IsNull();
+        await Assert.That(result.Extra!["mirostat"].GetRawText()).IsEqualTo("2");
     }
 
-    [Fact]
-    public void Set_Null_UnsetsValue()
+    [Test]
+    public async Task Set_Null_UnsetsValue()
     {
         // Arrange
         var sut = new SamplingEditModel();
@@ -53,12 +53,12 @@ public sealed class SamplingEditModelTests
         sut.Set("temperature", null);
 
         // Assert
-        sut.Get("temperature").Should().BeNull();
-        sut.IsEmpty.Should().BeTrue();
+        await Assert.That(sut.Get("temperature")).IsNull();
+        await Assert.That(sut.IsEmpty).IsTrue();
     }
 
-    [Fact]
-    public void ToConfig_ExtraWithPlainText_SendsAsString()
+    [Test]
+    public async Task ToConfig_ExtraWithPlainText_SendsAsString()
     {
         // Arrange
         var sut = new SamplingEditModel();
@@ -68,11 +68,11 @@ public sealed class SamplingEditModelTests
         var result = sut.ToConfig();
 
         // Assert
-        result!.Extra!["grammar"].ValueKind.Should().Be(JsonValueKind.String);
+        await Assert.That(result!.Extra!["grammar"].ValueKind).IsEqualTo(JsonValueKind.String);
     }
 
-    [Fact]
-    public void Set_Null_ClearsTheValue()
+    [Test]
+    public async Task Set_Null_ClearsTheValue()
     {
         // Arrange
         var sut = new SamplingEditModel();
@@ -83,7 +83,7 @@ public sealed class SamplingEditModelTests
         sut.Set("topP", null);
 
         // Assert
-        sut.Get("topP").Should().BeNull();
-        sut.Get("temperature").Should().Be(0.5);
+        await Assert.That(sut.Get("topP")).IsNull();
+        await Assert.That(sut.Get("temperature")).IsEqualTo(0.5);
     }
 }

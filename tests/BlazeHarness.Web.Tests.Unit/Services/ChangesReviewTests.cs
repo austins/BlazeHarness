@@ -4,12 +4,12 @@ using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Services;
 
-public sealed class ChangesReviewTests
+internal sealed class ChangesReviewTests
 {
     private readonly ChangesReview _sut = new();
 
-    [Fact]
-    public void IsViewed_FileChangedSinceMarked_ReturnsFalse()
+    [Test]
+    public async Task IsViewed_FileChangedSinceMarked_ReturnsFalse()
     {
         // Arrange
         _sut.SetViewed(File("a.cs", "1"), viewed: true);
@@ -19,12 +19,12 @@ public sealed class ChangesReviewTests
         var changed = _sut.IsViewed(File("a.cs", "2"));
 
         // Assert
-        unchanged.Should().BeTrue();
-        changed.Should().BeFalse();
+        await Assert.That(unchanged).IsTrue();
+        await Assert.That(changed).IsFalse();
     }
 
-    [Fact]
-    public void SetViewed_False_ClearsTheMark()
+    [Test]
+    public async Task SetViewed_False_ClearsTheMark()
     {
         // Arrange
         var file = File("a.cs", "1");
@@ -34,21 +34,21 @@ public sealed class ChangesReviewTests
         _sut.SetViewed(file, viewed: false);
 
         // Assert
-        _sut.IsViewed(file).Should().BeFalse();
+        await Assert.That(_sut.IsViewed(file)).IsFalse();
     }
 
-    [Fact]
-    public void IsUpdated_FileNeverShown_ReturnsFalse()
+    [Test]
+    public async Task IsUpdated_FileNeverShown_ReturnsFalse()
     {
         // Act
         var updated = _sut.IsUpdated(File("a.cs", "1"));
 
         // Assert
-        updated.Should().BeFalse();
+        await Assert.That(updated).IsFalse();
     }
 
-    [Fact]
-    public void IsUpdated_FileChangedAfterItWasShown_ReturnsTrueUntilShownAgain()
+    [Test]
+    public async Task IsUpdated_FileChangedAfterItWasShown_ReturnsTrueUntilShownAgain()
     {
         // Arrange
         _sut.Look(File("a.cs", "1"));
@@ -60,13 +60,13 @@ public sealed class ChangesReviewTests
         var seen = _sut.IsUpdated(File("a.cs", "2"));
 
         // Assert
-        before.Should().BeFalse();
-        after.Should().BeTrue();
-        seen.Should().BeFalse();
+        await Assert.That(before).IsFalse();
+        await Assert.That(after).IsTrue();
+        await Assert.That(seen).IsFalse();
     }
 
-    [Fact]
-    public void ContextLines_WholeFile_AsksForTheWholeFile()
+    [Test]
+    public async Task ContextLines_WholeFile_AsksForTheWholeFile()
     {
         // Arrange
         _sut.Context += ChangesReview.ContextStep;
@@ -78,25 +78,25 @@ public sealed class ChangesReviewTests
         _sut.ResetContext();
 
         // Assert
-        expanded.Should().Be(ChangesReview.DefaultContext + ChangesReview.ContextStep);
-        whole.Should().Be(GitChangesReader.WholeFileContext);
-        _sut.ContextLines.Should().Be(ChangesReview.DefaultContext);
+        await Assert.That(expanded).IsEqualTo(ChangesReview.DefaultContext + ChangesReview.ContextStep);
+        await Assert.That(whole).IsEqualTo(GitChangesReader.WholeFileContext);
+        await Assert.That(_sut.ContextLines).IsEqualTo(ChangesReview.DefaultContext);
     }
 
-    [Fact]
-    public void Look_NewChanges_MarksTheFileViewedUntilItChanges()
+    [Test]
+    public async Task Look_NewChanges_MarksTheFileViewedUntilItChanges()
     {
         // Act
         _sut.Look(File("a.cs", "1"));
 
         // Assert
-        _sut.IsViewed(File("a.cs", "1")).Should().BeTrue();
-        _sut.IsViewed(File("a.cs", "2")).Should().BeFalse();
-        _sut.IsUpdated(File("a.cs", "2")).Should().BeTrue();
+        await Assert.That(_sut.IsViewed(File("a.cs", "1"))).IsTrue();
+        await Assert.That(_sut.IsViewed(File("a.cs", "2"))).IsFalse();
+        await Assert.That(_sut.IsUpdated(File("a.cs", "2"))).IsTrue();
     }
 
-    [Fact]
-    public void SetViewed_FalseAfterLook_ClearsTheMark()
+    [Test]
+    public async Task SetViewed_FalseAfterLook_ClearsTheMark()
     {
         // Arrange
         var file = File("a.cs", "1");
@@ -106,11 +106,11 @@ public sealed class ChangesReviewTests
         _sut.SetViewed(file, viewed: false);
 
         // Assert
-        _sut.IsViewed(file).Should().BeFalse();
+        await Assert.That(_sut.IsViewed(file)).IsFalse();
     }
 
-    [Fact]
-    public void CanShowMore_BlockAtTheStartWithShortTrailingContext_ReturnsFalse()
+    [Test]
+    public async Task CanShowMore_BlockAtTheStartWithShortTrailingContext_ReturnsFalse()
     {
         // Arrange
         var hunk = Hunk(firstLine: 1, leading: 0, trailing: 2);
@@ -119,11 +119,11 @@ public sealed class ChangesReviewTests
         var more = ChangesReview.CanShowMore(hunk, ChangesReview.DefaultContext);
 
         // Assert
-        more.Should().BeFalse();
+        await Assert.That(more).IsFalse();
     }
 
-    [Fact]
-    public void CanShowMore_FullLeadingContextMidFile_ReturnsTrue()
+    [Test]
+    public async Task CanShowMore_FullLeadingContextMidFile_ReturnsTrue()
     {
         // Arrange
         var hunk = Hunk(firstLine: 10, leading: 3, trailing: 1);
@@ -132,11 +132,11 @@ public sealed class ChangesReviewTests
         var more = ChangesReview.CanShowMore(hunk, ChangesReview.DefaultContext);
 
         // Assert
-        more.Should().BeTrue();
+        await Assert.That(more).IsTrue();
     }
 
-    [Fact]
-    public void CanShowMore_FullTrailingContext_ReturnsTrue()
+    [Test]
+    public async Task CanShowMore_FullTrailingContext_ReturnsTrue()
     {
         // Arrange
         var hunk = Hunk(firstLine: 1, leading: 0, trailing: 3);
@@ -145,11 +145,11 @@ public sealed class ChangesReviewTests
         var more = ChangesReview.CanShowMore(hunk, ChangesReview.DefaultContext);
 
         // Assert
-        more.Should().BeTrue();
+        await Assert.That(more).IsTrue();
     }
 
-    [Fact]
-    public void CanShowMore_TruncatedDiff_ReturnsFalse()
+    [Test]
+    public async Task CanShowMore_TruncatedDiff_ReturnsFalse()
     {
         // Arrange
         var diff = new GitFileDiff("a.cs", IsBinary: false, IsTruncated: true, [Hunk(firstLine: 10, leading: 3, trailing: 3)]);
@@ -158,11 +158,11 @@ public sealed class ChangesReviewTests
         var more = ChangesReview.CanShowMore(diff, ChangesReview.DefaultContext);
 
         // Assert
-        more.Should().BeFalse();
+        await Assert.That(more).IsFalse();
     }
 
-    [Fact]
-    public void GetTrackedPaths_IncludesSelectedViewedAndLookedPaths()
+    [Test]
+    public async Task GetTrackedPaths_IncludesSelectedViewedAndLookedPaths()
     {
         // Arrange
         _sut.SelectedPath = "selected.cs";
@@ -173,7 +173,7 @@ public sealed class ChangesReviewTests
         var paths = _sut.GetTrackedPaths();
 
         // Assert
-        paths.Should().BeEquivalentTo("selected.cs", "viewed.cs", "looked.cs");
+        await Assert.That(paths).IsEquivalentTo(["selected.cs", "viewed.cs", "looked.cs"]);
     }
 
     private static GitChangedFile File(string path, string stamp)
