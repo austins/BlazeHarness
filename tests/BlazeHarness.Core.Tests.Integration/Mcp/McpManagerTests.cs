@@ -302,7 +302,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
         // Assert
         await Assert.That(status!.State).IsEqualTo(McpServerState.Connected);
         string[] expected = ["two"];
-        await Assert.That(status.Tools.Select(t => t.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(status.Tools.Select(t => t.Name)).IsEquivalentTo(expected);
         first.DisposeAsync().WasCalled(Times.Once);
     }
 
@@ -365,7 +365,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
 
         // Assert
         string[] expected = ["alpha"];
-        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
     }
 
     [Test]
@@ -381,7 +381,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
 
         // Assert
         string[] expected = ["alpha"];
-        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
     }
 
     [Test]
@@ -402,7 +402,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
         string[] expected = ["alpha"];
         string[] names = ["alpha", "beta"];
         alpha.DisposeAsync().WasNeverCalled();
-        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(_permissions.TrustedMcpServers).IsEquivalentTo(expected);
         await Assert.That(_sut.Statuses().Select(s => s.Config.Name)).IsEquivalentTo(names, CollectionOrdering.Matching);
     }
 
@@ -421,7 +421,7 @@ internal sealed class McpManagerTests : IAsyncDisposable
         // Assert
         alpha.DisposeAsync().WasCalled(Times.Once);
         string[] expected = ["beta"];
-        await Assert.That(_sut.Statuses().Select(s => s.Config.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(_sut.Statuses().Select(s => s.Config.Name)).IsEquivalentTo(expected);
     }
 
     [Test]

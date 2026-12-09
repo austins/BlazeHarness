@@ -172,7 +172,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_ProjectLinkLeavingTheFolder_IsSkipped()
     {
@@ -187,13 +186,12 @@ internal sealed class SkillScannerTests : IDisposable
         var scan = SkillScanner.Scan(Path.Combine(project, ".agents", "skills"), SkillSource.Project, project);
 
         // Assert
-        await Assert.That(scan.Skills.Select(s => s.Name)).IsEquivalentTo(["honest"], CollectionOrdering.Matching);
+        await Assert.That(scan.Skills.Select(s => s.Name)).IsEquivalentTo(["honest"]);
         await Assert.That(scan.Problems).HasSingleItem();
         await Assert.That(scan.Problems.Single()).Contains("links outside");
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_LinkInsideTheProject_IsKept()
     {
@@ -212,7 +210,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_LinkTargetThroughAProjectAlias_IsKept()
     {
@@ -235,7 +232,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_LinkTargetThroughAnEscapingProjectAlias_IsSkipped()
     {
@@ -257,7 +253,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_LinkWithoutABoundary_IsFollowed()
     {
@@ -276,7 +271,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_ProjectSkillsFolderIsALinkOutside_IsSkipped()
     {
@@ -296,7 +290,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Scan_ProjectAgentsFolderIsALinkOutside_IsSkipped()
     {
@@ -316,7 +309,6 @@ internal sealed class SkillScannerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
     public async Task Scan_SkillFileIsANamedPipe_IsSkippedWithoutReadingIt(CancellationToken cancellationToken)
     {

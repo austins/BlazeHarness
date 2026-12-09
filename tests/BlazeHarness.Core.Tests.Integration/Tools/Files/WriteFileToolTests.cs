@@ -96,7 +96,6 @@ internal sealed class WriteFileToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Unix file modes only.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
     public async Task ExecuteAsync_ExistingExecutable_KeepsItsPermissions()

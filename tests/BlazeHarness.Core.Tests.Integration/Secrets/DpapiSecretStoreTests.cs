@@ -28,7 +28,6 @@ internal sealed class DpapiSecretStoreTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("DPAPI exists only on Windows.", nameof(IsNotWindows))]
     public async Task SetAsync_Value_IsEncryptedOnDiskAndRoundTrips(CancellationToken cancellationToken)
     {

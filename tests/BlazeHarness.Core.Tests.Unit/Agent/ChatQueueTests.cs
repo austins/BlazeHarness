@@ -208,9 +208,9 @@ internal sealed class ChatQueueTests
 
         // Assert
         await Assert.That(client.Requests).Count().IsEqualTo(1);
-        await Assert.That(sut.GetQueued().Select(m => (m.Text, m.Mode))).IsEquivalentTo(new[] { ("keep me", QueueMode.Steer) }, CollectionOrdering.Matching);
+        await Assert.That(sut.GetQueued().Select(m => (m.Text, m.Mode))).IsEquivalentTo(new[] { ("keep me", QueueMode.Steer) });
         await Assert.That(sut.Entries).DoesNotContain(e => e.Origin == UserMessageOrigin.Steer);
-        await Assert.That(sut.TakeQueued().Select(m => m.Text)).IsEquivalentTo(["keep me"], CollectionOrdering.Matching);
+        await Assert.That(sut.TakeQueued().Select(m => m.Text)).IsEquivalentTo(["keep me"]);
         await Assert.That(sut.GetQueued()).IsEmpty();
     }
 
@@ -259,7 +259,7 @@ internal sealed class ChatQueueTests
 
         // Assert
         await Assert.That(removed).IsFalse();
-        await Assert.That(queued.Select(m => m.Text)).IsEquivalentTo(["one"], CollectionOrdering.Matching);
+        await Assert.That(queued.Select(m => m.Text)).IsEquivalentTo(["one"]);
     }
 
     [Test]

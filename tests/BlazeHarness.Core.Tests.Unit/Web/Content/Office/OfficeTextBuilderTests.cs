@@ -53,7 +53,7 @@ internal sealed class OfficeTextBuilderTests
 
         // Assert
         await Assert.That(_sut.ToString()).IsEqualTo(expected);
-        await Assert.That(_sut.Headings).IsEquivalentTo(new[] { expected }, CollectionOrdering.Matching);
+        await Assert.That(_sut.Headings).IsEquivalentTo(new[] { expected });
     }
 
     [Test]

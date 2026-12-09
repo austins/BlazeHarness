@@ -141,7 +141,7 @@ internal sealed class ChatRunnerCompactionTests
         var events = await ChatRunnerCollector.CollectAsync(client, Conversation(10), stop.Token, context: context);
 
         // Assert
-        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Cancelled) }, CollectionOrdering.Matching);
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Cancelled) });
         await Assert.That(client.Requests).IsEmpty();
     }
 

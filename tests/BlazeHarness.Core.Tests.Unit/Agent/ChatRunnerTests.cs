@@ -114,7 +114,7 @@ internal sealed class ChatRunnerTests
         var events = await ChatRunnerCollector.CollectAsync(client, history, cancellationToken);
 
         // Assert
-        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Completed) }, CollectionOrdering.Matching);
+        await Assert.That(events).IsEquivalentTo(new AgentEvent[] { new Done(StopReason.Completed) });
         await Assert.That(history).HasSingleItem();
     }
 

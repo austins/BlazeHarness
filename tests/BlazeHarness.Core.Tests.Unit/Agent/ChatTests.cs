@@ -2,7 +2,6 @@ using BlazeHarness.Core.Agent;
 using BlazeHarness.Core.Folders;
 using BlazeHarness.Core.Providers;
 using BlazeHarness.Core.Tools;
-using BlazeHarness.Tests.Shared;
 using BlazeHarness.Tests.Shared.Agent;
 using Microsoft.Extensions.AI;
 
@@ -139,7 +138,7 @@ internal sealed class ChatTests
         await Assert.That(sut.Entries[1].Status).IsEqualTo(EntryStatus.Done);
         await Assert.That(sut.Entries[1].Label).IsEqualTo("P2 · smart · high");
         await Assert.That(sut.GetHistory().Select(m => m.Text)).IsEquivalentTo(["hi", "full answer"], CollectionOrdering.Matching);
-        await Assert.That(client.Requests[1].Select(m => m.Text)).IsEquivalentTo(["hi"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests[1].Select(m => m.Text)).IsEquivalentTo(["hi"]);
         await Assert.That(targets).IsEquivalentTo(["fast", "smart"], CollectionOrdering.Matching);
     }
 
@@ -213,7 +212,7 @@ internal sealed class ChatTests
         await sut.SendAsync("hi", Fast);
 
         // Assert
-        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User }, CollectionOrdering.Matching);
+        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User });
     }
 
     [Test]
@@ -272,7 +271,7 @@ internal sealed class ChatTests
 
         // Assert
         await Assert.That(sut.Entries.Select(e => e.Text)).IsEquivalentTo(["a2", "fresh"], CollectionOrdering.Matching);
-        await Assert.That(client.Requests[2].Select(m => m.Text)).IsEquivalentTo(["a2"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests[2].Select(m => m.Text)).IsEquivalentTo(["a2"]);
     }
 
     [Test]

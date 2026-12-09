@@ -57,7 +57,7 @@ internal sealed class ListFilesToolTests : IDisposable
         var result = await RunAsync(new { path = "src", pattern = "inner/*.ts" });
 
         // Assert
-        await Assert.That(Lines(result)).IsEquivalentTo(["src/inner/b.ts"], CollectionOrdering.Matching);
+        await Assert.That(Lines(result)).IsEquivalentTo(["src/inner/b.ts"]);
     }
 
     [Test]
@@ -104,7 +104,7 @@ internal sealed class ListFilesToolTests : IDisposable
         var result = await RunAsync(new { recursive = true, include_ignored = true });
 
         // Assert
-        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"], CollectionOrdering.Matching);
+        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"]);
     }
 
     [Test]
@@ -119,7 +119,7 @@ internal sealed class ListFilesToolTests : IDisposable
         var result = await _sut.ExecuteAsync(TempRoot.Args(new { recursive = true, include_ignored = true }), context, cancellationToken);
 
         // Assert
-        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"], CollectionOrdering.Matching);
+        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"]);
     }
 
     [Test]
@@ -134,7 +134,7 @@ internal sealed class ListFilesToolTests : IDisposable
         var result = await _sut.ExecuteAsync(TempRoot.Args(new { include_ignored = true }), context, cancellationToken);
 
         // Assert
-        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"], CollectionOrdering.Matching);
+        await Assert.That(Lines(result)).IsEquivalentTo(["a.txt"]);
     }
 
     [Test]
@@ -155,7 +155,6 @@ internal sealed class ListFilesToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_SymlinkedFolder_IsListedButNotEntered()
     {

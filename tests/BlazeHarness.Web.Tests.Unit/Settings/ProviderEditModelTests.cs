@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The URLs are sample endpoints; nothing connects to them.
 using BlazeHarness.Core.Providers;
 using BlazeHarness.Web.Settings;
 
@@ -69,7 +68,9 @@ internal sealed class ProviderEditModelTests
     public async Task ToConfig_BlankAndDuplicateHeaders_DropsBlankAndKeepsLast()
     {
         // Arrange
+#pragma warning disable S5332 // The URLs are sample endpoints; nothing connects to them.
         var sut = new ProviderEditModel { Id = "p", DisplayName = "P", BaseUrl = "http://x/v1" };
+#pragma warning restore S5332
         sut.Headers.Add(new HeaderRow { Name = " ", Value = "ignored" });
         sut.Headers.Add(new HeaderRow { Name = "X-A", Value = "1" });
         sut.Headers.Add(new HeaderRow { Name = "x-a", Value = "2" });
@@ -90,7 +91,9 @@ internal sealed class ProviderEditModelTests
         {
             Id = "p",
             DisplayName = "P",
+#pragma warning disable S5332 // The URLs are sample endpoints; nothing connects to them.
             BaseUrl = "http://x/v1",
+#pragma warning restore S5332
             ThinkingMode = ThinkingSendMode.ReasoningEffort,
             ThinkingField = "left.over",
         };

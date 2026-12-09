@@ -24,7 +24,7 @@ internal sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "img1"), "shots/live1.png")], CollectionOrdering.Matching);
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "img1"), "shots/live1.png")]);
     }
 
     [Test]
@@ -41,7 +41,7 @@ internal sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "shot1"), "browser_screenshot.png")], CollectionOrdering.Matching);
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.AddressOf("chat1", "shot1"), "browser_screenshot.png")]);
     }
 
     [Test]
@@ -57,6 +57,6 @@ internal sealed class ToolCallViewTests
         var images = ToolCallView.FindImages("chat1", call);
 
         // Assert
-        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.FileAddressOf("chat1", "out/pic.png"), "out/pic.png")], CollectionOrdering.Matching);
+        await Assert.That(images).IsEquivalentTo([(AttachmentEndpoints.FileAddressOf("chat1", "out/pic.png"), "out/pic.png")]);
     }
 }

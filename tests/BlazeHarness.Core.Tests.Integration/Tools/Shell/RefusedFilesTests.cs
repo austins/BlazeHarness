@@ -133,7 +133,6 @@ internal sealed class RefusedFilesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryFind_FolderLink_IsNotFollowed(CancellationToken cancellationToken)
     {

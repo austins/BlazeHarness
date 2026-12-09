@@ -20,11 +20,12 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     [Arguments(true)]
     [Arguments(false)]
-    public async Task RunAsync_LinkRetargetedDuringApproval_DoesNotReadEitherTarget(bool protectTarget, CancellationToken cancellationToken)
+    public async Task RunAsync_LinkRetargetedDuringApproval_DoesNotReadEitherTarget(
+        bool protectTarget,
+        CancellationToken cancellationToken)
     {
         // Arrange
         var root = _temp.CreateDirectory("work");
@@ -39,20 +40,31 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
             Sensitive = () => protectTarget ? new SensitivePaths([replacement]) : SensitivePaths.None,
         };
         var approver = IToolApprover.Mock();
-        approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).Returns((ApprovalRequest _, CancellationToken _) =>
-        {
-            File.Delete(link);
-            File.CreateSymbolicLink(link, replacement);
-            return Task.FromResult(ApprovalChoice.AllowForChat);
-        });
-        using var client = new ScriptedChatClient([ScriptedChatClient.Call("call", "read_file", """{"path":"link.txt"}""")])
-            .Enqueue([ScriptedChatClient.Text("done")]);
+        approver
+            .RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>())
+            .Returns((_, _) =>
+            {
+                File.Delete(link);
+                File.CreateSymbolicLink(link, replacement);
+                return Task.FromResult(ApprovalChoice.AllowForChat);
+            });
+        using var client =
+            new ScriptedChatClient([ScriptedChatClient.Call("call", "read_file", """{"path":"link.txt"}""")]).Enqueue(
+                [ScriptedChatClient.Text("done")]);
         var tools = new ToolSet([new ReadFileTool()], new ToolContext(root), TimeProvider.System);
         List<ChatMessage> history = [new(ChatRole.User, "Read the file.")];
         List<AgentEvent> events = [];
 
         // Act
-        await foreach (var item in ChatRunner.RunAsync(client, history, new ChatOptions(), TimeProvider.System, tools, approver.Object, permissions, cancellationToken: cancellationToken))
+        await foreach (var item in ChatRunner.RunAsync(
+                           client,
+                           history,
+                           new ChatOptions(),
+                           TimeProvider.System,
+                           tools,
+                           approver.Object,
+                           permissions,
+                           cancellationToken: cancellationToken))
         {
             events.Add(item);
         }
@@ -62,11 +74,16 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
         await Assert.That(result.Status).IsEqualTo(ToolCallStatus.Denied);
         await Assert.That(result.Output).DoesNotContain("private content");
         await Assert.That(result.Output).DoesNotContain("original content");
-        await Assert.That(permissions.Evaluate(new ReadFileTool(), """{"path":"../original.txt"}""", new ToolContext(root)).Verdict).IsEqualTo(PermissionVerdict.Ask);
+        await Assert
+            .That(
+                permissions.Evaluate(new ReadFileTool(), """{"path":"../original.txt"}""", new ToolContext(root))
+                    .Verdict)
+            .IsEqualTo(PermissionVerdict.Ask);
     }
 
     [Test]
-    public async Task RunAsync_WriteFileNeedingApproval_PreviewsTheChangeBeforeAsking(CancellationToken cancellationToken)
+    public async Task RunAsync_WriteFileNeedingApproval_PreviewsTheChangeBeforeAsking(
+        CancellationToken cancellationToken)
     {
         // Arrange
         var root = _temp.CreateDirectory("work");
@@ -79,16 +96,20 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
 
         // Assert
         var preview = await Assert.That(events.OfType<ToolChangePreview>()).HasSingleItem();
-        await Assert.That(preview.Lines).IsEquivalentTo(
-            new[]
-            {
-                new DiffLine(DiffKind.Same, "keep"),
-                new DiffLine(DiffKind.Removed, "old"),
-                new DiffLine(DiffKind.Added, "new"),
-            },
-            CollectionOrdering.Matching);
+        await Assert
+            .That(preview.Lines)
+            .IsEquivalentTo(
+                new[]
+                {
+                    new DiffLine(DiffKind.Same, "keep"),
+                    new DiffLine(DiffKind.Removed, "old"),
+                    new DiffLine(DiffKind.Added, "new"),
+                },
+                CollectionOrdering.Matching);
         await Assert.That(events.IndexOf(preview)).IsLessThan(events.FindIndex(e => e is ToolAwaitingApproval));
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(root, "notes.txt"), cancellationToken)).IsEqualTo("keep\nold");
+        await Assert
+            .That(await File.ReadAllTextAsync(Path.Combine(root, "notes.txt"), cancellationToken))
+            .IsEqualTo("keep\nold");
     }
 
     [Test]
@@ -109,14 +130,27 @@ internal sealed class ChatRunnerApprovalTests : IDisposable
         await Assert.That(events.OfType<ToolChangePreview>()).IsEmpty();
     }
 
-    private static async Task<List<AgentEvent>> RunWriteAsync(string root, PermissionEngine permissions, IToolApprover approver)
+    private static async Task<List<AgentEvent>> RunWriteAsync(
+        string root,
+        PermissionEngine permissions,
+        IToolApprover approver)
     {
-        using var client = new ScriptedChatClient([ScriptedChatClient.Call("call", "write_file", """{"path":"notes.txt","content":"keep\nnew"}""")])
-            .Enqueue([ScriptedChatClient.Text("done")]);
+        using var client =
+            new ScriptedChatClient(
+                    [ScriptedChatClient.Call("call", "write_file", """{"path":"notes.txt","content":"keep\nnew"}""")])
+                .Enqueue([ScriptedChatClient.Text("done")]);
         var tools = new ToolSet([new WriteFileTool()], new ToolContext(root), TimeProvider.System);
         List<ChatMessage> history = [new(ChatRole.User, "Edit the file.")];
         List<AgentEvent> events = [];
-        await foreach (var item in ChatRunner.RunAsync(client, history, new ChatOptions(), TimeProvider.System, tools, approver, permissions, cancellationToken: TestContext.Current!.Execution.CancellationToken))
+        await foreach (var item in ChatRunner.RunAsync(
+                           client,
+                           history,
+                           new ChatOptions(),
+                           TimeProvider.System,
+                           tools,
+                           approver,
+                           permissions,
+                           cancellationToken: TestContext.Current!.Execution.CancellationToken))
         {
             events.Add(item);
         }

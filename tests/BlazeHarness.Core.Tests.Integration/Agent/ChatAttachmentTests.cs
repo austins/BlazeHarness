@@ -46,8 +46,8 @@ internal sealed class ChatAttachmentTests : IDisposable
         var request = client.Requests.Single().Single(m => m.Role == ChatRole.User);
         await Assert.That(request.Text).IsEqualTo("read this\n\nAttached file a.txt:\n```\nhello file\n```");
         await Assert.That(sut.Entries[0].Text).IsEqualTo("read this");
-        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) }, CollectionOrdering.Matching);
-        await Assert.That(_log.Events.OfType<UserMessageEvent>().Single().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) }, CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) });
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Single().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.Inline) });
     }
 
     [Test]
@@ -115,7 +115,7 @@ internal sealed class ChatAttachmentTests : IDisposable
         // Assert
         var kept = await Assert.That(first.Entries[1].ToolCalls.Single().Images).HasSingleItem();
         await Assert.That(_attachments.Find(kept.Id)).IsNotNull();
-        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Images).IsEquivalentTo(new[] { kept }, CollectionOrdering.Matching);
+        await Assert.That(_log.Events.OfType<ToolResultEvent>().Single().Images).IsEquivalentTo(new[] { kept });
         await Assert.That(first.GetHistory()[3].Text).Contains($"attachment {kept.Id}");
         await Assert.That(client.Requests[1][^1].Contents.OfType<DataContent>().Single().Data.ToArray()).IsEquivalentTo(PngBytes, CollectionOrdering.Matching);
         var picture = restored.GetHistory()[3];
@@ -243,11 +243,11 @@ internal sealed class ChatAttachmentTests : IDisposable
         await sut.EditAsync(sut.Entries[0].Id, "second", TestTargets.Create("p", "m", contextWindow: 8000));
 
         // Assert
-        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) }, CollectionOrdering.Matching);
+        await Assert.That(sut.Entries[0].Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) });
         var sent = client.Requests[1].Single(m => m.Role == ChatRole.User).Text;
         await Assert.That(sent).Contains("read_attachment");
         await Assert.That(sent).DoesNotContain("xxxxxxxxxx");
-        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) }, CollectionOrdering.Matching);
+        await Assert.That(_log.Events.OfType<UserMessageEvent>().Last().Attachments).IsEquivalentTo(new[] { new SentAttachment(file, AttachmentDelivery.OnDemand) });
     }
 
     [Test]
@@ -345,7 +345,7 @@ internal sealed class ChatAttachmentTests : IDisposable
         // Assert
         await Assert.That(returned).HasSingleItem();
         await Assert.That(returned[0].Text).IsEqualTo("waiting");
-        await Assert.That(returned[0].Attachments).IsEquivalentTo(new[] { file }, CollectionOrdering.Matching);
+        await Assert.That(returned[0].Attachments).IsEquivalentTo(new[] { file });
     }
 
     [Test]
@@ -405,7 +405,7 @@ internal sealed class ChatAttachmentTests : IDisposable
         // Assert
         await Assert.That(removed).IsFalse();
         await Assert.That(remaining).HasSingleItem();
-        await Assert.That(remaining[0].Attachments).IsEquivalentTo(new[] { secondFile }, CollectionOrdering.Matching);
+        await Assert.That(remaining[0].Attachments).IsEquivalentTo(new[] { secondFile });
     }
 
     private static ITool HoldTool(TaskCompletionSource started, TaskCompletionSource release)

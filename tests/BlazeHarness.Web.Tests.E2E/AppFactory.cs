@@ -2,7 +2,6 @@ using BlazeHarness.Core;
 using BlazeHarness.Core.Sandbox;
 using BlazeHarness.Web.Hosting;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Hosting;
 using TUnit.AspNetCore;

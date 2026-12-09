@@ -28,7 +28,6 @@ internal sealed class ChatServiceWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task MoveToWorktreeAsync_ThenLeave_ReturnsChatToFolderAndKeepsBranch(CancellationToken cancellationToken)
     {
@@ -54,7 +53,6 @@ internal sealed class ChatServiceWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task DeleteAsync_WorktreeChat_RemovesWorktreeAndBranch(CancellationToken cancellationToken)
     {
@@ -69,11 +67,10 @@ internal sealed class ChatServiceWorktreesTests : IDisposable
         // Assert
         await Assert.That(deleted).IsTrue();
         await Assert.That(Directory.Exists(_rig.Paths.ChatDirectory(info.Id))).IsFalse();
-        await Assert.That((await _branches.ListAsync(_rig.Work, cancellationToken))!.Branches.Select(b => b.Name)).IsEquivalentTo(MainBranchOnly, CollectionOrdering.Matching);
+        await Assert.That((await _branches.ListAsync(_rig.Work, cancellationToken))!.Branches.Select(b => b.Name)).IsEquivalentTo(MainBranchOnly);
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task LeaveWorktreeAsync_ChatHeldByAnotherChange_LeavesWorktreeAlone(CancellationToken cancellationToken)
     {
@@ -96,7 +93,6 @@ internal sealed class ChatServiceWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RelocateFolderAsync_RepositoryMoved_ReconnectsWorktree(CancellationToken cancellationToken)
     {

@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The URL is sample data; nothing connects to it.
 using BlazeHarness.Core.Providers;
 using BlazeHarness.Core.Secrets;
 
@@ -6,7 +5,9 @@ namespace BlazeHarness.Core.Tests.Unit.Secrets;
 
 internal sealed class ApiKeyResolverTests : IDisposable
 {
+#pragma warning disable S5332 // The URL is sample data; nothing connects to it.
     private static readonly ProviderConfig Provider = new() { Id = "p", DisplayName = "P", BaseUrl = new Uri("http://x/v1") };
+#pragma warning restore S5332
 
     private readonly Mock<ISecretStore> _store = ISecretStore.Mock();
 

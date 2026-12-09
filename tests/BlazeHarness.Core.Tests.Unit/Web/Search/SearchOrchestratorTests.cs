@@ -1,7 +1,6 @@
 using BlazeHarness.Core.Web;
 using BlazeHarness.Core.Web.Search;
 using BlazeHarness.Core.Web.Search.Providers;
-using BlazeHarness.Tests.Shared;
 using Microsoft.Extensions.Time.Testing;
 
 namespace BlazeHarness.Core.Tests.Unit.Web.Search;

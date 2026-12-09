@@ -103,7 +103,6 @@ internal sealed class SearchFilesToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_SymlinkedFile_IsNotFollowed(CancellationToken cancellationToken)
     {
@@ -260,7 +259,6 @@ internal sealed class SearchFilesToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
     public async Task ExecuteAsync_NamedPipe_IsSkippedWithoutBlocking()
     {

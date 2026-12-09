@@ -14,7 +14,6 @@ internal sealed class LibsecretStoreTests
     public static bool IsEnabled => Environment.GetEnvironmentVariable(OptInVariable) == "1";
 
     [Test]
-
     [SkipUnless($"Set {OptInVariable}=1 to run against the real Secret Service.", nameof(IsEnabled))]
     public async Task SetGetDelete_RoundTripsThroughSecretService(CancellationToken cancellationToken)
     {

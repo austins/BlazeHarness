@@ -38,7 +38,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandThatEndsRightAway_ReturnsItsOutputAndExitCode()
     {
@@ -53,7 +52,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandThatKeepsRunning_ReturnsTheIdAndTheTimeLimit()
     {
@@ -91,7 +89,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundCommandPastItsTimeLimit_IsStoppedAndReportedAsTimedOut()
     {
@@ -109,7 +106,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundWithTimeoutOutOfRange_Throws()
     {
@@ -121,7 +117,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_BackgroundWhenTheLimitIsReached_RefusesToStartAnother()
     {
@@ -141,7 +136,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Dispose_WithRunningCommand_StopsIt()
     {
@@ -159,7 +153,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Start_AfterDispose_RunsNothing()
     {
@@ -176,7 +169,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Stop_RunningCommand_RaisesChangedWhenItEnds()
     {
@@ -202,7 +194,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task Start_MoreThanTheKeptLimit_DropsTheOldestFinishedCommands()
     {
@@ -222,7 +213,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsList_ShowsStatusAndCommand()
     {
@@ -248,7 +238,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsOutputOfRunningCommand_ReturnsWhatItPrintedSoFar()
     {
@@ -263,7 +252,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsOutputWithWait_ReturnsWhenTheCommandEnds()
     {
@@ -279,7 +267,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsStop_StopsTheCommandAndReportsIt()
     {
@@ -298,7 +285,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsStopOfEndedCommand_SaysItHadEnded()
     {
@@ -335,7 +321,6 @@ internal sealed class BackgroundShellTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_JobsWaitOutOfRange_Throws()
     {

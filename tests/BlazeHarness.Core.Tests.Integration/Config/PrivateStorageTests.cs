@@ -119,7 +119,6 @@ internal sealed class PrivateStorageTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Windows ACLs only.", nameof(IsWindows))]
     [Arguments(FileMode.CreateNew, FileOptions.None)]
     [Arguments(FileMode.CreateNew, FileOptions.Asynchronous)]

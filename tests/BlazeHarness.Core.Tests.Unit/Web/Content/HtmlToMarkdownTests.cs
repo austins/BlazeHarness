@@ -31,7 +31,7 @@ internal sealed class HtmlToMarkdownTests
             .And.DoesNotContain("Menu")
             .And.DoesNotContain("Copyright")
             .And.DoesNotContain("evil");
-        await Assert.That(result.Headings).IsEquivalentTo(["# Heading"], CollectionOrdering.Matching);
+        await Assert.That(result.Headings).IsEquivalentTo(["# Heading"]);
     }
 
     [Test]

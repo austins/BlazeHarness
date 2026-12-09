@@ -53,7 +53,7 @@ internal sealed class RootWalkerTests : IDisposable
         var result = Walk(Path.Combine(_root.Root, "src"), recursive: true, respectIgnore: true);
 
         // Assert
-        await Assert.That(result).IsEquivalentTo(["src/app.cs"], CollectionOrdering.Matching);
+        await Assert.That(result).IsEquivalentTo(["src/app.cs"]);
     }
 
     [Test]
@@ -87,7 +87,6 @@ internal sealed class RootWalkerTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Walk_LinkedFolder_IsListedButNotEntered(CancellationToken cancellationToken)
     {

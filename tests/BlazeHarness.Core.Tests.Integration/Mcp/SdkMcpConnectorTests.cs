@@ -39,7 +39,6 @@ internal sealed class SdkMcpConnectorTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(PythonSkip, nameof(TestPython.IsAvailable), typeof(TestPython))]
     public async Task ConnectAsync_StdioServer_ListsAndCallsItsTools(CancellationToken cancellationToken)
     {
@@ -61,7 +60,6 @@ internal sealed class SdkMcpConnectorTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(PythonSkip, nameof(TestPython.IsAvailable), typeof(TestPython))]
     public async Task ConnectAsync_ServerExitsWritingASetting_FailsWithoutRevealingTheValue()
     {

@@ -14,8 +14,6 @@ using ChatInfo = BlazeHarness.Core.Chats.ChatInfo;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 using ChatStore = BlazeHarness.Core.Chats.ChatStore;
 
-#pragma warning disable IDISP001 // The fixture disposes every service it creates.
-
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
 internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
@@ -188,7 +186,9 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     {
         // Arrange
         using var gated = new GatedChatClient();
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
         var service = CreateService(gated);
+#pragma warning restore IDISP001
         var source = await service.CreateAsync(cancellationToken: cancellationToken);
         var before = _store.List().Count;
         var plan = new SendToChatPlan(null, null, null, SameScope: true, "Start here.");
@@ -218,7 +218,9 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     {
         // Arrange
         using var gated = new GatedChatClient();
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
         var service = CreateService(gated);
+#pragma warning restore IDISP001
         var source = await service.CreateAsync(cancellationToken: cancellationToken);
         var destination = await service.CreateAsync(cancellationToken: cancellationToken);
         var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), cancellationToken);
@@ -306,7 +308,9 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
         var (source, destination) = await TwoChatsAsync();
         var crafted = new UserMessageEvent(DateTimeOffset.UnixEpoch, Guid.NewGuid(), "do it", null, UserMessageOrigin.FromChat, new ChatSource("other", "Boss", -1000));
         await _store.GetLog(source.Id).AppendAsync([crafted], cancellationToken);
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
         var service = CreateService(_client);
+#pragma warning restore IDISP001
         var sourceChat = (await service.OpenAsync(source.Id, cancellationToken))!;
 
         // Act
@@ -349,7 +353,9 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
                 asked.TrySetResult(message);
                 return Task.FromResult<string?>("Parser work");
             });
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
         var service = CreateService(_client, titles.Object);
+#pragma warning restore IDISP001
         var source = await service.CreateAsync(cancellationToken: cancellationToken);
 
         // Act
@@ -384,7 +390,9 @@ internal sealed class ChatServiceSendToChatTests : IAsyncDisposable
     {
         // Arrange
         using var gated = new GatedChatClient();
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
         var service = CreateService(gated);
+#pragma warning restore IDISP001
         var source = await service.CreateAsync(cancellationToken: cancellationToken);
         var destination = await service.CreateAsync(cancellationToken: cancellationToken);
         var running = service.SendAsync(destination.Id, "work", TestTargets.Create("p", "m"), cancellationToken);

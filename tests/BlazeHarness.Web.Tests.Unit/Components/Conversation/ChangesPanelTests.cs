@@ -38,7 +38,7 @@ internal sealed class ChangesPanelTests
         await Assert.That(rows[1].ShowFolder).IsFalse();
         await Assert.That(rows[2].Collapsed).IsTrue();
         await Assert.That(rows[2].FolderCount).IsEqualTo(2);
-        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["a/One.cs"], CollectionOrdering.Matching);
+        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["a/One.cs"]);
     }
 
     [Test]
@@ -53,7 +53,7 @@ internal sealed class ChangesPanelTests
         // Assert
         var row = await Assert.That(rows).HasSingleItem();
         await Assert.That(row.File!.Path).IsEqualTo("b/Two.cs");
-        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["b/Two.cs"], CollectionOrdering.Matching);
+        await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["b/Two.cs"]);
     }
 
     private static GitChangedFile File(string path)

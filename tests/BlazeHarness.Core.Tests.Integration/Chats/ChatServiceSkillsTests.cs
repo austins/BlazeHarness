@@ -1,11 +1,8 @@
 using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Skills;
-using BlazeHarness.Tests.Shared;
 using BlazeHarness.Tests.Shared.Agent;
 using Microsoft.Extensions.Logging.Abstractions;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
-
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 

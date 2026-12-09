@@ -1,5 +1,5 @@
+#pragma warning disable IDISP001 // The fixture disposes every service it creates.
 using BlazeHarness.Core.Agent;
-using BlazeHarness.Core.Attachments;
 using BlazeHarness.Core.Chats.Events;
 using BlazeHarness.Core.Chats.Titles;
 using BlazeHarness.Core.Config;
@@ -10,8 +10,6 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 using ChatStore = BlazeHarness.Core.Chats.ChatStore;
-
-#pragma warning disable IDISP001 // The fixture disposes every service it creates.
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 

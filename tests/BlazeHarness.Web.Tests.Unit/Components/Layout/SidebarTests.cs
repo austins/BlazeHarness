@@ -1,7 +1,6 @@
 using BlazeHarness.Core.Chats;
 using BlazeHarness.Core.Folders;
 using BlazeHarness.Web.Components.Layout;
-using BlazeHarness.Web.Services;
 
 namespace BlazeHarness.Web.Tests.Unit.Components.Layout;
 

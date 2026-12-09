@@ -11,8 +11,8 @@ internal sealed class WordDiffTests
         var (removed, added) = WordDiff.Compare("let total = count + 1;", "let total = amount + 1;");
 
         // Assert
-        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(12, 5) }, CollectionOrdering.Matching);
-        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(12, 6) }, CollectionOrdering.Matching);
+        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(12, 5) });
+        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(12, 6) });
     }
 
     [Test]
@@ -23,7 +23,7 @@ internal sealed class WordDiffTests
 
         // Assert
         await Assert.That(removed).IsEmpty();
-        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(12, 8) }, CollectionOrdering.Matching);
+        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(12, 8) });
     }
 
     [Test]
@@ -77,8 +77,8 @@ internal sealed class WordDiffTests
         var (removed, added) = WordDiff.Compare("keep one_two() keep keep keep", "keep three_four[] keep keep keep");
 
         // Assert
-        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(5, 9) }, CollectionOrdering.Matching);
-        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(5, 12) }, CollectionOrdering.Matching);
+        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(5, 9) });
+        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(5, 12) });
     }
 
     [Test]
@@ -139,7 +139,7 @@ internal sealed class WordDiffTests
         var (removed, added) = WordDiff.Compare("say \U0001F600 now please ok", "say \U0001F601 now please ok");
 
         // Assert
-        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(4, 2) }, CollectionOrdering.Matching);
-        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(4, 2) }, CollectionOrdering.Matching);
+        await Assert.That(removed).IsEquivalentTo(new[] { new TextRange(4, 2) });
+        await Assert.That(added).IsEquivalentTo(new[] { new TextRange(4, 2) });
     }
 }

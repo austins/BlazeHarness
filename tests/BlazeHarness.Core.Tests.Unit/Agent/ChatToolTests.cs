@@ -163,7 +163,7 @@ internal sealed class ChatToolTests
         await Assert.That(restoredCall.ApprovalReason).IsEqualTo(originalCall.ApprovalReason);
         await Assert.That(restoredCall.CanRemember).IsEqualTo(originalCall.CanRemember);
         await Assert.That(restoredCall.Images).IsEquivalentTo(originalCall.Images, CollectionOrdering.Matching);
-        await Assert.That(restoredCall.PendingHosts).IsEquivalentTo(originalCall.PendingHosts, CollectionOrdering.Matching);
+        await Assert.That(restoredCall.PendingHosts).IsEquivalentTo(originalCall.PendingHosts);
         await Assert.That(restoredCall.ChangePreview).IsEqualTo(originalCall.ChangePreview);
         await Assert.That(sut.GetHistory().Select(m => m.Role)).IsEquivalentTo(original.GetHistory().Select(m => m.Role), CollectionOrdering.Matching);
         await Assert.That(sut.GetHistory()[1].Contents.OfType<FunctionCallContent>().Single().CallId).IsEqualTo("c1");
@@ -252,7 +252,7 @@ internal sealed class ChatToolTests
         await sut.SendAsync("go", TestTargets.Create());
 
         // Assert
-        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).IsEquivalentTo(["read", "server__lookup"], CollectionOrdering.Matching);
+        await Assert.That(client.Options[0]!.Tools!.Select(t => t.Name)).IsEquivalentTo(["read", "server__lookup"]);
         await Assert.That(extra.Started).IsEqualTo(1);
     }
 

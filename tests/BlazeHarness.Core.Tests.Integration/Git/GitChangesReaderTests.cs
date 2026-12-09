@@ -20,7 +20,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_FolderOutsideARepository_ReturnsNull(CancellationToken cancellationToken)
     {
@@ -32,7 +31,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_RepositoryCreatedLater_IsNoticedOnTheNextCall(CancellationToken cancellationToken)
     {
@@ -51,7 +49,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments("clean")]
     [Arguments("process")]
@@ -74,7 +71,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_CleanRepository_ListsNothing(CancellationToken cancellationToken)
     {
@@ -90,7 +86,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_StagedUnstagedAndUntracked_FiltersByScope(CancellationToken cancellationToken)
     {
@@ -120,7 +115,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_SubfolderOfARepository_UsesTheRepositoryRoot(CancellationToken cancellationToken)
     {
@@ -139,7 +133,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_RepositoryWithoutCommits_ListsStagedAndUntracked(CancellationToken cancellationToken)
     {
@@ -158,7 +151,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_ModifiedFile_ReturnsNumberedHunk(CancellationToken cancellationToken)
     {
@@ -182,7 +174,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_StagedScope_IgnoresLaterUnstagedEdits(CancellationToken cancellationToken)
     {
@@ -202,7 +193,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_UntrackedTextFile_ShowsEveryLineAsAdded(CancellationToken cancellationToken)
     {
@@ -224,7 +214,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_UntrackedBinaryFile_IsMarkedBinary(CancellationToken cancellationToken)
     {
@@ -241,7 +230,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_TrackedBinaryFile_IsMarkedBinaryInListAndDiff(CancellationToken cancellationToken)
     {
@@ -262,7 +250,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_PathWithGlobCharacters_IsTakenLiterally(CancellationToken cancellationToken)
     {
@@ -283,7 +270,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_UntrackedPathEscapingTheRoot_ReturnsNull(CancellationToken cancellationToken)
     {
@@ -299,7 +285,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_ZeroContext_ShowsOnlyChangedLines(CancellationToken cancellationToken)
     {
@@ -317,7 +302,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetDiffAsync_WholeFileContext_ShowsEveryLineInOneHunk(CancellationToken cancellationToken)
     {
@@ -339,7 +323,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_NothingChangedBetweenCalls_ReturnsTheSameStatus(CancellationToken cancellationToken)
     {
@@ -358,7 +341,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_FileEditedAgainWithSameCounts_ChangesTheStamp(CancellationToken cancellationToken)
     {
@@ -377,7 +359,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task GetStatusAsync_DeletedFile_HasADeletedStamp(CancellationToken cancellationToken)
     {
@@ -511,7 +492,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task GetImageAsync_SymlinkedFile_ReturnsNull(CancellationToken cancellationToken)
     {
@@ -528,7 +508,6 @@ internal sealed class GitChangesReaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task GetImageAsync_FileBehindASymlinkedFolder_ReturnsNull(CancellationToken cancellationToken)
     {

@@ -5,8 +5,6 @@ using BlazeHarness.Core.Permissions;
 using BlazeHarness.Tests.Shared.Agent;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
-
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
 internal sealed class ChatServiceExportTests : IDisposable
@@ -70,7 +68,9 @@ internal sealed class ChatServiceExportTests : IDisposable
 
         // Act
         var imported = await Sut.ImportAsync(exported!.Content, cancellationToken);
+#pragma warning disable IDISP001 // The service disposes the chats it opens.
         var chat = await Sut.OpenAsync(imported.Id, cancellationToken: cancellationToken);
+#pragma warning restore IDISP001
 
         // Assert
         await Assert.That(chat!.Entries.Select(e => e.Text)).IsEquivalentTo(WeatherEntries, CollectionOrdering.Matching);

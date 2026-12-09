@@ -65,7 +65,7 @@ internal sealed class FileTaskEvalTests : IDisposable
 
         // Assert
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("alpha");
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Failed }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Failed });
         await Assert.That(result.Stop).IsEqualTo(StopReason.Completed);
     }
 }

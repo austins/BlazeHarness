@@ -27,7 +27,7 @@ internal sealed class CappedLineReaderTests
         var lines = ReadAll(sut);
 
         // Assert
-        await Assert.That(lines).IsEquivalentTo(["a"], CollectionOrdering.Matching);
+        await Assert.That(lines).IsEquivalentTo(["a"]);
     }
 
     [Test]

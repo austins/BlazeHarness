@@ -30,7 +30,7 @@ internal sealed class ChatRunnerInjectionTests
             new MessagesInjected("also this"),
             new NewResponse())).IsTrue();
         await Assert.That(client.Requests[1].Select(m => m.Text).Last()).IsEqualTo("also this");
-        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([false], CollectionOrdering.Matching);
+        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([false]);
     }
 
     [Test]
@@ -55,7 +55,7 @@ internal sealed class ChatRunnerInjectionTests
             new TextDelta("second"),
             new Done(StopReason.Completed))).IsTrue();
         await Assert.That(events.OfType<Done>()).HasSingleItem();
-        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([true], CollectionOrdering.Matching);
+        await Assert.That(inbox.Asked.Take(1)).IsEquivalentTo([true]);
     }
 
     [Test]

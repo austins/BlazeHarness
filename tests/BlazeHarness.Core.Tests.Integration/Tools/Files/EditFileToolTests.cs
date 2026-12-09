@@ -204,7 +204,6 @@ internal sealed class EditFileToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
     public async Task ExecuteAsync_NamedPipe_IsRefusedWithoutBlocking(CancellationToken cancellationToken)
     {

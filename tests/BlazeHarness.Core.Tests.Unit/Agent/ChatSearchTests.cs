@@ -35,8 +35,8 @@ internal sealed class ChatSearchTests
         var argued = ChatSearch.Find([byName, byArguments, neither], "program.cs");
 
         // Assert
-        await Assert.That(named).IsEquivalentTo(new[] { byName.Id }, CollectionOrdering.Matching);
-        await Assert.That(argued).IsEquivalentTo(new[] { byArguments.Id }, CollectionOrdering.Matching);
+        await Assert.That(named).IsEquivalentTo(new[] { byName.Id });
+        await Assert.That(argued).IsEquivalentTo(new[] { byArguments.Id });
     }
 
     [Test]
@@ -79,7 +79,7 @@ internal sealed class ChatSearchTests
         var found = ChatSearch.Find([entry], "  world ");
 
         // Assert
-        await Assert.That(found).IsEquivalentTo(new[] { entry.Id }, CollectionOrdering.Matching);
+        await Assert.That(found).IsEquivalentTo(new[] { entry.Id });
     }
 
     [Test]
@@ -95,6 +95,6 @@ internal sealed class ChatSearchTests
         var found = ChatSearch.Find([asked, read], "postgres");
 
         // Assert
-        await Assert.That(found).IsEquivalentTo(new[] { asked.Id }, CollectionOrdering.Matching);
+        await Assert.That(found).IsEquivalentTo(new[] { asked.Id });
     }
 }

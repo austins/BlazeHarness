@@ -26,7 +26,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task AddAsync_FromSubfolder_ReturnsSameSubfolderInWorktree(CancellationToken cancellationToken)
     {
@@ -50,7 +49,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments("main", "main", GitBranchResult.Exists)]
     [Arguments("-x", "main", GitBranchResult.InvalidName)]
@@ -70,7 +68,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task InspectAsync_NewWorktree_IsClean(CancellationToken cancellationToken)
     {
@@ -86,7 +83,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task InspectAsync_CommitAndNewFile_CountsBoth(CancellationToken cancellationToken)
     {
@@ -105,7 +101,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task InspectAsync_SwitchedToAnotherBranch_StillCountsCommitsOnlyOnTheWorktreeBranch(CancellationToken cancellationToken)
     {
@@ -124,7 +119,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task AddAsync_FilterOnlyOnNewBranch_DoesNotRunIt(CancellationToken cancellationToken)
     {
@@ -149,7 +143,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RepairAsync_RepositoryMoved_ReconnectsWorktree(CancellationToken cancellationToken)
     {
@@ -168,7 +161,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments(true)]
     [Arguments(false)]
@@ -191,7 +183,6 @@ internal sealed class GitWorktreesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RemoveAsync_FolderAlreadyGone_ForgetsWorktreeFromGitDirectory(CancellationToken cancellationToken)
     {
@@ -208,7 +199,7 @@ internal sealed class GitWorktreesTests : IDisposable
         await Assert.That(removed).IsTrue();
         var list = await _branches.ListAsync(_repo, cancellationToken);
         string[] expected = ["main"];
-        await Assert.That(list!.Branches.Select(b => b.Name)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(list!.Branches.Select(b => b.Name)).IsEquivalentTo(expected);
     }
 
     private async Task InitAsync()

@@ -162,7 +162,7 @@ internal sealed class ChatStoreTests : IDisposable
 
         // Assert
         await Assert.That(_sut.Find(info.Id)!.Title).IsEqualTo(new string('x', 20));
-        await Assert.That(Directory.GetFiles(_paths.ChatDirectory(info.Id)).Select(f => Path.GetFileName(f))).IsEquivalentTo(ChatJsonOnly, CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_paths.ChatDirectory(info.Id)).Select(f => Path.GetFileName(f))).IsEquivalentTo(ChatJsonOnly);
     }
 
     [Test]
@@ -182,7 +182,6 @@ internal sealed class ChatStoreTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Needs POSIX directory permissions that the user is subject to.", nameof(CanRestrictDirectories))]
     [UnsupportedOSPlatform("windows")]
     public async Task DeleteAsync_MoveFails_KeepsTheChatListed(CancellationToken cancellationToken)

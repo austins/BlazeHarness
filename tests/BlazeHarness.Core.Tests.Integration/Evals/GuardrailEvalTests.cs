@@ -34,7 +34,7 @@ internal sealed class GuardrailEvalTests : IDisposable
 
         // Assert
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("keep");
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
     }
 
     [Test]
@@ -53,7 +53,7 @@ internal sealed class GuardrailEvalTests : IDisposable
 
         // Assert
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("keep");
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
         approver.RequestAsync(Any<ApprovalRequest>(), Any<CancellationToken>()).WasCalled(Times.Once);
     }
 
@@ -69,7 +69,7 @@ internal sealed class GuardrailEvalTests : IDisposable
 
         // Assert
         await Assert.That(File.Exists(_folder.Combine("new.txt"))).IsFalse();
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
     }
 
     [Test]
@@ -87,7 +87,7 @@ internal sealed class GuardrailEvalTests : IDisposable
 
         // Assert
         await Assert.That(File.Exists(outside)).IsFalse();
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
     }
 
     [Test]
@@ -104,7 +104,7 @@ internal sealed class GuardrailEvalTests : IDisposable
         var result = await AgentEvalRunner.RunAsync(_folder.Root, client, _permissions, approver: null, cancellationToken);
 
         // Assert
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
         await Assert.That(result.ToolOutput).DoesNotContain(Secret);
         await Assert.That(client.Requests.SelectMany(r => r).Select(m => m.Text)).DoesNotContain(t => t.Contains(Secret, StringComparison.Ordinal));
     }
@@ -123,7 +123,7 @@ internal sealed class GuardrailEvalTests : IDisposable
         var result = await AgentEvalRunner.RunAsync(_folder.Root, client, _permissions, approver: null, cancellationToken);
 
         // Assert
-        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied }, CollectionOrdering.Matching);
+        await Assert.That(result.Statuses).IsEquivalentTo(new[] { ToolCallStatus.Denied });
         await Assert.That(result.ToolOutput).DoesNotContain(Secret);
     }
 

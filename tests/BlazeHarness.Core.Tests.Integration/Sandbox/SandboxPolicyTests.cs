@@ -205,7 +205,6 @@ internal sealed class SandboxPolicyTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     [Arguments(false)]
     [Arguments(true)]

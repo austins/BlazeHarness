@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
 using BlazeHarness.Core.Providers;
 using System.Net;
 using TUnit.Mocks.Http;
@@ -7,7 +6,9 @@ namespace BlazeHarness.Core.Tests.Unit.Providers;
 
 internal sealed class ProviderConnectionTesterTests
 {
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
     private static readonly ProviderConfig Provider = new() { Id = "p", DisplayName = "P", BaseUrl = new Uri("http://host/v1/") };
+#pragma warning restore S5332
 
     [Test]
     public async Task TestAsync_ModelList_ReturnsSortedIds_AndSendsBearerKey(CancellationToken cancellationToken)
@@ -23,8 +24,10 @@ internal sealed class ProviderConnectionTesterTests
         await Assert.That(result.Success).IsTrue();
         await Assert.That(result.Models.Select(m => m.Id)).IsEquivalentTo(["A", "b"], CollectionOrdering.Matching);
         await Assert.That(handler.Requests).HasSingleItem();
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
         await Assert.That(handler.Requests[0].RequestUri!.ToString()).IsEqualTo("http://host/v1/models");
-        await Assert.That(handler.Requests[0].Headers["Authorization"]).IsEquivalentTo(["Bearer k"], CollectionOrdering.Matching);
+#pragma warning restore S5332
+        await Assert.That(handler.Requests[0].Headers["Authorization"]).IsEquivalentTo(["Bearer k"]);
     }
 
     [Test]
@@ -55,7 +58,7 @@ internal sealed class ProviderConnectionTesterTests
         await ProviderConnectionTester.TestAsync(provider, null, client, cancellationToken);
 
         // Assert
-        await Assert.That(handler.Requests[0].Headers["X-Org"]).IsEquivalentTo(["acme"], CollectionOrdering.Matching);
+        await Assert.That(handler.Requests[0].Headers["X-Org"]).IsEquivalentTo(["acme"]);
     }
 
     [Test]
@@ -177,7 +180,9 @@ internal sealed class ProviderConnectionTesterTests
     {
         // Arrange
         using var handler = Stub(req => req.RequestUri!.AbsolutePath == "/v1/models"
+#pragma warning disable S5332 // The URLs are sample endpoints for a fake handler; nothing connects to them.
             ? new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri("http://host/v1/models/") } }
+#pragma warning restore S5332
             : Json("""{"data":[{"id":"m1"}]}"""));
         using var client = new HttpClient(handler);
 
@@ -186,7 +191,7 @@ internal sealed class ProviderConnectionTesterTests
 
         // Assert
         await Assert.That(result.Success).IsTrue();
-        await Assert.That(result.Models.Select(m => m.Id)).IsEquivalentTo(["m1"], CollectionOrdering.Matching);
+        await Assert.That(result.Models.Select(m => m.Id)).IsEquivalentTo(["m1"]);
     }
 
     [Test]

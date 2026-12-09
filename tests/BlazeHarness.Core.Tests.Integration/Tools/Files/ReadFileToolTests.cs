@@ -213,7 +213,6 @@ internal sealed class ReadFileToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Named pipes are a Unix feature.", nameof(TempRoot.CanMakeFifo), typeof(TempRoot))]
     public async Task ExecuteAsync_NamedPipe_IsNotOpened(CancellationToken cancellationToken)
     {

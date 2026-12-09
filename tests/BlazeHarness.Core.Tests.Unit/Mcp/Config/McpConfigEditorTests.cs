@@ -23,7 +23,7 @@ internal sealed class McpConfigEditorTests
         await Assert.That(root["mcpServers"]!["a"]!.AsObject().ContainsKey("disabled")).IsFalse();
         await Assert.That(root["mcpServers"]!["a"]!["extra"]!["deep"]!.ToJsonString()).IsEqualTo("[1,2]");
         await Assert.That(root["mcpServers"]!["b"]!["x-other"]!.GetValue<int>()).IsEqualTo(3);
-        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Disabled)).IsEquivalentTo([false, false], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Disabled)).IsEquivalentTo([false, false]);
     }
 
     [Test]
@@ -33,7 +33,7 @@ internal sealed class McpConfigEditorTests
         var text = McpConfigEditor.SetDisabled(Original, "b", disabled: true);
 
         // Assert
-        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Disabled)).IsEquivalentTo([true, true], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Disabled)).IsEquivalentTo([true, true]);
     }
 
     [Test]
@@ -86,7 +86,7 @@ internal sealed class McpConfigEditorTests
         var root = JsonNode.Parse(text!)!;
         await Assert.That(root["note"]!.GetValue<string>()).IsEqualTo("keep");
         await Assert.That(root["mcpServers"]!["a"]!["extra"]!.GetValue<int>()).IsEqualTo(1);
-        await Assert.That(McpConfigParser.Parse(text!).Servers.Single().ExcludeTools).IsEquivalentTo(["old_*", "get_thread"], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(text!).Servers.Single().ExcludeTools).IsEquivalentTo(["old_*", "get_thread"]);
     }
 
     [Test]
@@ -99,7 +99,7 @@ internal sealed class McpConfigEditorTests
         var text = McpConfigEditor.SetToolExcluded(json, "a", "get_thread", excluded: true);
 
         // Assert
-        await Assert.That(McpConfigParser.Parse(text!).Servers.Single().ExcludeTools).IsEquivalentTo(["get_thread"], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(text!).Servers.Single().ExcludeTools).IsEquivalentTo(["get_thread"]);
     }
 
     [Test]
@@ -113,7 +113,7 @@ internal sealed class McpConfigEditorTests
         var emptied = McpConfigEditor.SetToolExcluded(json, "b", "get_thread", excluded: false);
 
         // Assert
-        await Assert.That(McpConfigParser.Parse(kept!).Servers[0].ExcludeTools).IsEquivalentTo(["old_*"], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(kept!).Servers[0].ExcludeTools).IsEquivalentTo(["old_*"]);
         await Assert.That(JsonNode.Parse(emptied!)!["mcpServers"]!["b"]!.AsObject().ContainsKey("excludeTools")).IsFalse();
     }
 
@@ -143,7 +143,7 @@ internal sealed class McpConfigEditorTests
 
         // Assert
         await Assert.That(result.Error).IsNull();
-        await Assert.That(result.Added).IsEquivalentTo(["c"], CollectionOrdering.Matching);
+        await Assert.That(result.Added).IsEquivalentTo(["c"]);
         await Assert.That(result.Replaced).IsEmpty();
         var root = JsonNode.Parse(result.Text!)!;
         await Assert.That(root["note"]!.GetValue<string>()).IsEqualTo("keep");
@@ -167,7 +167,7 @@ internal sealed class McpConfigEditorTests
         var result = McpConfigEditor.Upsert(Original, server);
 
         // Assert
-        await Assert.That(result.Replaced).IsEquivalentTo(["a"], CollectionOrdering.Matching);
+        await Assert.That(result.Replaced).IsEquivalentTo(["a"]);
         await Assert.That(result.Added).IsEmpty();
         var a = JsonNode.Parse(result.Text!)!["mcpServers"]!["a"]!.AsObject();
         await Assert.That(a["command"]!.GetValue<string>()).IsEqualTo("other");
@@ -228,7 +228,7 @@ internal sealed class McpConfigEditorTests
         var text = McpConfigEditor.Remove(Original, "a");
 
         // Assert
-        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Name)).IsEquivalentTo(["b"], CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(text!).Servers.Select(s => s.Name)).IsEquivalentTo(["b"]);
         await Assert.That(JsonNode.Parse(text!)!["note"]!.GetValue<string>()).IsEqualTo("keep");
     }
 
@@ -285,7 +285,7 @@ internal sealed class McpConfigEditorTests
         // Assert
         var entry = JsonNode.Parse(result.Text!)!["mcpServers"]!["c"]!.AsObject();
         await Assert.That(entry.ContainsKey("alwaysLoad")).IsEqualTo(written);
-        await Assert.That(McpConfigParser.Parse(result.Text!).Servers.Single(s => s.Name == "c").AlwaysLoad).IsEquivalentTo(patterns, CollectionOrdering.Matching);
+        await Assert.That(McpConfigParser.Parse(result.Text!).Servers.Single(s => s.Name == "c").AlwaysLoad).IsEquivalentTo(patterns);
     }
 
     [Test]

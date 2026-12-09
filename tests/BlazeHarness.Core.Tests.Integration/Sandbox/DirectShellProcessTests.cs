@@ -30,7 +30,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
     public async Task StartAsync_Unconfined_RunsInTheWorkingFolderAndCapturesBothStreams(CancellationToken cancellationToken)
     {
@@ -51,7 +50,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
     public async Task WaitAsync_ExitedParent_StopsItsBackgroundChild(CancellationToken cancellationToken)
     {
@@ -71,7 +69,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs Windows with PowerShell.", nameof(CannotRunWindowsShell))]
     public async Task WaitAsync_ExitedWindowsParent_StopsItsBackgroundChild(CancellationToken cancellationToken)
     {
@@ -92,7 +89,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs Windows with PowerShell.", nameof(CannotRunWindowsShell))]
     [Arguments("Get-Item nope", 1)]
     [Arguments("cmd.exe /c exit 5", 1)]
@@ -115,7 +111,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
     public async Task Dispose_RunningParent_StopsTheWholeGroup(CancellationToken cancellationToken)
     {
@@ -137,7 +132,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
     public async Task StartAsync_StdinIsClosed_SoACommandThatReadsInputEnds(CancellationToken cancellationToken)
     {
@@ -155,7 +149,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs /bin/sh.", nameof(IsWindows))]
     public async Task Kill_RunningProcess_EndsItAndKillingAgainIsHarmless(CancellationToken cancellationToken)
     {
@@ -173,7 +166,6 @@ internal sealed class DirectShellProcessTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX shell and timeout on PATH.", nameof(CannotRunTimeout))]
     [Arguments("echo start; timeout 300 sleep 300")]
     [Arguments("timeout 300 sh -c 'echo start; exec sleep 300'; :")]

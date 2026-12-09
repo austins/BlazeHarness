@@ -90,7 +90,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_Page_ReadsTitleStatusAndOutline(CancellationToken cancellationToken)
     {
@@ -108,7 +107,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_Page_PublishesJpegFrame(CancellationToken cancellationToken)
     {
@@ -131,7 +129,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task Forget_PageOpen_PublishesClosedAndClearsLatestFrame(CancellationToken cancellationToken)
     {
@@ -152,7 +149,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_ScriptRendersContent_ShowsRenderedText(CancellationToken cancellationToken)
     {
@@ -167,7 +163,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_PageWithErrors_ReportsThem(CancellationToken cancellationToken)
     {
@@ -183,7 +178,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task SnapshotAsync_AfterNavigate_ReadsSamePage(CancellationToken cancellationToken)
     {
@@ -200,7 +194,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_NothingListening_ExplainsWhy(CancellationToken cancellationToken)
     {
@@ -219,7 +212,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_RedirectToOtherOrigin_Blocked(CancellationToken cancellationToken)
     {
@@ -234,7 +226,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_SubresourceOutsideLocalhost_Blocked(CancellationToken cancellationToken)
     {
@@ -249,7 +240,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_UnapprovedLocalhostSubframeAndFetch_Blocked(CancellationToken cancellationToken)
     {
@@ -264,7 +254,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     [Arguments("/worker", "worker: blocked")]
     [Arguments("/shared-worker", "worker: unavailable")]
@@ -289,7 +278,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_TwoChats_ShareNoCookies(CancellationToken cancellationToken)
     {
@@ -307,7 +295,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task NavigateAsync_Controls_ShowRefs(CancellationToken cancellationToken)
     {
@@ -323,7 +310,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ClickAsync_Button_RunsItsScriptAndShowsTheResult(CancellationToken cancellationToken)
     {
@@ -339,7 +325,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task TypeAsync_FieldAndDropDown_FillsThemForTheNextClick(CancellationToken cancellationToken)
     {
@@ -357,7 +342,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task TypeAsync_Button_ExplainsItDoesNotTakeText(CancellationToken cancellationToken)
     {
@@ -373,7 +357,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ClickAsync_RefOfRemovedElement_AsksForFreshRefs(CancellationToken cancellationToken)
     {
@@ -389,7 +372,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ClickAsync_NotARef_Throws(CancellationToken cancellationToken)
     {
@@ -404,7 +386,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ScreenshotAsync_Page_ReturnsPng(CancellationToken cancellationToken)
     {
@@ -421,7 +402,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task DownloadAsync_FileLink_SavesTheFileAndLeavesNoTemporaryFolder(CancellationToken cancellationToken)
     {
@@ -441,7 +421,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task DownloadAsync_ElementOffersNoFile_ExplainsNothingWasDownloaded(CancellationToken cancellationToken)
     {
@@ -457,7 +436,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task UserClickAndKey_FieldAndButton_ReachThePage(CancellationToken cancellationToken)
     {
@@ -476,7 +454,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task UserMoveAsync_OverElement_ShowsItsHoverEffect(CancellationToken cancellationToken)
     {
@@ -493,7 +470,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ScrollAsync_DownAndUp_MovesThePageByAScreen(CancellationToken cancellationToken)
     {
@@ -511,7 +487,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ScrollAsync_BottomThenTop_ReachesBothEnds(CancellationToken cancellationToken)
     {
@@ -529,7 +504,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task ScrollAsync_NothingOpened_Throws(CancellationToken cancellationToken)
     {
@@ -544,7 +518,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task WaitAsync_TextAppearsLater_ReturnsThePageWithIt(CancellationToken cancellationToken)
     {
@@ -560,7 +533,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task WaitAsync_TextNeverAppears_ReturnsThePageAfterTheLimit(CancellationToken cancellationToken)
     {
@@ -577,7 +549,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task WaitAsync_NoText_WaitsThenReadsThePage(CancellationToken cancellationToken)
     {
@@ -593,7 +564,6 @@ internal sealed class PuppeteerBrowserEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestChrome.IsAvailable), typeof(TestChrome))]
     public async Task WaitAsync_NothingOpened_Throws(CancellationToken cancellationToken)
     {

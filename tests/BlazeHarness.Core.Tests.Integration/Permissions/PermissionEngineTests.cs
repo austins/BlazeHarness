@@ -316,7 +316,6 @@ internal sealed class PermissionEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Evaluate_SymlinkIntoProtectedFolder_Denies()
     {
@@ -332,7 +331,6 @@ internal sealed class PermissionEngineTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Evaluate_SymlinkOutOfTheFolder_CountsAsOutside()
     {

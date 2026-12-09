@@ -32,7 +32,7 @@ internal sealed class AtomicFileTests : IDisposable
 
         // Assert
         await Assert.That(await File.ReadAllBytesAsync(path, cancellationToken)).IsEquivalentTo(new byte[] { 1, 2 }, CollectionOrdering.Matching);
-        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["data.bin"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["data.bin"]);
     }
 
     [Test]
@@ -49,7 +49,6 @@ internal sealed class AtomicFileTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
     [Arguments(UnixFileMode.UserRead | UnixFileMode.UserWrite)]
     [Arguments(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead)]
@@ -69,7 +68,6 @@ internal sealed class AtomicFileTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
     public async Task CreateStagingFile_RestrictiveTarget_IsRestrictedBeforeContentIsWritten(CancellationToken cancellationToken)
@@ -99,11 +97,10 @@ internal sealed class AtomicFileTests : IDisposable
 
         // Assert
         await Assert.That(await File.ReadAllBytesAsync(path, cancellationToken)).IsEquivalentTo(Encoding.UTF8.GetBytes("caf\u00e9"), CollectionOrdering.Matching);
-        await Assert.That(Directory.GetFiles(_temp.Combine("nested")).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.json"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Combine("nested")).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.json"]);
     }
 
     [Test]
-
     [SkipWhen("Unix file modes don't exist on Windows.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
     public async Task WriteAllOwnerOnlyTextAsync_NewFile_IsReadableOnlyByTheOwner(CancellationToken cancellationToken)
@@ -133,11 +130,10 @@ internal sealed class AtomicFileTests : IDisposable
         await new FileInfo(path).ShouldBeOwnerOnly();
         await File.WriteAllTextAsync(path, "manually edited", cancellationToken);
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("manually edited");
-        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["config.json"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["config.json"]);
     }
 
     [Test]
-
     [SkipUnless("Windows ACLs only.", nameof(IsWindows))]
     [Arguments(false)]
     [Arguments(true)]
@@ -166,7 +162,7 @@ internal sealed class AtomicFileTests : IDisposable
         await Assert.That(rule.AccessControlType).IsEqualTo(AccessControlType.Allow);
         await Assert.That(rule.FileSystemRights).IsEqualTo(FileSystemRights.FullControl);
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("secret");
-        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["key.txt"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["key.txt"]);
     }
 
     [Test]
@@ -182,6 +178,6 @@ internal sealed class AtomicFileTests : IDisposable
         // Assert
         await Assert.That(act).Throws<OperationCanceledException>();
         await Assert.That(await File.ReadAllTextAsync(path, cancellationToken)).IsEqualTo("old");
-        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.txt"], CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(["doc.txt"]);
     }
 }

@@ -28,7 +28,7 @@ internal sealed class ChatHostTests
         await WaitForAsync(sut, () => sut.Entries.Any(e => e.ToolCalls.Any(c => c.PendingHosts.Count > 0)));
         await Assert.That(sut.NeedsUser).IsTrue();
         var call = sut.Entries.SelectMany(e => e.ToolCalls).Single();
-        await Assert.That(call.PendingHosts).IsEquivalentTo(new[] { new PendingHost("example.com", CanRemember: true) }, CollectionOrdering.Matching);
+        await Assert.That(call.PendingHosts).IsEquivalentTo(new[] { new PendingHost("example.com", CanRemember: true) });
 
         // Act
         var taken = sut.ApproveHost("c1", "example.com", ApprovalChoice.AllowForChat);

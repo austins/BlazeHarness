@@ -102,7 +102,6 @@ internal sealed class ShellInfoTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX fallback shell.", nameof(IsWindows))]
     public async Task Detect_PosixWithAnUnsupportedShellVariable_FallsBackToABourneShell()
     {

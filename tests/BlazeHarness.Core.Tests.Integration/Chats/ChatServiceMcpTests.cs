@@ -2,13 +2,10 @@ using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Mcp;
 using BlazeHarness.Core.Mcp.Tools;
 using BlazeHarness.Core.Permissions;
-using BlazeHarness.Tests.Shared;
 using BlazeHarness.Tests.Shared.Agent;
 using Microsoft.Extensions.Logging.Abstractions;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 using McpConfigFile = BlazeHarness.Core.Mcp.Config.McpConfigFile;
-
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
 
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
@@ -139,7 +136,9 @@ internal sealed class ChatServiceMcpTests : IAsyncDisposable
     {
         // Arrange
         var info = await Sut.CreateAsync(_rig.Work, cancellationToken);
+#pragma warning disable IDISP001 // The service disposes the chats it opens.
         var chat = await Sut.OpenAsync(info.Id, cancellationToken: cancellationToken);
+#pragma warning restore IDISP001
         await _defaults.SetMcpServerTrustedAsync("files", trusted: true, cancellationToken);
 
         // Assert

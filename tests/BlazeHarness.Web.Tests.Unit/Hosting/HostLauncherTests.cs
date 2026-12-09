@@ -71,7 +71,7 @@ internal sealed class HostLauncherTests
         var urls = HostLauncher.ReachableUrls([IPAddress.Parse("192.168.1.38")], string.Empty, 5877);
 
         // Assert
-        await Assert.That(urls).IsEquivalentTo(["http://192.168.1.38:5877"], CollectionOrdering.Matching);
+        await Assert.That(urls).IsEquivalentTo(["http://192.168.1.38:5877"]);
     }
 
     [Test]

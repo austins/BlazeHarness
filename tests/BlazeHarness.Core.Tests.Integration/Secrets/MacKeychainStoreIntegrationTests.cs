@@ -14,7 +14,6 @@ internal sealed class MacKeychainStoreIntegrationTests
     public static bool IsEnabled => OperatingSystem.IsMacOS() && Environment.GetEnvironmentVariable(OptInVariable) == "1";
 
     [Test]
-
     [SkipUnless($"Needs macOS and {OptInVariable}=1 to run against the real Keychain.", nameof(IsEnabled))]
     public async Task SetGetDelete_RoundTripsThroughTheKeychain(CancellationToken cancellationToken)
     {

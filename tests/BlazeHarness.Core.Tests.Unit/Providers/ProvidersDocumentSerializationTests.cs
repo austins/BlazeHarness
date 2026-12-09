@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The URL is sample data that must round-trip unchanged.
 using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Providers;
 using System.Text.Json;
@@ -39,7 +38,9 @@ internal sealed class ProvidersDocumentSerializationTests
         // Arrange
         var config = new ProvidersDocument
         {
+#pragma warning disable S5332 // The URL is sample data that must round-trip unchanged.
             Providers = [new ProviderConfig { Id = "p", DisplayName = "P", BaseUrl = new Uri("http://x"), ApiKeyRef = "${KEY}" }],
+#pragma warning restore S5332
         };
 
         // Act

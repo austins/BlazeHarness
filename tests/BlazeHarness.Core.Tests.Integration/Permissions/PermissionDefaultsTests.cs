@@ -38,8 +38,8 @@ internal sealed class PermissionDefaultsTests : IDisposable
         await _sut.SetMcpServerTrustedAsync("files", trusted: false, cancellationToken);
 
         // Assert
-        await Assert.That(trusted).IsEquivalentTo(FilesAndWeb, CollectionOrdering.Matching);
-        await Assert.That(_sut.TrustedMcpServers).IsEquivalentTo(WebOnly, CollectionOrdering.Matching);
+        await Assert.That(trusted).IsEquivalentTo(FilesAndWeb);
+        await Assert.That(_sut.TrustedMcpServers).IsEquivalentTo(WebOnly);
         await Assert.That(_sut.IsMcpServerTrusted("web")).IsTrue();
         await Assert.That(_sut.IsMcpServerTrusted("files")).IsFalse();
     }
@@ -70,7 +70,7 @@ internal sealed class PermissionDefaultsTests : IDisposable
 
         // Assert
         await Assert.That(_sut.UsesDefaultProtectedFolders).IsFalse();
-        await Assert.That(_sut.ProtectedFolders).IsEquivalentTo(new[] { mine }, CollectionOrdering.Matching);
+        await Assert.That(_sut.ProtectedFolders).IsEquivalentTo(new[] { mine });
         var sensitive = _sut.Sensitive();
         await Assert.That(sensitive.IsProtected(Path.Combine(mine, "a.txt"))).IsTrue();
         await Assert.That(sensitive.IsProtected(Path.Combine(_temp.Root, ".ssh", "id_rsa"))).IsFalse();

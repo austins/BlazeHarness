@@ -44,7 +44,6 @@ internal sealed class SandboxPortsTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(CanForward))]
     public async Task ExecuteAsync_ServerInABackgroundCommand_IsReachedFromThisComputerAndFromLaterCommands()
     {
@@ -62,7 +61,7 @@ internal sealed class SandboxPortsTests : IDisposable
         await Assert.That(started.IsError).IsFalse().Because(started.Output);
         await Assert.That(fromHost).IsEqualTo("from the sandbox");
         await Assert.That(fromSandbox.Output).StartsWith("from the sandbox");
-        await Assert.That(_background.Find("bg1")!.Ports).IsEquivalentTo(new[] { new ForwardedPort(port, OnHost: true) }, CollectionOrdering.Matching);
+        await Assert.That(_background.Find("bg1")!.Ports).IsEquivalentTo(new[] { new ForwardedPort(port, OnHost: true) });
     }
 
     private static int FreePort()

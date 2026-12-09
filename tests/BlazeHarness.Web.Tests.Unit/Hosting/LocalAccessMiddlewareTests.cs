@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The middleware under test must handle plain http origins.
 using BlazeHarness.Web.Hosting;
 using Microsoft.AspNetCore.Http;
 
@@ -75,7 +74,9 @@ internal sealed class LocalAccessMiddlewareTests
     }
 
     [Test]
+#pragma warning disable S5332 // The middleware under test must handle plain http origins.
     [Arguments("http://evil.com")]
+#pragma warning restore S5332
     [Arguments("null")]
     [Arguments("https://127.0.0.1:5555")]
     [Arguments("http://127.0.0.1:5556")]
@@ -208,7 +209,9 @@ internal sealed class LocalAccessMiddlewareTests
     {
         // Arrange
         var sut = CreateAllInterfaces();
+#pragma warning disable S5332 // The middleware under test must handle plain http origins.
         var context = CreateContext("192.168.1.20:5555", origin: "http://192.168.1.21:5555");
+#pragma warning restore S5332
 
         // Act
         await sut.InvokeAsync(context);

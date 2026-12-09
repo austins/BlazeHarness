@@ -2,8 +2,6 @@ using BlazeHarness.Core.Agent;
 using BlazeHarness.Tests.Shared.Agent;
 using ChatService = BlazeHarness.Core.Chats.ChatService;
 
-#pragma warning disable IDISP001 // The service disposes the chats it opens.
-
 namespace BlazeHarness.Core.Tests.Integration.Chats;
 
 internal sealed class ChatServiceTodosTests : IDisposable

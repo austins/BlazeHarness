@@ -74,11 +74,10 @@ internal sealed class FileSecretStoreTests : IDisposable
         await _sut.SetAsync("b", "2", cancellationToken);
 
         // Assert
-        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(SecretsFileOnly, CollectionOrdering.Matching);
+        await Assert.That(Directory.GetFiles(_temp.Root).Select(f => Path.GetFileName(f))).IsEquivalentTo(SecretsFileOnly);
     }
 
     [Test]
-
     [SkipWhen("Unix file modes only.", nameof(IsWindows))]
     [UnsupportedOSPlatform("windows")]
     public async Task SetAsync_OnUnix_FileIsOwnerOnly(CancellationToken cancellationToken)

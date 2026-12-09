@@ -156,7 +156,7 @@ internal sealed class ProviderServiceTests : IDisposable
 
         // Assert
         string[] expected = ["b"];
-        await Assert.That(_sut.Configured.Select(p => p.Id)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(_sut.Configured.Select(p => p.Id)).IsEquivalentTo(expected);
         await Assert.That(_sut.Config.DefaultProviderId).IsEqualTo("b");
         await Assert.That(_sut.Config.DefaultModelId).IsEqualTo("m2");
         await Assert.That(await _secrets.GetAsync("provider:a", cancellationToken)).IsNull();

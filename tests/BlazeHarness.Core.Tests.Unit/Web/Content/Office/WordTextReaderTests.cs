@@ -1,4 +1,3 @@
-#pragma warning disable S3220 // The SDK's element constructors take params children; the IEnumerable overload it reports is not the intended call.
 using BlazeHarness.Core.Web.Content.Office;
 using BlazeHarness.Tests.Shared.Office;
 using DocumentFormat.OpenXml;
@@ -94,7 +93,9 @@ internal sealed class WordTextReaderTests
     public async Task Read_ContentControl_IsReadThrough()
     {
         // Arrange
+#pragma warning disable S3220 // The SDK's element constructors take params children; the IEnumerable overload it reports is not the intended call.
         var file = OfficeFiles.Word([new W.SdtBlock(new W.SdtContentBlock(OfficeFiles.Paragraph("Inside a control")))]);
+#pragma warning restore S3220
 
         // Act
         var output = Read(file);
@@ -121,8 +122,10 @@ internal sealed class WordTextReaderTests
     {
         // Arrange
         var content = new AlternateContent(
+#pragma warning disable S3220 // The SDK's element constructors take params children; the IEnumerable overload it reports is not the intended call.
             new AlternateContentChoice(new W.Run(new W.Text("choice"))) { Requires = "wps" },
             new AlternateContentFallback(new W.Run(new W.Text("fallback"))));
+#pragma warning restore S3220
         var file = OfficeFiles.Word([OfficeFiles.RawParagraph(content)]);
 
         // Act
@@ -137,7 +140,9 @@ internal sealed class WordTextReaderTests
     {
         // Arrange
         var cell = new W.TableCell(OfficeFiles.Paragraph("one"), OfficeFiles.Paragraph("two"));
+#pragma warning disable S3220 // The SDK's element constructors take params children; the IEnumerable overload it reports is not the intended call.
         var file = OfficeFiles.Word([new W.Table(new W.TableRow(cell, new W.TableCell(OfficeFiles.Paragraph("x"))))]);
+#pragma warning restore S3220
 
         // Act
         var output = Read(file);

@@ -64,7 +64,6 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_SkillFolderThroughALink_ReadsABundledFile()
     {
@@ -95,7 +94,6 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_PathThroughALinkOutside_IsAnError()
     {
@@ -111,7 +109,6 @@ internal sealed class LoadSkillToolTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ExecuteAsync_FolderLinkLoop_IsListedOnceAndDoesNotFail()
     {

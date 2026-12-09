@@ -93,7 +93,6 @@ internal sealed class RootedPathTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_SymlinkedFolderLeadingOut_IsRefused(CancellationToken cancellationToken)
     {
@@ -114,7 +113,6 @@ internal sealed class RootedPathTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_SymlinkedFileLeadingOut_IsRefused(CancellationToken cancellationToken)
     {
@@ -132,7 +130,6 @@ internal sealed class RootedPathTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_SymlinkStayingInside_IsAllowedAndResolved()
     {
@@ -149,7 +146,6 @@ internal sealed class RootedPathTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_DanglingSymlink_IsRefused()
     {
@@ -191,7 +187,6 @@ internal sealed class RootedPathTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a Unix account that is not root.", nameof(CannotDenyAccess))]
     [UnsupportedOSPlatform("windows")]
     public async Task TryLocate_FolderThatCannotBeSearched_DoesNotThrow()

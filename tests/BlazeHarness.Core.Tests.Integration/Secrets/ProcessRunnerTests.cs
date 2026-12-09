@@ -23,7 +23,6 @@ internal sealed class ProcessRunnerTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
     public async Task RunAsync_Completes_ReturnsExitCodeAndBothStreams(CancellationToken cancellationToken)
     {
@@ -37,7 +36,6 @@ internal sealed class ProcessRunnerTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
     public async Task RunAsync_WithStdin_PassesItToTheProcess(CancellationToken cancellationToken)
     {
@@ -49,7 +47,6 @@ internal sealed class ProcessRunnerTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
     public async Task RunAsync_ArgumentsWithSpacesAndQuotes_ArePassedVerbatim(CancellationToken cancellationToken)
     {
@@ -61,7 +58,6 @@ internal sealed class ProcessRunnerTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("Needs a POSIX shell.", nameof(IsWindows))]
     public async Task RunAsync_Cancelled_KillsTheProcess(CancellationToken cancellationToken)
     {

@@ -38,7 +38,7 @@ internal sealed class ChatSkillsTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User }, CollectionOrdering.Matching);
+        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User });
         await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 
@@ -54,7 +54,7 @@ internal sealed class ChatSkillsTests
         await sut.SendAsync("hi", TestTargets.Create());
 
         // Assert
-        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User }, CollectionOrdering.Matching);
+        await Assert.That(client.Requests[0].Select(m => m.Role)).IsEquivalentTo(new[] { ChatRole.User });
         await Assert.That(client.Options[0]!.Tools ?? []).IsEmpty();
     }
 

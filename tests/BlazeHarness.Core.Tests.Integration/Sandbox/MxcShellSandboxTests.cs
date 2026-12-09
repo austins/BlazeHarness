@@ -53,7 +53,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_CanChangeTheWorkingFolder()
     {
@@ -66,7 +65,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task StartAsync_WorkingFolderThroughALink_UsesTheRealPath(CancellationToken cancellationToken)
     {
@@ -89,7 +87,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ReadOnly_CanReadButNotChangeTheWorkingFolder()
     {
@@ -107,7 +104,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_CannotReadAFolderOutsideTheAllowList()
     {
@@ -120,7 +116,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ApprovedReadFolder_CanBeReadButNotChanged(CancellationToken cancellationToken)
     {
@@ -140,7 +135,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ParentPathEscape_CannotReachFilesOutside()
     {
@@ -156,7 +150,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_SymlinkToOutside_CannotReadOrWriteThroughIt(CancellationToken cancellationToken)
     {
@@ -174,7 +167,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_ProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
     {
@@ -192,7 +184,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_RefusedFiles_AreOutOfReach()
     {
@@ -212,7 +203,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_RefusedFilesAndNoRefusingRule_LeavesTheFileReadable()
     {
@@ -228,7 +218,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_DoesNotPassSecretEnvironmentVariables()
     {
@@ -248,7 +237,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Writable_UsesTheScratchFolderAsHome()
     {
@@ -261,7 +249,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_CommandWithQuotesAndNewlines_RunsAsWritten()
     {
@@ -273,7 +260,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_Unconfined_CanReachFilesOutsideTheWorkingFolder()
     {
@@ -285,7 +271,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_CommandThatOutlivesTheTimeout_IsStopped()
     {
@@ -347,7 +332,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindowsWithSymlinks))]
     public async Task Run_WindowsWorkingFolderThroughALink_GrantsTheRealFolder(CancellationToken cancellationToken)
     {
@@ -380,7 +364,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsOutputAndErrors_KeepTheOrderTheyWereWritten()
     {
@@ -394,7 +377,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsReadOnly_CanReadButNotChangeTheWorkingFolder()
     {
@@ -413,7 +395,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsApprovedReadFolder_CanBeReadButNotChanged(CancellationToken cancellationToken)
     {
@@ -432,7 +413,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindowsWithSymlinks))]
     public async Task Run_WindowsSymlinkToOutside_CannotReadOrWriteThroughIt(CancellationToken cancellationToken)
     {
@@ -452,7 +432,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsProtectedFolderInsideTheWorkingFolder_IsOutOfReach()
     {
@@ -485,7 +464,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsRefusedFile_IsOutOfReach()
     {
@@ -513,7 +491,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsUnconfined_CanReachFilesOutsideTheWorkingFolder()
     {
@@ -526,7 +503,6 @@ internal sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(WindowsSkipReason, nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsCommandThatOutlivesTheTimeout_IsStopped()
     {

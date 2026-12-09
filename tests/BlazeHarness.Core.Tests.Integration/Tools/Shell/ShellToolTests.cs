@@ -34,7 +34,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_SuccessfulCommand_ReturnsOutputAndExitCode()
     {
@@ -46,7 +45,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_FailingCommand_ReturnsAnErrorWithTheExitCode()
     {
@@ -58,7 +56,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_Command_RunsInTheWorkingFolder()
     {
@@ -73,7 +70,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_CommandThatReadsInput_SeesEndOfInputInsteadOfWaiting()
     {
@@ -85,7 +81,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_LongRunningCommand_StopsAtTheTimeoutAndKeepsOutputSoFar()
     {
@@ -103,7 +98,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_Cancelled_KillsTheWholeProcessTree()
     {
@@ -120,7 +114,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_HugeOutput_KeepsTheStartAndTheEnd()
     {
@@ -133,7 +126,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_TimeoutOutOfRange_Throws()
     {
@@ -145,7 +137,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_ShellThatCannotStart_ReturnsAnError(CancellationToken cancellationToken)
     {
@@ -185,7 +176,6 @@ internal sealed class ShellToolTests : IDisposable
     }
 
     [Test]
-
     [SkipWhen("These tests use POSIX shell syntax.", nameof(IsWindows))]
     public async Task ExecuteAsync_ContextWithLineReceiver_ReportsEachLineAsItIsPrinted(CancellationToken cancellationToken)
     {

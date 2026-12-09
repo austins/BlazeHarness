@@ -109,7 +109,6 @@ internal sealed class FolderRegistryTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task OpenAsync_FolderReachedThroughALink_IsTheSameEntryAsTheRealFolder(CancellationToken cancellationToken)
     {
@@ -128,7 +127,6 @@ internal sealed class FolderRegistryTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task OpenAsync_TypedLinkName_IsUsedAsTheDisplayName(CancellationToken cancellationToken)
     {

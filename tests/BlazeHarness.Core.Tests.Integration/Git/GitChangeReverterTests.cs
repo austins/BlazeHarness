@@ -23,7 +23,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_UntrackedFile_DeletesIt(CancellationToken cancellationToken)
     {
@@ -41,7 +40,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_UntrackedFileAlreadyGone_ReturnsChanged(CancellationToken cancellationToken)
     {
@@ -59,7 +57,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments(GitChangeScope.All)]
     [Arguments(GitChangeScope.Unstaged)]
@@ -80,7 +77,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_PartlyStagedFileInAllScope_EndsIdenticalToHead(CancellationToken cancellationToken)
     {
@@ -101,7 +97,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_UnstagedScopeOfPartlyStagedFile_KeepsTheStagedVersion(CancellationToken cancellationToken)
     {
@@ -123,7 +118,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_DeletedFile_RestoresIt(CancellationToken cancellationToken)
     {
@@ -141,7 +135,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_StagedNewFileInAllScope_RemovesIt(CancellationToken cancellationToken)
     {
@@ -161,7 +154,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_StagedNewFileInRepositoryWithoutCommits_RemovesIt(CancellationToken cancellationToken)
     {
@@ -180,7 +172,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_StagedScope_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -199,7 +190,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_ConflictedFile_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -217,7 +207,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments("../outside.txt")]
     [Arguments("sub/../../outside.txt")]
@@ -245,7 +234,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkReason, nameof(CanUseSymlinks))]
     public async Task RevertFileAsync_FileBehindASymlinkedFolder_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -266,7 +254,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertFileAsync_ConfiguredSmudgeFilter_DoesNotExecuteHelpers(CancellationToken cancellationToken)
     {
@@ -288,7 +275,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_TwoHunks_RestoresOnlyTheChosenOne(CancellationToken cancellationToken)
     {
@@ -307,7 +293,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_OneChangeOfAWholeFileHunk_RestoresOnlyThatChange(CancellationToken cancellationToken)
     {
@@ -327,7 +312,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_UnstagedScope_RestoresTheChosenHunk(CancellationToken cancellationToken)
     {
@@ -345,7 +329,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_FileWithCrLfLines_KeepsCrLf(CancellationToken cancellationToken)
     {
@@ -363,7 +346,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_FileWithoutFinalNewline_KeepsItWithout(CancellationToken cancellationToken)
     {
@@ -387,7 +369,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_FileChangedSinceTheDiff_ReturnsChangedAndLeavesItAlone(CancellationToken cancellationToken)
     {
@@ -407,7 +388,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_FileShorterThanTheDiff_ReturnsChanged(CancellationToken cancellationToken)
     {
@@ -426,7 +406,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_PureRemovalWithoutContext_PutsTheLinesBack(CancellationToken cancellationToken)
     {
@@ -445,7 +424,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_PureRemovalAtTheStart_PutsTheLinesBack(CancellationToken cancellationToken)
     {
@@ -463,7 +441,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_PureAdditionWithoutContext_RemovesTheLines(CancellationToken cancellationToken)
     {
@@ -481,7 +458,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_AddedFileHunk_EmptiesTheFile(CancellationToken cancellationToken)
     {
@@ -521,7 +497,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_StagedScope_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -540,7 +515,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_UntrackedFile_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -558,7 +532,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_PathEscapingTheRoot_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -579,7 +552,6 @@ internal sealed class GitChangeReverterTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task RevertHunkAsync_HunkWhoseCountsDoNotMatchItsLines_IsNotAllowed(CancellationToken cancellationToken)
     {

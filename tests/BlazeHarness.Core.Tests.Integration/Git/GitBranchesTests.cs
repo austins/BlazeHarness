@@ -16,7 +16,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task ListAsync_BranchInOtherWorktree_ReportsItsPath(CancellationToken cancellationToken)
     {
@@ -45,7 +44,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task ListAsync_DetachedHead_ReportsCommit(CancellationToken cancellationToken)
     {
@@ -62,7 +60,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task ListAsync_NotARepository_ReturnsNull(CancellationToken cancellationToken)
     {
@@ -74,7 +71,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task SwitchAsync_Clean_ChecksOutBranch(CancellationToken cancellationToken)
     {
@@ -91,7 +87,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task SwitchAsync_TrackedChanges_IsNotAllowed(CancellationToken cancellationToken)
     {
@@ -109,7 +104,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     public async Task CreateAsync_WithChanges_ChecksOutNewBranchAndKeepsChanges(CancellationToken cancellationToken)
     {
@@ -128,7 +122,6 @@ internal sealed class GitBranchesTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(Reason, nameof(TestGit.IsAvailable), typeof(TestGit))]
     [Arguments("main", GitBranchResult.Exists)]
     [Arguments("--orphan", GitBranchResult.InvalidName)]

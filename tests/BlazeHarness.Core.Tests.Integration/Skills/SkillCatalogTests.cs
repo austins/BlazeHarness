@@ -1,6 +1,5 @@
 using BlazeHarness.Core.Config;
 using BlazeHarness.Core.Skills;
-using BlazeHarness.Tests.Shared;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Time.Testing;
 
@@ -160,8 +159,8 @@ internal sealed class SkillCatalogTests : IDisposable
 
         // Assert
         await Assert.That(_sut.IsDisabledGlobally("noisy")).IsTrue();
-        await Assert.That(_sut.For(null, null).Skills.Select(s => s.Name)).IsEquivalentTo(["useful"], CollectionOrdering.Matching);
-        await Assert.That(_config.Current.DisabledSkills).IsEquivalentTo(["noisy"], CollectionOrdering.Matching);
+        await Assert.That(_sut.For(null, null).Skills.Select(s => s.Name)).IsEquivalentTo(["useful"]);
+        await Assert.That(_config.Current.DisabledSkills).IsEquivalentTo(["noisy"]);
     }
 
     [Test]
@@ -191,7 +190,7 @@ internal sealed class SkillCatalogTests : IDisposable
         var set = _sut.For(null, overrides);
 
         // Assert
-        await Assert.That(set.Skills.Select(s => s.Name)).IsEquivalentTo(["off-globally"], CollectionOrdering.Matching);
+        await Assert.That(set.Skills.Select(s => s.Name)).IsEquivalentTo(["off-globally"]);
     }
 
     [Test]

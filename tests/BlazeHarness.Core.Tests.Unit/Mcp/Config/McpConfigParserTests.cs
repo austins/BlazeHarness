@@ -184,7 +184,7 @@ internal sealed class McpConfigParserTests
 
         // Assert
         await Assert.That(result.Errors).IsEmpty();
-        await Assert.That(result.Servers.Single().AlwaysLoad).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(result.Servers.Single().AlwaysLoad).IsEquivalentTo(expected);
     }
 
     [Test]

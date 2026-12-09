@@ -77,7 +77,6 @@ internal sealed class EditorLauncherTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task Resolve_SymlinkOutsideTheFolder_ReturnsNull()
     {

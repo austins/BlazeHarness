@@ -29,7 +29,6 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_AsksTheGateForTheHostAndExplainsTheRefusal()
     {
@@ -45,7 +44,6 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_RefusesAConnectionThatSkipsTheProxy()
     {
@@ -61,7 +59,6 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SkipReason, nameof(IsAvailableOnPosix))]
     public async Task Run_WithGate_RefusesADirectConnectionToHostLoopback()
     {
@@ -81,7 +78,6 @@ internal sealed class MxcShellSandboxNetworkTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Needs Linux with the sandbox's private network namespace.", nameof(IsAvailableOnLinux))]
     public async Task Run_WithGate_StillReachesAServerOnItsOwnLoopback()
     {

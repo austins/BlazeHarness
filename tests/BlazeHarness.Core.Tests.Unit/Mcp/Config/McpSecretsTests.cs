@@ -1,4 +1,3 @@
-#pragma warning disable S5332 // The URLs are sample data passed to the code under test; nothing connects to them.
 using BlazeHarness.Core.Mcp;
 using McpSecrets = BlazeHarness.Core.Mcp.Config.McpSecrets;
 
@@ -38,7 +37,7 @@ internal sealed class McpSecretsTests
         var found = McpSecrets.LiteralsIn(server);
 
         // Assert
-        await Assert.That(found).IsEquivalentTo(["header Authorization"], CollectionOrdering.Matching);
+        await Assert.That(found).IsEquivalentTo(["header Authorization"]);
     }
 
     [Test]
@@ -58,7 +57,9 @@ internal sealed class McpSecretsTests
     }
 
     [Test]
+#pragma warning disable S5332 // The URLs are sample data passed to the code under test; nothing connects to them.
     [Arguments("http://example.test/mcp", "header Authorization (sent over plain http)")]
+#pragma warning restore S5332
     [Arguments("https://example.test/mcp", "header Authorization")]
     [Arguments("http://localhost:3000/mcp", "header Authorization")]
 #pragma warning disable CA1054 // InlineData requires string constants.
@@ -72,7 +73,7 @@ internal sealed class McpSecretsTests
         var found = McpSecrets.LiteralsIn(server);
 
         // Assert
-        await Assert.That(found).IsEquivalentTo(new[] { expected }, CollectionOrdering.Matching);
+        await Assert.That(found).IsEquivalentTo(new[] { expected });
     }
 
     [Test]

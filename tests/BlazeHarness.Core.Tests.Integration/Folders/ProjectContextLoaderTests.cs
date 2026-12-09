@@ -77,7 +77,7 @@ internal sealed class ProjectContextLoaderTests : IDisposable
 
         // Assert
         string[] expected = ["lib rules"];
-        await Assert.That(context.Files.Select(f => f.Content)).IsEquivalentTo(expected, CollectionOrdering.Matching);
+        await Assert.That(context.Files.Select(f => f.Content)).IsEquivalentTo(expected);
     }
 
     [Test]
@@ -129,7 +129,6 @@ internal sealed class ProjectContextLoaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task LoadAsync_LinkToAFileInsideTheRepo_IsFollowed(CancellationToken cancellationToken)
     {
@@ -148,7 +147,6 @@ internal sealed class ProjectContextLoaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task LoadAsync_LinkToAFileOutsideTheRepo_IsIgnored(CancellationToken cancellationToken)
     {
@@ -167,7 +165,6 @@ internal sealed class ProjectContextLoaderTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task LoadAsync_BrokenLink_IsIgnored(CancellationToken cancellationToken)
     {

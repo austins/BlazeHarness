@@ -30,7 +30,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task ReadFile_ThroughASymlinkedFolder_IsRefused(CancellationToken cancellationToken)
     {
@@ -46,7 +45,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task WriteFile_NewFileInASymlinkedFolder_IsRefusedAndCreatesNothing(CancellationToken cancellationToken)
     {
@@ -62,7 +60,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task WriteFile_OverASymlinkedFile_IsRefusedAndKeepsTheTarget(CancellationToken cancellationToken)
     {
@@ -78,7 +75,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task EditFile_ASymlinkedFile_IsRefusedAndKeepsTheTarget(CancellationToken cancellationToken)
     {
@@ -97,7 +93,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_ChainOfSymlinks_IsFollowedToTheEndAndRefused()
     {
@@ -115,7 +110,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_RelativeSymlinkTarget_IsRefused()
     {
@@ -131,7 +125,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_SymlinkLoop_IsRefusedWithoutHanging()
     {
@@ -149,7 +142,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless(SymlinkSupport.Reason, nameof(SymlinkSupport.CanCreate), typeof(SymlinkSupport))]
     public async Task TryResolve_DotDotAfterASymlink_IsResolvedFromTheLinkNotItsTarget()
     {
@@ -195,7 +187,6 @@ internal sealed class PathEscapeTests : IDisposable
     }
 
     [Test]
-
     [SkipUnless("Junctions exist only on Windows.", nameof(IsWindows))]
     public async Task TryResolve_JunctionLeadingOut_IsRefused(CancellationToken cancellationToken)
     {

@@ -1,7 +1,6 @@
 using BlazeHarness.Core.Tools.Web;
 using BlazeHarness.Core.Web;
 using BlazeHarness.Core.Web.Browser;
-using BlazeHarness.Tests.Shared;
 
 namespace BlazeHarness.Core.Tests.Unit.Web;
 
@@ -28,7 +27,7 @@ internal sealed class WebServicesTests : IDisposable
         var names = sut.ToolsFor("c1").Select(t => t.Name).ToList();
 
         // Assert
-        await Assert.That(names).IsEquivalentTo(new[] { "web_search", "web_fetch", BrowserNavigateTool.ToolName, BrowserSnapshotTool.ToolName, BrowserClickTool.ToolName, BrowserTypeTool.ToolName, BrowserScrollTool.ToolName, BrowserWaitTool.ToolName, BrowserScreenshotTool.ToolName, BrowserDownloadTool.ToolName }, CollectionOrdering.Matching);
+        await Assert.That(names).IsEquivalentTo(new[] { "web_search", "web_fetch", BrowserNavigateTool.ToolName, BrowserSnapshotTool.ToolName, BrowserClickTool.ToolName, BrowserTypeTool.ToolName, BrowserScrollTool.ToolName, BrowserWaitTool.ToolName, BrowserScreenshotTool.ToolName, BrowserDownloadTool.ToolName });
     }
 
     [Test]
@@ -41,7 +40,7 @@ internal sealed class WebServicesTests : IDisposable
         var names = sut.ToolsFor("c1").Select(t => t.Name).ToList();
 
         // Assert
-        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"], CollectionOrdering.Matching);
+        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"]);
     }
 
     [Test]
@@ -54,7 +53,7 @@ internal sealed class WebServicesTests : IDisposable
         var names = sut.ToolsFor("c1", browserAllowed: false).Select(t => t.Name).ToList();
 
         // Assert
-        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"], CollectionOrdering.Matching);
+        await Assert.That(names).IsEquivalentTo(["web_search", "web_fetch"]);
     }
 
     [Test]

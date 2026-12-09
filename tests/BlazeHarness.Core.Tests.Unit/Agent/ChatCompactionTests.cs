@@ -229,7 +229,7 @@ internal sealed class ChatCompactionTests
 
         // Assert
         await Assert.That(sut.Entries).All(e => e.Compaction == null);
-        await Assert.That(client.Requests[^1].Select(m => m.Text)).IsEquivalentTo(["one!"], CollectionOrdering.Matching);
+        await Assert.That(client.Requests[^1].Select(m => m.Text)).IsEquivalentTo(["one!"]);
     }
 
     [Test]
