@@ -393,7 +393,12 @@ public sealed class MxcShellSandbox : IShellSandbox
                 throw new IOException(problem);
             }
 
-            return new MxcShellProcess(await MxcContainer.SpawnAsync(request, cancellationToken: cancellationToken), proxy);
+            // The Windows process container can share one pipe between stdout and stderr, which keeps their lines in the order the command wrote them.
+            var process = OperatingSystem.IsWindows()
+                ? await Task.Run(() => MxcContainer.SpawnWithExtendedOptions(request, new SpawnExtendedOptions { Stdio = SpawnStdio.MergedPipes }), cancellationToken)
+                : await MxcContainer.SpawnAsync(request, cancellationToken: cancellationToken);
+
+            return new MxcShellProcess(process, proxy);
         }
         catch (MxcException ex)
         {

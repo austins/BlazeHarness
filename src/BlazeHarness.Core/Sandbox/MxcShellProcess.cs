@@ -19,6 +19,7 @@ internal sealed class MxcShellProcess : IShellProcess
 
     public Stream Output => _process.StandardOutput ?? Stream.Null;
 
+    /// <remarks>Empty when the container merges stderr into <see cref="Output"/>, as the Windows process container does.</remarks>
     public Stream Error => _process.StandardError ?? Stream.Null;
 
     /// <summary>

@@ -346,6 +346,18 @@ public sealed class MxcShellSandboxTests : IDisposable
     }
 
     [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
+    public async Task Run_WindowsOutputAndErrors_KeepTheOrderTheyWereWritten()
+    {
+        // Act
+        var result = await RunAsync(
+            "[Console]::Out.WriteLine('one'); [Console]::Error.WriteLine('two'); [Console]::Out.WriteLine('three'); [Console]::Error.WriteLine('four')",
+            ShellMode.Writable);
+
+        // Assert
+        result.Output.Should().StartWith("one\ntwo\nthree\nfour\n");
+    }
+
+    [Fact(Skip = WindowsSkipReason, SkipUnless = nameof(IsAvailableOnWindows))]
     public async Task Run_WindowsReadOnly_CanReadButNotChangeTheWorkingFolder()
     {
         // Arrange
