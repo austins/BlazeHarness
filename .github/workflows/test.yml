@@ -21,10 +21,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         part: ['']
-        # Each Windows sandbox test starts a process container, which loads a 4-vCPU runner enough to push other tests past their timeouts,
-        # so they run on a runner of their own.
+        # windows-11-arm provides Windows 11 for MXC ProcessContainer; windows-latest runs Windows Server, which MXC doesn't support.
+        # Keep the sandbox tests separate so container startup doesn't push other tests past their timeouts.
         include:
-          - os: windows-latest
+          - os: windows-11-arm
             part: sandbox
     runs-on: ${{ matrix.os }}
     steps:
@@ -34,7 +34,7 @@ jobs:
       - uses: ./.github/actions/setup-dotnet-environment
       - run: dotnet restore
       # The Linux sandbox tests need bubblewrap and, for port forwarding, socat. They come from Homebrew, which downloads from GitHub rather than the runner's Azure apt mirror, whose DNS sometimes fails. The Ubuntu runner also blocks the unprivileged user namespaces bubblewrap uses.
-      - name: Install bubblewrap and socat
+      - name: Install bubblewrap and socat (Linux)
         if: runner.os == 'Linux'
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
