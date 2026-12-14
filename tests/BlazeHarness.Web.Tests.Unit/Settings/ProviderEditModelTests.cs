@@ -37,17 +37,7 @@ internal sealed class ProviderEditModelTests
         var result = ProviderEditModel.FromConfig(provider).ToConfig();
 
         // Assert
-        await Assert.That(result.Id).IsEqualTo("my-provider");
-        await Assert.That(result.BaseUrl).IsEqualTo(new Uri("https://api.example.com/v1"));
-        await Assert.That(result.ApiKeyRef).IsEqualTo("${PROVIDER_API_KEY}");
-        await Assert.That(result.Headers).Count().IsEqualTo(1);
-        await Assert.That(result.Headers!.Single()).IsEqualTo(new KeyValuePair<string, string>("X-Org", "acme"));
-        await Assert.That(result.SendStreamUsage).IsFalse();
-        await Assert.That(result.LegacyMaxTokens).IsFalse();
-        await Assert.That(result.ThinkingSend.Mode).IsEqualTo(ThinkingSendMode.BodyField);
-        await Assert.That(result.ThinkingSend.Field).IsEqualTo("thinking.level");
-        var model = await Assert.That(result.Models).HasSingleItem();
-        await Assert.That(model).IsEquivalentTo(provider.Models[0]);
+        await Assert.That(result).IsEquivalentTo(provider);
     }
 
     [Test]

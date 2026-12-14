@@ -46,6 +46,6 @@ internal sealed class ListeningPortsTests
         var ports = ListeningPorts.Merge([new ListeningPort(5173, false), new ListeningPort(5173, true), new ListeningPort(3000, false)]);
 
         // Assert
-        await Assert.That(ports).IsEquivalentTo([new ListeningPort(3000, false), new ListeningPort(5173, true)]);
+        await Assert.That(ports).IsEquivalentTo([new ListeningPort(3000, false), new ListeningPort(5173, true)], CollectionOrdering.Matching);
     }
 }

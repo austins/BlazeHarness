@@ -19,14 +19,7 @@ internal sealed class McpConfigParserTests
         // Assert
         await Assert.That(result.Errors).IsEmpty();
         var server = await Assert.That(result.Servers).HasSingleItem();
-        await Assert.That(server.Name).IsEqualTo("files");
-        await Assert.That(server.Transport).IsEqualTo(McpTransport.Stdio);
-        await Assert.That(server.Command).IsEqualTo("npx");
-        await Assert.That(server.Args).IsEquivalentTo(["-y", "server"], CollectionOrdering.Matching);
-        await Assert.That(server.Env.Count).IsEqualTo(1);
-        await Assert.That(server.Env["A"]).IsEqualTo("1");
-        await Assert.That(server.Cwd).IsEqualTo("/work");
-        await Assert.That(server.Disabled).IsTrue();
+        await Assert.That(server).IsEquivalentTo(new McpServerConfig("files", McpTransport.Stdio, "npx", ["-y", "server"], new Dictionary<string, string> { ["A"] = "1" }, "/work", null, new Dictionary<string, string>(), Disabled: true));
     }
 
     [Test]

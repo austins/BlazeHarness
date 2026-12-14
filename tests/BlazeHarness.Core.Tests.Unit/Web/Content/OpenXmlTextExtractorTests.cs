@@ -20,9 +20,7 @@ internal sealed class OpenXmlTextExtractorTests
         var result = _sut.Extract(file, cancellationToken);
 
         // Assert
-        await Assert.That(result.Title).IsEqualTo("My doc");
-        await Assert.That(result.Text).IsEqualTo("Hello");
-        await Assert.That(result.Notice).IsNull();
+        await Assert.That(result).IsEquivalentTo(new ExtractedDocument("My doc", "Hello", []));
     }
 
     [Test]

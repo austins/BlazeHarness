@@ -468,7 +468,7 @@ internal sealed class ChatCompactionTests
 
         // Assert
         await Assert.That(compacted).IsTrue();
-        await Assert.That(sut.Entries.Where(e => e.Compaction != null).Select(e => e.Compaction!.OutputTrimmed)).IsEquivalentTo([true, false]);
+        await Assert.That(sut.Entries.Where(e => e.Compaction != null).Select(e => e.Compaction!.OutputTrimmed)).IsEquivalentTo([true, false], CollectionOrdering.Matching);
         await Assert.That(_log.Events.OfType<ContextTrimEvent>()).HasSingleItem();
         await Assert.That(_log.Events.OfType<CompactionEvent>()).HasSingleItem();
     }

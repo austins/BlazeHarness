@@ -31,13 +31,13 @@ internal sealed class ChangesPanelTests
         var rows = ChangesPanel.BuildRows(files, string.Empty, collapsed, out var visible);
 
         // Assert
-        await Assert.That(rows.Select(r => r.Key)).IsEquivalentTo(["d:a", "f:a/One.cs", "d:b"], CollectionOrdering.Matching);
-        await Assert.That(rows[0].Collapsed).IsFalse();
-        await Assert.That(rows[0].FolderCount).IsEqualTo(1);
-        await Assert.That(rows[1].Grouped).IsTrue();
-        await Assert.That(rows[1].ShowFolder).IsFalse();
-        await Assert.That(rows[2].Collapsed).IsTrue();
-        await Assert.That(rows[2].FolderCount).IsEqualTo(2);
+        await Assert.That(rows).IsEquivalentTo(
+            [
+                new ChangesPanel.ChangeRow("d:a", null, false, false, "a", 1, false),
+                new ChangesPanel.ChangeRow("f:a/One.cs", files[0], false, true, string.Empty, 0, false),
+                new ChangesPanel.ChangeRow("d:b", null, false, false, "b", 2, true),
+            ],
+            CollectionOrdering.Matching);
         await Assert.That(visible.Select(f => f.Path)).IsEquivalentTo(["a/One.cs"]);
     }
 
