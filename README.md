@@ -3,7 +3,7 @@
 A local web app for chatting and coding with any OpenAI-compatible LLM. It runs on Windows, macOS and Linux. The model can read, edit and search files and run shell commands, and you approve what it may do.
 
 > [!WARNING]
-> This app is in early development and not yet suitable for production use.
+> All versions before 1.0 are experimental and not suitable for production use.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ A local web app for chatting and coding with any OpenAI-compatible LLM. It runs 
 
 ## Installing
 
-Download the file for your system from the [latest release](https://github.com/austins/BlazeHarness/releases/latest). Each one includes the .NET runtime.
+On the [Releases page](https://github.com/austins/BlazeHarness/releases), download the file for your system under **Assets**. Each one includes the .NET runtime.
 
 * On Windows (x64), extract the `.zip` and run `BlazeHarness.Web.exe`. The app isn't signed, so SmartScreen may stop the first run: choose More info, then Run anyway.
 * On macOS (Apple silicon), open the `.dmg` and drag Blaze Harness to Applications. The app isn't notarized, so macOS blocks the first launch: open System Settings > Privacy & Security and choose Open Anyway.
