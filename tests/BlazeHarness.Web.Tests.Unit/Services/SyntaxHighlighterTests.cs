@@ -165,6 +165,10 @@ internal sealed class SyntaxHighlighterTests
         // Arrange
         const string Code = "public sealed class Sample\n{\n    public string Greet(int n) => $\"hi {n}\"; // comment\n}";
         var expected = SyntaxHighlighter.TryHighlight(Code, "csharp");
+
+        // A timeout on the first call would make valid concurrent results look inconsistent.
+        await Assert.That(expected).IsNotNull();
+
         var results = new string?[64];
 
         // Act
